@@ -1129,6 +1129,26 @@ local function moHinhVia(cha: Instance, ten: string, tam: Vector3, huong: Vector
 		local o = taoTam("OChe", CFrame.new(cot.Position.X, y + 8, cot.Position.Z) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.3, 10, 10), mau, Enum.Material.Fabric, cha)
 		o.Shape = Enum.PartType.Cylinder
 		o.CanCollide = false
+	elseif string.find(thap, "nem") or string.find(thap, "chân gà") or string.find(thap, "nộm") or string.find(thap, "hoa quả dầm") or string.find(thap, "bánh khúc") then
+		-- hàng ăn vỉa hè đặc sản phố (#58): quầy / xe hàng sát nhà + 2 bàn thấp, ghế nhựa; hàng nướng có bếp than đỏ (Neon)
+		local quay = tam - huong * 2.2
+		hop("QuayHang", Vector3.new(quay.X, y + 1.5, quay.Z), Vector3.new(4, 3, 1.6), Color3.fromRGB(150, 110, 70), Enum.Material.Wood).CanCollide = false
+		hop("BienQuay", Vector3.new(quay.X, y + 3.4, quay.Z), Vector3.new(4.2, 0.8, 0.2), mau)
+		if string.find(thap, "nướng") or string.find(thap, "chân gà") then
+			local bep = quay + ngang * 3
+			hop("BepThan", Vector3.new(bep.X, y + 1.1, bep.Z), Vector3.new(1.8, 2.2, 1.2), Color3.fromRGB(70, 70, 74), Enum.Material.Metal)
+			local than = hop("Than", Vector3.new(bep.X, y + 2.25, bep.Z), Vector3.new(1.6, 0.1, 1), Color3.fromRGB(255, 110, 30), Enum.Material.Neon)
+			than.CanCollide = false
+		end
+		-- bàn ghế xếp dọc theo mặt nhà (không lấn ra mép vỉa hè / giữa ngõ); khối thô không va chạm để xe đi qua ngõ không bị kẹt
+		for _, b in { -2.6, 2.6 } do
+			local c = tam + huong * 0.2 + ngang * b
+			hop("BanThap", Vector3.new(c.X, y + 0.9, c.Z), Vector3.new(2.4, 0.3, 1.4), Color3.fromRGB(70, 110, 160)).CanCollide = false
+			for _, g in { -1.6, 1.6 } do
+				local pg = c + ngang * g * 0.7
+				hop("GheNhua", Vector3.new(pg.X, y + 0.6, pg.Z), Vector3.new(1, 1.2, 1), Color3.fromRGB(220, 50, 50)).CanCollide = false
+			end
+		end
 	elseif string.find(thap, "trạm sạc") then
 		for _, s in { -1.8, 1.8 } do
 			local p = tam + ngang * s
@@ -1319,10 +1339,32 @@ function DungKhu1.DungDiem(): string
 			dungCayXang(m, goc, huong, rong, sau, mau)
 			moc = bangHieu(m, goc + Vector3.new(0, 20, 0) + huong * (sau * 0.38), huong, 14, "Cây xăng Phố", mau)
 		else -- "lo": khu đất riêng, có biển lớn + nền đánh dấu
-			local nen = taoTam("NenKhu", CFrame.new(x, CAO_NEN + 0.03, z), Vector3.new(rong, 0.1, sau), mau, Enum.Material.SmoothPlastic, m)
-			nen.Transparency = 0.75
-			nen.CanCollide = false
-			nen.CastShadow = false
+			local tg = d[13]
+			if tg then
+				-- nền đánh dấu phủ đúng hình khu đất (các tam giác), không phải khung chữ nhật bao ngoài
+				local y = CAO_NEN + 0.03
+				for i = 1, #tg, 6 do
+					for _, n in tamGiacThanhNem(Vector3.new(tg[i], y, tg[i + 1]), Vector3.new(tg[i + 2], y, tg[i + 3]), Vector3.new(tg[i + 4], y, tg[i + 5]), 0.1) do
+						local w = Instance.new("WedgePart")
+						w.Name = "NenKhu"
+						w.Anchored = true
+						w.CanCollide = false
+						w.CanQuery = false
+						w.CastShadow = false
+						w.Material = Enum.Material.SmoothPlastic
+						w.Color = mau
+						w.Transparency = 0.75
+						w.Size = n.size
+						w.CFrame = n.cf
+						w.Parent = m
+					end
+				end
+			else
+				local nen = taoTam("NenKhu", CFrame.new(x, CAO_NEN + 0.03, z), Vector3.new(rong, 0.1, sau), mau, Enum.Material.SmoothPlastic, m)
+				nen.Transparency = 0.75
+				nen.CanCollide = false
+				nen.CastShadow = false
+			end
 			moc = bangHieu(m, goc + Vector3.new(0, 14, 0), Vector3.new(0, 0, 1), 18, tenNgan, mau)
 			taoTam("CotBien", CFrame.new(x, CAO_NEN + 6.5, z), Vector3.new(0.6, 13, 0.6), Color3.fromRGB(80, 80, 80), Enum.Material.Metal, m)
 		end
@@ -1330,13 +1372,134 @@ function DungKhu1.DungDiem(): string
 		local cfHop, sizeHop = m:GetBoundingBox()
 		local dinh = cfHop.Position.Y + sizeHop.Y / 2
 		-- nhãn ngang tầm mắt: đồ ngoài vỉa hè (cây, trà đá…) đặt cao ≈ 2,5 m; nhà / cây xăng đặt ngay trên bảng hiệu
-		local caoNhan = if loai == "via" then 9 else math.clamp(dinh - moc.Position.Y + 2, 3, 6)
-		nhanNoi(moc, string.format("%d · %s", so, tenNgan), mau, caoNhan)
+		-- (nhãn nổi dùng khi duyệt bước 1.6 đã gỡ ngày 22/11; muốn bật lại để kiểm tra thì bỏ chú thích 2 dòng dưới)
+		-- local caoNhan = if loai == "via" then 9 else math.clamp(dinh - moc.Position.Y + 2, 3, 6)
+		-- nhanNoi(moc, string.format("%d · %s", so, tenNgan), mau, caoNhan)
+		local _ = dinh
 		m.Parent = thuMuc
 		dem += 1
 	end
 	thuMuc.Parent = khu
 	return string.format("Đã dựng %d điểm chức năng", dem)
+end
+
+-- Bước 1.7 (bản nháp để duyệt): đánh dấu điểm được lập chốt tạm, chỗ bắn tốc độ, vùng an toàn từ Shared/CSGTKhu1.
+-- Chỉ là khối đánh dấu tĩnh (cọc tiêu + biển), chưa có đội tuần tra / kiểm tra / phạt (làm ở Giai đoạn 4).
+function DungKhu1.DungCSGT(): string
+	local CSGT = require((ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CSGTKhu1") :: ModuleScript):Clone()) :: any
+	local khu = workspace:FindFirstChild("Khu1")
+	assert(khu, "Chưa có Workspace/Khu1: chạy Dung() trước")
+	local cu = khu:FindFirstChild("CSGT_Nhap")
+	if cu then
+		cu:Destroy()
+	end
+	local thuMuc = Instance.new("Folder")
+	thuMuc.Name = "CSGT_Nhap"
+	local CAM = Color3.fromRGB(255, 120, 20)
+	local XANH = Color3.fromRGB(30, 80, 200)
+	-- tìm chỗ trên vỉa hè gần điểm p theo phương ngang (không dưới nhà)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { thuMuc, khu:FindFirstChild("DiemChucNang") or thuMuc, khu:FindFirstChild("BienPho") or thuMuc }
+	local thuMucNha = khu:FindFirstChild("Nha")
+	local function choViaHe(p: Vector3, ngang: Vector3, chiRaNgoai: boolean): Vector3?
+		for k = 0, 100 do
+			local d = if chiRaNgoai then k * 0.5 else (if k % 2 == 0 then k / 2 else -(k + 1) / 2) * 0.5
+			local q = p + ngang * d
+			local r = workspace:Raycast(Vector3.new(q.X, 80, q.Z), Vector3.new(0, -100, 0), rp)
+			if r and r.Instance.Name == "ViaHe" and not (thuMucNha and r.Instance:IsDescendantOf(thuMucNha)) then
+				-- lùi thêm 1,5 stud vào trong vỉa hè cho khỏi sát bó vỉa
+				local q2 = q + ngang * (if d >= 0 then 1.5 else -1.5)
+				local r2 = workspace:Raycast(Vector3.new(q2.X, 80, q2.Z), Vector3.new(0, -100, 0), rp)
+				if r2 and r2.Instance.Name == "ViaHe" then
+					return Vector3.new(q2.X, CAO_VIA_HE, q2.Z)
+				end
+				return Vector3.new(q.X, CAO_VIA_HE, q.Z)
+			end
+		end
+		return nil
+	end
+	for _, c in CSGT.chot do
+		local so, x, z, hx, hz, bx, bz, tenPho = c[1], c[3], c[4], c[5], c[6], c[7], c[8], c[9]
+		local huong = Vector3.new(hx, 0, hz).Unit
+		local ngang = Vector3.new(-huong.Z, 0, huong.X) -- bên phải theo chiều xe tới
+		local m = Instance.new("Model")
+		m.Name = string.format("Chot%02d", so)
+		m:SetAttribute("SoChot", so)
+		m:SetAttribute("Pho", tenPho)
+		local goc = Vector3.new(x, CAO_DUONG, z)
+		-- 4 cọc tiêu xếp chéo từ lề vào giữa đường
+		for k = 0, 3 do
+			local p = goc - huong * (k * 5) - ngang * (k * 1.6)
+			local coc = taoTam("CocTieu", CFrame.new(p.X, CAO_DUONG + 1.4, p.Z), Vector3.new(1.2, 2.8, 1.2), CAM, Enum.Material.SmoothPlastic, m)
+			coc.CanCollide = false
+		end
+		-- biển trên vỉa hè lề phải
+		local cot = choViaHe(goc + ngang * 3, ngang, true) or (goc + ngang * 3)
+		taoTam("CotBien", CFrame.new(cot.X, cot.Y + 4, cot.Z), Vector3.new(0.4, 8, 0.4), Color3.fromRGB(90, 90, 90), Enum.Material.Metal, m)
+		local bien = bangHieu(m, Vector3.new(cot.X, cot.Y + 7.2, cot.Z) - ngang * 0.3, -huong, 7, string.format("Trạm kiểm soát · %02d", so), XANH)
+		m.PrimaryPart = bien
+		-- chỗ bắn tốc độ (trên vỉa hè, trước chốt ≈ 50 m)
+		local b: Vector3? = nil
+		for _, t in { 0, -10, 10, -20, 20, -30, 30, -45, 45 } do -- dịch dọc đường nếu chỗ đó bị nhà che vỉa hè
+			b = choViaHe(Vector3.new(bx, CAO_VIA_HE, bz) + huong * t, ngang, false)
+			if b then
+				break
+			end
+		end
+		b = b or Vector3.new(bx, CAO_VIA_HE, bz)
+		taoTam("ChoBanTocDo", CFrame.new(b.X, CAO_VIA_HE + 1.5, b.Z), Vector3.new(0.6, 3, 0.6), XANH, Enum.Material.Neon, m)
+		local vong = taoTam("VongBanTocDo", CFrame.new(b.X, CAO_VIA_HE + 0.06, b.Z) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.1, 5, 5), XANH, Enum.Material.Neon, m)
+		vong.Shape = Enum.PartType.Cylinder
+		vong.Transparency = 0.5
+		vong.CanCollide = false
+		vong.CanQuery = false
+		m.Parent = thuMuc
+	end
+	-- chốt đầu ngõ (phương án A): 3 cọc tiêu chắn nửa ngõ + biển nhỏ sát mép ngõ
+	for _, c in CSGT.chotNgo or {} do
+		local so, x, z, hx, hz, rong, tenNgo = c[1], c[3], c[4], c[5], c[6], c[7], c[8]
+		local huong = Vector3.new(hx, 0, hz).Unit
+		local ngang = Vector3.new(-huong.Z, 0, huong.X)
+		local m = Instance.new("Model")
+		m.Name = string.format("ChotNgo%d", so)
+		m:SetAttribute("SoChot", "N" .. so)
+		m:SetAttribute("Pho", tenNgo)
+		local yNgo = CAO_NEN + 0.08
+		local r = workspace:Raycast(Vector3.new(x, 80, z), Vector3.new(0, -100, 0), rp)
+		if r then
+			yNgo = r.Position.Y
+		end
+		local goc = Vector3.new(x, yNgo, z)
+		for k = 0, 2 do
+			local p = goc + ngang * (rong / 2 - 1 - k * 1.6)
+			local coc = taoTam("CocTieu", CFrame.new(p.X, yNgo + 1.4, p.Z), Vector3.new(1.2, 2.8, 1.2), CAM, Enum.Material.SmoothPlastic, m)
+			coc.CanCollide = false
+		end
+		local cot = goc - ngang * (rong / 2 - 0.6)
+		taoTam("CotBien", CFrame.new(cot.X, yNgo + 4, cot.Z), Vector3.new(0.4, 8, 0.4), Color3.fromRGB(90, 90, 90), Enum.Material.Metal, m)
+		local bien = bangHieu(m, Vector3.new(cot.X, yNgo + 7.2, cot.Z) + ngang * 0.3, -huong, 6, string.format("Trạm kiểm soát · N%d", so), XANH)
+		m.PrimaryPart = bien
+		m.Parent = thuMuc
+	end
+	for i, v in CSGT.vungAnToan do
+		local d = taoTam("VungAnToan", CFrame.new(v[1], CAO_NEN + 0.08, v[2]) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.12, v[3] * 2, v[3] * 2), Color3.fromRGB(40, 180, 90), Enum.Material.SmoothPlastic, thuMuc)
+		d.Name = "VungAnToan_" .. i
+		d.Shape = Enum.PartType.Cylinder
+		d.Transparency = 0.8
+		d.CanCollide = false
+		d.CanQuery = false
+		d.CastShadow = false
+		d:SetAttribute("Ten", v[4])
+	end
+	thuMuc.Parent = khu
+	return string.format("Đã đánh dấu %d chốt tạm trên phố, %d chốt đầu ngõ, %d vùng an toàn, %d đoạn tuyến tuần tra", #CSGT.chot, #(CSGT.chotNgo or {}), #CSGT.vungAnToan, (function()
+		local n = 0
+		for _ in CSGT.tuyen do
+			n += 1
+		end
+		return n
+	end)())
 end
 
 return DungKhu1

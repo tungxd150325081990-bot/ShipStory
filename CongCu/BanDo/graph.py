@@ -69,6 +69,7 @@ nid_index={}; NUT=[]
 def node_idx(key,pt):
     if key not in nid_index: nid_index[key]=len(NUT)+1; NUT.append(pt)
     return nid_index[key]
+SUA_TEN = {'Tố Tịch': 'Tô Tịch'}  # tên sai dấu trong dữ liệu OpenStreetMap (22/11)
 def gon(nm):
     for p in ('Phố ','Đường '):
         if nm.startswith(p): return nm[len(p):]
@@ -76,6 +77,7 @@ def gon(nm):
 names=[]; name_idx={}
 def nm_idx(nm):
     nm=gon(nm) if nm else ''
+    nm=SUA_TEN.get(nm, nm)
     if nm not in name_idx: name_idx[nm]=len(names)+1; names.append(nm)
     return name_idx[nm]
 DOAN=[]; cutcount=0
