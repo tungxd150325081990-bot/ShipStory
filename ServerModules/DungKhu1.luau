@@ -28,11 +28,13 @@ local DAY = 1 -- độ dày mỗi tấm
 
 -- Màu theo loại đường (1 đường lớn, 2 phố lớn, 3 phố nhỏ, 4 ngõ, 5 ngõ cụt)
 local MAU_DUONG: { [number]: Color3 } = {
-	[1] = Color3.fromRGB(55, 57, 62),
-	[2] = Color3.fromRGB(70, 72, 78),
-	[3] = Color3.fromRGB(92, 94, 100),
-	[4] = Color3.fromRGB(150, 138, 118),
-	[5] = Color3.fromRGB(170, 95, 90),
+	-- Mặt nhựa phố lớn / phố nhỏ cùng 1 màu như ngoài đời (khác màu sẽ lộ vết ghép ở ngã tư)
+	[1] = Color3.fromRGB(68, 70, 76),
+	[2] = Color3.fromRGB(68, 70, 76),
+	[3] = Color3.fromRGB(68, 70, 76),
+	-- Ngõ đổ bê tông; ngõ cụt cùng màu ngõ thường để người chơi không nhìn màu mà đoán được ngõ cụt
+	[4] = Color3.fromRGB(150, 144, 134),
+	[5] = Color3.fromRGB(150, 144, 134),
 }
 local MAU_VIA_HE = Color3.fromRGB(184, 176, 164) -- đá lát vỉa hè Hà Nội
 local MAU_BO_VIA = Color3.fromRGB(214, 210, 202) -- bó vỉa đá sáng
@@ -164,7 +166,7 @@ function DungKhu1.Dung()
 	local goc = Instance.new("Model")
 	goc.Name = "Khu1"
 	local thuMuc: { [string]: Folder } = {}
-	for _, ten in { "Ho", "ViaHe", "BoVia", "Duong", "QuayDau", "DenTinHieu" } do
+	for _, ten in { "Ho", "ViaHe", "BoVia", "NenLot", "Duong", "QuayDau", "DenTinHieu" } do
 		local f = Instance.new("Folder")
 		f.Name = ten
 		f.Parent = goc
@@ -199,6 +201,12 @@ function DungKhu1.Dung()
 	end
 	LOP[6] = { cao = CAO_VIA_HE, mau = MAU_VIA_HE, vl = Enum.Material.Pavement, cha = thuMuc.ViaHe, ten = "ViaHe" }
 	LOP[7] = { cao = CAO_BO_VIA, mau = MAU_BO_VIA, vl = Enum.Material.Concrete, cha = thuMuc.BoVia, ten = "BoVia" }
+	-- Tấm nền lót: che chỗ dốc đất quanh phần đất đã hạ dưới lòng đường (ngang mặt đất, cao hơn đất 0,02)
+	LOP[8] = { cao = CAO_NEN + 0.02, mau = MAU_NEN, vl = Enum.Material.Concrete, cha = thuMuc.NenLot, ten = "NenLot" }
+	LOP[9] = { cao = CAO_NEN + 0.02, mau = Color3.fromRGB(205, 203, 198), vl = Enum.Material.Pavement, cha = thuMuc.NenLot, ten = "NenLotDa" }
+	-- Tấm lót nhựa: dải sát mép đường không có vỉa hè, thấp hơn mặt đường 0,03 nên luôn nằm dưới lòng đường,
+	-- chỉ lộ ra đúng chỗ khe hở giữa mép đường và nền đất (trông như lề đường nhựa)
+	LOP[10] = { cao = CAO_DUONG - 0.03, mau = MAU_DUONG[1], vl = Enum.Material.Asphalt, cha = thuMuc.NenLot, ten = "NenLotNhua" }
 
 	local soTam = 0
 	local function nemTuNem(n: Nem, lop: Lop)
@@ -221,7 +229,10 @@ function DungKhu1.Dung()
 		local lop = LOP[h[6]]
 		local cf = CFrame.new(h[1], lop.cao - DAY / 2, h[2]) * CFrame.Angles(0, -h[5], 0)
 		-- goc tính trong mặt phẳng (X, Z): trục X của tấm quay theo hướng "dai"
-		taoTam(lop.ten, cf, Vector3.new(h[3], DAY, h[4]), lop.mau, lop.vl, lop.cha)
+		local tam = taoTam(lop.ten, cf, Vector3.new(h[3], DAY, h[4]), lop.mau, lop.vl, lop.cha)
+		if h[6] == 9 then
+			tam.MaterialVariant = "DaLatGranite"
+		end
 		soTam += 1
 		if i % 800 == 0 then
 			task.wait()
@@ -230,7 +241,7 @@ function DungKhu1.Dung()
 	-- Tam giác vuông (1 nêm) và tam giác thường (2 nêm)
 	for i, t in Hinh.tgv do
 		local lop = LOP[t[7]]
-		local y = lop.cao - DAY / 2
+		local y = lop.cao - 0.01 - DAY / 2 -- thấp hơn tấm chữ nhật 1 chút: chỗ chồng mép không nhấp nháy
 		local n = nemVuong(Vector3.new(t[1], y, t[2]), Vector3.new(t[3], y, t[4]), Vector3.new(t[5], y, t[6]), DAY)
 		if n then
 			nemTuNem(n, lop)
@@ -241,7 +252,7 @@ function DungKhu1.Dung()
 	end
 	for i, t in Hinh.tg do
 		local lop = LOP[t[7]]
-		local y = lop.cao - DAY / 2
+		local y = lop.cao - 0.02 - DAY / 2
 		for _, n in tamGiacThanhNem(Vector3.new(t[1], y, t[2]), Vector3.new(t[3], y, t[4]), Vector3.new(t[5], y, t[6]), DAY) do
 			nemTuNem(n, lop)
 		end
@@ -992,6 +1003,340 @@ function DungKhu1.DungNha()
 	thuMucBien.Parent = khu
 
 	return string.format("Đã dựng %d nhà (%d nhà tập thể có hành lang + cầu thang, bỏ %d nhà theo file sửa tay), %d biển số nhà, %d biển tên phố", soNha, soTapThe, soBo, soBienSo, soBien)
+end
+
+
+-- =====================================================================
+-- ĐIỂM CHỨC NĂNG (bước 1.6): dựng khối thô từ ReplicatedStorage/Shared/DiemKhu1
+-- Mỗi điểm là 1 Model trong Workspace/Khu1/DiemChucNang, có Attribute: SoDiem, Ten, Nhom, Loai, MaNha, DiaChi.
+-- Nhãn nổi (BillboardGui) chỉ để dễ tìm khi kiểm tra bản nháp; khi duyệt xong sẽ bỏ.
+-- =====================================================================
+local MAU_NHOM: { [string]: Color3 } = {
+	["Quán lấy hàng – đồ ăn"] = Color3.fromRGB(232, 89, 12),
+	["Quán lấy hàng – tạp hóa"] = Color3.fromRGB(47, 158, 68),
+	["Quán lấy hàng – hàng giá trị"] = Color3.fromRGB(112, 72, 232),
+	["Xe & dịch vụ cho xe"] = Color3.fromRGB(25, 113, 194),
+	["Đời sống shipper"] = Color3.fromRGB(194, 37, 92),
+}
+
+local function nhanNoi(cha: BasePart, chu: string, mau: Color3, caoThem: number)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "NhanNoi"
+	bb.Size = UDim2.fromScale(7, 1.3) -- kích thước theo studs (≈ 2 m): ở xa tự nhỏ lại, đến gần mới to dần
+	bb.StudsOffsetWorldSpace = Vector3.new(0, caoThem, 0)
+	bb.AlwaysOnTop = true -- không bị chính cái cây / mái che che mất; ở xa đã mờ hẳn nên không lộ xuyên nhà
+	bb.MaxDistance = 150 -- xa hơn ≈ 42 m thì ẩn hẳn
+	game:GetService("CollectionService"):AddTag(bb, "NhanDiem") -- script NhanDiemGan (phía người chơi) làm mờ dần theo khoảng cách
+	bb.LightInfluence = 0
+	local t = Instance.new("TextLabel")
+	t.Size = UDim2.fromScale(1, 1)
+	t.BackgroundColor3 = mau
+	t.BackgroundTransparency = 0.1
+	t.TextColor3 = Color3.new(1, 1, 1)
+	t.Font = Enum.Font.GothamBold
+	t.TextScaled = true
+	t.Text = chu
+	local bo = Instance.new("UICorner")
+	bo.CornerRadius = UDim.new(0, 8)
+	bo.Parent = t
+	t.Parent = bb
+	bb.Parent = cha
+end
+
+-- Bảng hiệu gắn lên mặt tiền (2 mặt chữ)
+local function bangHieu(cha: Instance, tam: Vector3, huong: Vector3, rong: number, chu: string, mau: Color3): Part
+	local b = taoTam("BangHieu", CFrame.lookAt(tam, tam + huong), Vector3.new(rong, 2.2, 0.3), mau, Enum.Material.SmoothPlastic, cha)
+	b.CanCollide = false
+	for _, mat in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = mat
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 40
+		sg.MaxDistance = 150
+		sg.LightInfluence = 0
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(0.94, 0.86)
+		t.Position = UDim2.fromScale(0.03, 0.07)
+		t.Font = Enum.Font.GothamBold
+		t.TextScaled = true
+		t.TextColor3 = Color3.new(1, 1, 1)
+		t.Text = string.upper(chu)
+		t.Parent = sg
+		sg.Parent = b
+	end
+	return b
+end
+
+-- Tìm chỗ đứng trên vỉa hè trước mặt tiền: dò từ mặt tiền đi ra phía phố
+local function choTrenViaHe(goc: Vector3, huong: Vector3): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	local khu = workspace:FindFirstChild("Khu1")
+	params.FilterDescendantsInstances = { khu and khu:FindFirstChild("ViaHe") or workspace.Terrain, workspace.Terrain }
+	for d = 2, 30, 1 do
+		local p = goc + huong * d
+		local r = workspace:Raycast(Vector3.new(p.X, 30, p.Z), Vector3.new(0, -60, 0), params)
+		if r and r.Instance ~= workspace.Terrain and r.Instance.Name == "ViaHe" then
+			return Vector3.new(p.X, r.Position.Y, p.Z) + huong * 2.5
+		end
+	end
+	return Vector3.new(goc.X, CAO_VIA_HE, goc.Z) + huong * 4
+end
+
+-- Chỗ sát mép vỉa hè phía lòng đường (cây ven phố trồng ở đây)
+local function choSatBoVia(goc: Vector3, huong: Vector3): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	local khu = workspace:FindFirstChild("Khu1")
+	params.FilterDescendantsInstances = { khu and khu:FindFirstChild("Duong") or workspace.Terrain }
+	for d = 2, 40, 1 do
+		local p = goc + huong * d
+		local r = workspace:Raycast(Vector3.new(p.X, 30, p.Z), Vector3.new(0, -60, 0), params)
+		if r then
+			local cho = goc + huong * (d - 3.5)
+			return Vector3.new(cho.X, CAO_VIA_HE, cho.Z)
+		end
+	end
+	return choTrenViaHe(goc, huong)
+end
+
+-- Vòng tròn đánh dấu chỗ đứng lấy / giao hàng (trong suốt, không va chạm)
+local function vongDung(cha: Instance, tam: Vector3, mau: Color3)
+	local v = taoTam("VongDung", CFrame.new(tam.X, tam.Y + 0.06, tam.Z) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.1, 7, 7), mau, Enum.Material.Neon, cha)
+	v.Shape = Enum.PartType.Cylinder
+	v.Transparency = 0.55
+	v.CanCollide = false
+	v.CanQuery = false
+	v.CastShadow = false
+end
+
+local function moHinhVia(cha: Instance, ten: string, tam: Vector3, huong: Vector3, mau: Color3)
+	local ngang = Vector3.new(-huong.Z, 0, huong.X)
+	local y = tam.Y
+	local function hop(tenP: string, p: Vector3, size: Vector3, m: Color3, vl: Enum.Material?): Part
+		return taoTam(tenP, CFrame.lookAt(p, p + huong), size, m, vl or Enum.Material.SmoothPlastic, cha)
+	end
+	local thap = string.lower(ten)
+	if string.find(thap, "trà đá") or string.find(thap, "quán ốc") then
+		-- bàn thấp + 4 ghế nhựa + ô che
+		hop("BanThap", Vector3.new(tam.X, y + 0.9, tam.Z), Vector3.new(3, 0.3, 2), Color3.fromRGB(70, 110, 160))
+		for _, o in { Vector3.new(2.3, 0, 0), Vector3.new(-2.3, 0, 0), Vector3.new(0, 0, 1.8), Vector3.new(0, 0, -1.8) } do
+			local p = tam + ngang * o.X + huong * o.Z
+			hop("GheNhua", Vector3.new(p.X, y + 0.6, p.Z), Vector3.new(1.1, 1.2, 1.1), Color3.fromRGB(220, 50, 50))
+		end
+		local cot = hop("CotO", Vector3.new(tam.X, y + 4, tam.Z) - huong * 2.5, Vector3.new(0.25, 8, 0.25), Color3.fromRGB(90, 90, 90), Enum.Material.Metal)
+		local o = taoTam("OChe", CFrame.new(cot.Position.X, y + 8, cot.Position.Z) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.3, 10, 10), mau, Enum.Material.Fabric, cha)
+		o.Shape = Enum.PartType.Cylinder
+		o.CanCollide = false
+	elseif string.find(thap, "trạm sạc") then
+		for _, s in { -1.8, 1.8 } do
+			local p = tam + ngang * s
+			hop("TruSac", Vector3.new(p.X, y + 2.2, p.Z), Vector3.new(1.2, 4.4, 0.9), Color3.fromRGB(40, 170, 110))
+		end
+	elseif string.find(thap, "vá xe") then
+		hop("HopDoNghe", Vector3.new(tam.X, y + 1, tam.Z), Vector3.new(2.2, 2, 1.4), Color3.fromRGB(60, 60, 64), Enum.Material.Metal)
+		for k = 0, 2 do
+			local p = tam + ngang * 2.5
+			local lop = taoTam("LopXe", CFrame.new(p.X, y + 0.4 + k * 0.8, p.Z) * CFrame.Angles(0, 0, math.rad(90)), Vector3.new(0.7, 2.2, 2.2), Color3.fromRGB(25, 25, 25), Enum.Material.Rubber, cha)
+			lop.Shape = Enum.PartType.Cylinder
+		end
+	elseif string.find(thap, "gốc cây") then
+		-- Cây cổ thụ ven phố (kiểu cây sấu / xà cừ Hà Nội): thân to hơi nghiêng, rễ bạnh, vài cành, tán xòe nhiều khối
+		local MAU_THAN = Color3.fromRGB(96, 78, 62)
+		local function khucGo(tenP: string, a: Vector3, b: Vector3, duongKinh: number)
+			local dai = (b - a).Magnitude
+			local k = taoTam(tenP, CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(dai, duongKinh, duongKinh), MAU_THAN, Enum.Material.Wood, cha)
+			k.Shape = Enum.PartType.Cylinder
+			return k
+		end
+		local goc0 = Vector3.new(tam.X, y, tam.Z)
+		local nghieng = huong * 0.8 + ngang * 0.4 -- thân hơi nghiêng ra phía phố như cây thật
+		-- bồn cây: viền đá vuông quanh gốc
+		for _, c in { { 2.6, 0, 0.5, 5.7 }, { -2.6, 0, 0.5, 5.7 }, { 0, 2.6, 5.7, 0.5 }, { 0, -2.6, 5.7, 0.5 } } do
+			local p = goc0 + ngang * c[1] + huong * c[2]
+			taoTam("BonCay", CFrame.lookAt(Vector3.new(p.X, y + 0.25, p.Z), Vector3.new(p.X, y + 0.25, p.Z) + huong), Vector3.new(c[3], 0.5, c[4]), Color3.fromRGB(170, 166, 158), Enum.Material.Slate, cha)
+		end
+		taoTam("DatBon", CFrame.new(goc0 + Vector3.new(0, 0.06, 0)), Vector3.new(4.8, 0.12, 4.8), Color3.fromRGB(92, 70, 52), Enum.Material.Ground, cha)
+		-- rễ bạnh
+		for k = 0, 3 do
+			local g = math.rad(45 + k * 90)
+			local d = Vector3.new(math.cos(g), 0, math.sin(g))
+			khucGo("Re", goc0 + Vector3.new(0, 0.5, 0), goc0 + d * 2.3 + Vector3.new(0, 0.15, 0), 0.9)
+		end
+		-- thân 2 khúc thon dần
+		local giua = goc0 + Vector3.new(0, 9, 0) + nghieng
+		local ngon = goc0 + Vector3.new(0, 17, 0) + nghieng * 1.6
+		khucGo("ThanCay", goc0 + Vector3.new(0, -0.5, 0), giua, 2.8)
+		khucGo("ThanCay", giua, ngon, 2.0)
+		-- cành chính
+		local canh = {
+			{ 12, Vector3.new(6, 7, 1) }, { 13, Vector3.new(-5, 6, 3) }, { 14, Vector3.new(1, 7, -6) },
+			{ 15.5, Vector3.new(-2, 6, -4) }, { 16, Vector3.new(4, 5, 5) },
+		}
+		for _, cn in canh do
+			local a = goc0 + Vector3.new(0, cn[1], 0) + nghieng * (cn[1] / 10)
+			local dx = ngang * cn[2].X + huong * cn[2].Z + Vector3.new(0, cn[2].Y, 0)
+			khucGo("Canh", a, a + dx, 1)
+		end
+		-- tán lá: nhiều khối cầu xanh đậm nhạt chồng lên nhau, xòe rộng ≈ 8 m
+		local MAU_LA = { Color3.fromRGB(58, 112, 52), Color3.fromRGB(72, 128, 60), Color3.fromRGB(48, 98, 46), Color3.fromRGB(84, 138, 66) }
+		local tan = {
+			{ 0, 23, 0, 14 }, { 6, 21, 2, 10 }, { -6, 21, 3, 11 }, { 2, 22, -6, 11 }, { -3, 22, -5, 10 },
+			{ 5, 24, 6, 9 }, { -4, 26, 1, 9 }, { 3, 26, -2, 8 }, { 8, 19, -3, 7 }, { -8, 19, -2, 7 },
+		}
+		for i, t in tan do
+			local p = goc0 + nghieng * 1.6 + ngang * t[1] + huong * t[3] + Vector3.new(0, t[2], 0)
+			local la = taoTam("TanLa", CFrame.new(p), Vector3.new(t[4], t[4] * 0.8, t[4]), MAU_LA[(i % #MAU_LA) + 1], Enum.Material.LeafyGrass, cha)
+			la.Shape = Enum.PartType.Ball
+			la.Size = Vector3.one * t[4]
+			la.CanCollide = false
+			la.CastShadow = true
+		end
+		-- ghế đá + bảng đơn chung đặt bên cạnh, quay ra phố
+		local pg = goc0 - huong * 4.5 + ngang * 4
+		taoTam("GheDa", CFrame.lookAt(Vector3.new(pg.X, y + 0.9, pg.Z), Vector3.new(pg.X, y + 0.9, pg.Z) + huong), Vector3.new(5, 0.5, 1.6), Color3.fromRGB(160, 156, 148), Enum.Material.Slate, cha)
+		for _, s2 in { -2, 2 } do
+			local q = pg + ngang * s2
+			taoTam("ChanGhe", CFrame.lookAt(Vector3.new(q.X, y + 0.33, q.Z), Vector3.new(q.X, y + 0.33, q.Z) + huong), Vector3.new(0.6, 0.66, 1.4), Color3.fromRGB(140, 136, 128), Enum.Material.Slate, cha)
+		end
+		local pb = goc0 - huong * 4.5 - ngang * 4.5
+		taoTam("CotBang", CFrame.new(pb.X, y + 2.5, pb.Z), Vector3.new(0.3, 5, 0.3), Color3.fromRGB(70, 70, 70), Enum.Material.Metal, cha)
+		local bang = taoTam("BangDonChung", CFrame.lookAt(Vector3.new(pb.X, y + 4.6, pb.Z), Vector3.new(pb.X, y + 4.6, pb.Z) + huong), Vector3.new(3.4, 2.4, 0.2), Color3.fromRGB(245, 240, 225), Enum.Material.SmoothPlastic, cha)
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Front
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 40
+		sg.MaxDistance = 60
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(0.9, 0.8)
+		t.Position = UDim2.fromScale(0.05, 0.1)
+		t.Font = Enum.Font.GothamBold
+		t.TextScaled = true
+		t.TextColor3 = Color3.fromRGB(40, 40, 40)
+		t.Text = "BẢNG ĐƠN CHUNG"
+		t.Parent = sg
+		sg.Parent = bang
+	elseif string.find(thap, "gầm cầu") then
+		-- đoạn vòm cầu đường sắt: 2 trụ + bản mặt cầu, đặt dọc phố
+		for _, s in { -9, 9 } do
+			local p = tam + ngang * s
+			hop("TruCau", Vector3.new(p.X, y + 5, p.Z), Vector3.new(2, 10, 6), Color3.fromRGB(150, 120, 100), Enum.Material.Brick)
+		end
+		hop("MatCau", Vector3.new(tam.X, y + 11, tam.Z), Vector3.new(22, 2, 8), Color3.fromRGB(140, 112, 94), Enum.Material.Brick)
+	end
+end
+
+-- Cây xăng: mái che trên 4 cột + 2 đảo bơm, quay ra phố
+local function dungCayXang(cha: Instance, tam: Vector3, huong: Vector3, rong: number, sau: number, mau: Color3)
+	local ngang = Vector3.new(-huong.Z, 0, huong.X)
+	local y = CAO_NEN
+	local cf = CFrame.lookAt(Vector3.new(tam.X, y, tam.Z), Vector3.new(tam.X, y, tam.Z) + huong)
+	local nen = taoTam("SanCayXang", cf * CFrame.new(0, 0.02, 0), Vector3.new(rong, 1, sau), Color3.fromRGB(120, 122, 126), Enum.Material.Concrete, cha)
+	nen.CFrame = cf * CFrame.new(0, 0.05 - 0.5, 0)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			taoTam("CotMai", cf * CFrame.new(sx * rong * 0.32, 8, sz * sau * 0.28), Vector3.new(1, 16, 1), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, cha)
+		end
+	end
+	local mai = taoTam("MaiCayXang", cf * CFrame.new(0, 16.6, 0), Vector3.new(rong * 0.8, 1.2, sau * 0.75), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, cha)
+	mai.CastShadow = true
+	taoTam("VienMai", cf * CFrame.new(0, 16.6, -sau * 0.375), Vector3.new(rong * 0.8, 1.6, 0.4), mau, Enum.Material.Neon, cha)
+	for _, sx in { -1, 1 } do
+		taoTam("DaoBom", cf * CFrame.new(sx * rong * 0.16, 0.5, 0), Vector3.new(3, 1, 10), Color3.fromRGB(200, 200, 200), Enum.Material.Concrete, cha)
+		local cot = taoTam("CotBom", cf * CFrame.new(sx * rong * 0.16, 3, 0), Vector3.new(1.6, 4.5, 2.2), mau, Enum.Material.SmoothPlastic, cha)
+		cot:SetAttribute("CotBom", true)
+	end
+end
+
+function DungKhu1.DungDiem(): string
+	local BanDo = require((ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BanDoKhu1") :: ModuleScript):Clone()) :: any
+	local _ = BanDo
+	local DiemMod = require((ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DiemKhu1") :: ModuleScript):Clone()) :: any
+	local khu = workspace:FindFirstChild("Khu1")
+	assert(khu, "Chưa có Workspace/Khu1: chạy Dung() trước")
+	local cu = khu:FindFirstChild("DiemChucNang")
+	if cu then
+		cu:Destroy()
+	end
+	-- tìm nhóm nhà theo mã
+	local nhaTheoMa: { [number]: Model } = {}
+	local thuMucNha = khu:FindFirstChild("Nha")
+	if thuMucNha then
+		for _, m in thuMucNha:GetDescendants() do
+			if m:IsA("Model") and m:GetAttribute("MaNha") then
+				nhaTheoMa[m:GetAttribute("MaNha") :: number] = m
+			end
+		end
+	end
+	local thuMuc = Instance.new("Folder")
+	thuMuc.Name = "DiemChucNang"
+	local dem = 0
+	for _, d in DiemMod.diem do
+		local so, nhom, ten, loai, maNha = d[1], d[2], d[3], d[4], d[5]
+		local x, z, hx, hz, rong, sau, diaChi = d[6], d[7], d[8], d[9], d[10], d[11], d[12]
+		local mau = MAU_NHOM[nhom] or Color3.fromRGB(80, 80, 80)
+		local huong = Vector3.new(hx, 0, hz)
+		if huong.Magnitude < 0.01 then
+			huong = Vector3.new(0, 0, 1)
+		end
+		huong = huong.Unit
+		local m = Instance.new("Model")
+		m.Name = string.format("Diem%02d", so)
+		m:SetAttribute("SoDiem", so)
+		m:SetAttribute("Ten", ten)
+		m:SetAttribute("Nhom", nhom)
+		m:SetAttribute("Loai", loai)
+		m:SetAttribute("DiaChi", diaChi)
+		if maNha ~= 0 then
+			m:SetAttribute("MaNha", maNha)
+		end
+		local tenNgan = (string.split(ten, " (")[1])
+		local goc = Vector3.new(x, CAO_NEN, z)
+		local moc: BasePart
+		if loai == "vao" or loai == "khoa" then
+			-- nhà: bảng hiệu trên mặt tiền + vòng đứng trước cửa
+			local nha = nhaTheoMa[maNha]
+			if nha then
+				nha:SetAttribute("ChucNang", ten)
+				nha:SetAttribute("VaoDuoc", loai == "vao")
+			end
+			local chu = if loai == "khoa" then "Mặt bằng cho thuê – Sắp mở" else tenNgan
+			moc = bangHieu(m, goc + Vector3.new(0, 12, 0) + huong * 0.5, huong, math.clamp(rong * 0.85, 6, 16), chu, if loai == "khoa" then Color3.fromRGB(60, 60, 60) else mau)
+			if loai == "khoa" then
+				-- cửa cuốn đóng kín
+				taoTam("CuaCuon", CFrame.lookAt(goc + Vector3.new(0, 5, 0) + huong * 0.3, goc + Vector3.new(0, 5, 0) + huong * 2), Vector3.new(math.clamp(rong * 0.8, 4, 14), 9, 0.3), Color3.fromRGB(150, 155, 160), Enum.Material.CorrodedMetal, m)
+			end
+			vongDung(m, choTrenViaHe(goc, huong), mau)
+		elseif loai == "via" then
+			local cho = if string.find(string.lower(ten), "gốc cây") then choSatBoVia(goc, huong) else choTrenViaHe(goc, huong)
+			moHinhVia(m, ten, cho, huong, mau)
+			moc = taoTam("Moc", CFrame.new(cho + Vector3.new(0, 0.3, 0)), Vector3.new(0.5, 0.5, 0.5), mau, Enum.Material.SmoothPlastic, m)
+			moc.Transparency = 1
+			moc.CanCollide = false
+		elseif loai == "baidat" then
+			dungCayXang(m, goc, huong, rong, sau, mau)
+			moc = bangHieu(m, goc + Vector3.new(0, 20, 0) + huong * (sau * 0.38), huong, 14, "Cây xăng Phố", mau)
+		else -- "lo": khu đất riêng, có biển lớn + nền đánh dấu
+			local nen = taoTam("NenKhu", CFrame.new(x, CAO_NEN + 0.03, z), Vector3.new(rong, 0.1, sau), mau, Enum.Material.SmoothPlastic, m)
+			nen.Transparency = 0.75
+			nen.CanCollide = false
+			nen.CastShadow = false
+			moc = bangHieu(m, goc + Vector3.new(0, 14, 0), Vector3.new(0, 0, 1), 18, tenNgan, mau)
+			taoTam("CotBien", CFrame.new(x, CAO_NEN + 6.5, z), Vector3.new(0.6, 13, 0.6), Color3.fromRGB(80, 80, 80), Enum.Material.Metal, m)
+		end
+		m.PrimaryPart = moc
+		local cfHop, sizeHop = m:GetBoundingBox()
+		local dinh = cfHop.Position.Y + sizeHop.Y / 2
+		-- nhãn ngang tầm mắt: đồ ngoài vỉa hè (cây, trà đá…) đặt cao ≈ 2,5 m; nhà / cây xăng đặt ngay trên bảng hiệu
+		local caoNhan = if loai == "via" then 9 else math.clamp(dinh - moc.Position.Y + 2, 3, 6)
+		nhanNoi(moc, string.format("%d · %s", so, tenNgan), mau, caoNhan)
+		m.Parent = thuMuc
+		dem += 1
+	end
+	thuMuc.Parent = khu
+	return string.format("Đã dựng %d điểm chức năng", dem)
 end
 
 return DungKhu1

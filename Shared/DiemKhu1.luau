@@ -1,0 +1,53 @@
+--!strict
+-- DiemKhu1 (ModuleScript, ReplicatedStorage/Shared) — TỰ SINH, không sửa tay. Các điểm chức năng Khu 1 (bước 1.6, bản nháp chờ duyệt).
+-- diem[i] = {so, nhom, ten, loai, maNha, x, z, huongX, huongZ, rong, sau, diaChi}
+--   loai: "vao" nhà vào được (#54) · "lo" khu đất riêng · "baidat" bãi đất trống · "via" trên vỉa hè · "khoa" mặt bằng khóa
+--   x, z: tâm mặt tiền (nhà) hoặc tâm khu đất; huong: hướng từ nhà / khu đất ra phố; rong, sau: kích thước (studs)
+local Diem = {}
+Diem.diem = {
+	{1, "Quán lấy hàng – đồ ăn", "Quán phở", "vao", 1510698121, -1760.6, -863.8, -0.030, -1.000, 14.5, 0.0, "Số 29 Bát Đàn"},
+	{2, "Quán lấy hàng – đồ ăn", "Bánh mì Phố Cổ", "vao", 1510707143, -1092.6, -1850.7, 0.336, 0.942, 12.8, 0.0, "Số 18 Hàng Cá"},
+	{3, "Quán lấy hàng – đồ ăn", "Hàng xôi", "vao", 1507906031, 875.3, -564.3, 0.999, -0.048, 14.1, 0.0, "Số 27 Nguyễn Hữu Huân"},
+	{4, "Quán lấy hàng – đồ ăn", "Quán bún chả", "vao", 1510707565, -1343.7, -119.8, -0.890, 0.456, 12.9, 0.0, "Số 36 Hàng Mành"},
+	{5, "Quán lấy hàng – đồ ăn", "Quán bún đậu", "vao", 1510731828, 798.9, -1111.2, -0.000, -1.000, 13.4, 0.0, "Số 34 Ngõ Phất Lộc"},
+	{6, "Quán lấy hàng – đồ ăn", "Quán bánh cuốn", "vao", 1510688292, -1821.1, -1223.8, -0.998, -0.060, 43.5, 0.0, "Số 32 Hàng Gà"},
+	{7, "Quán lấy hàng – đồ ăn", "Quán cơm rang + quán đêm", "vao", 1510679292, -1382.0, -2976.5, -0.952, 0.305, 8.1, 0.0, "Số 40 Hàng Giấy"},
+	{8, "Quán lấy hàng – đồ ăn", "Trà sữa Dừa Xanh", "vao", 1510698317, -1901.2, -594.2, 0.994, 0.112, 22.2, 0.0, "Số 21 Hàng Điếu"},
+	{9, "Quán lấy hàng – đồ ăn", "Cà phê phố cổ (cà phê trứng)", "vao", 1510706720, -419.3, -371.5, 0.051, 0.999, 17.7, 0.0, "Số 12 Hàng Gai"},
+	{10, "Quán lấy hàng – đồ ăn", "Cà phê Cao Nguyên (bờ hồ)", "vao", 910882952, 590.5, 1915.3, -0.991, -0.136, 294.1, 0.0, "Số 1 Đinh Tiên Hoàng"},
+	{11, "Quán lấy hàng – đồ ăn", "Hàng kem Tràng Tiền", "vao", 1131208517, 831.9, 2470.3, -0.292, 0.956, 28.4, 0.0, "Số 9 Tràng Tiền"},
+	{12, "Quán lấy hàng – đồ ăn", "Tiệm bánh Mũ Nâu", "vao", 1510708035, -1591.9, 324.1, 0.433, 0.902, 19.0, 0.0, "Số 52 Hàng Bông"},
+	{13, "Quán lấy hàng – đồ ăn", "Tiệm gà rán & pizza", "vao", 1510715878, -52.4, -671.5, 0.991, 0.131, 30.7, 0.0, "Số 41 Đinh Liệt"},
+	{14, "Quán lấy hàng – tạp hóa", "Tạp hóa (cô tạp hóa)", "vao", 1510707715, -1578.2, -67.5, -0.854, 0.520, 15.7, 0.0, "Số 50 Ngõ Tạm Thương"},
+	{15, "Quán lấy hàng – tạp hóa", "Tạp hóa phố Hàng Chiếu", "vao", 1510723237, -329.1, -2267.0, 0.150, 0.989, 14.4, 0.0, "Số 44 Hàng Chiếu"},
+	{16, "Quán lấy hàng – tạp hóa", "Đại lý nước – gas – gạo", "vao", 1510679312, -840.5, -2905.3, 0.487, 0.874, 51.0, 0.0, "Số 61 Hàng Khoai"},
+	{17, "Quán lấy hàng – tạp hóa", "Chợ Đồng Xuân (hàng chợ)", "lo", 0, -863.3, -2662.3, 0.000, 0.000, 642.5, 509.2, "khu đất riêng"},
+	{18, "Quán lấy hàng – tạp hóa", "Hàng hoa quả Hàng Bè", "vao", 1507906038, 692.4, -624.7, -1.000, -0.022, 51.3, 0.0, "Số 40 Hàng Bè"},
+	{19, "Quán lấy hàng – tạp hóa", "Nhà sách Đinh Lễ", "vao", 1131208514, 830.3, 2285.4, 0.292, -0.956, 27.2, 0.0, "Số 6 Đinh Lễ"},
+	{20, "Quán lấy hàng – hàng giá trị", "Cửa hàng điện máy – điện thoại", "vao", 1117245571, -840.8, 1943.1, -0.297, 0.955, 15.7, 0.0, "Số 8 Tràng Thi"},
+	{21, "Quán lấy hàng – hàng giá trị", "Shop quần áo – giày", "vao", 1510715890, -328.3, -702.7, -0.908, 0.419, 10.6, 0.0, "Số 48 Hàng Đào"},
+	{22, "Quán lấy hàng – hàng giá trị", "Tiệm sửa laptop – điện thoại", "vao", 1510732391, -350.7, -1617.9, -0.305, -0.952, 7.9, 0.0, "Số 44 Hàng Buồm"},
+	{23, "Xe & dịch vụ cho xe", "Cây xăng Phố 1 (gần chỗ cây xăng thật, cuối Trần Quang Khải)", "baidat", 0, 2594.9, 2278.9, 1.000, 0.000, 60.0, 80.0, "bãi đất trống"},
+	{24, "Xe & dịch vụ cho xe", "Cây xăng Phố 2 (đầu Hàng Cót)", "baidat", 0, -1868.4, -2687.7, 1.000, 0.000, 80.0, 60.0, "bãi đất trống"},
+	{25, "Xe & dịch vụ cho xe", "Trạm sạc Xanh 1 (cạnh trà đá bờ hồ)", "via", 701605965, -511.5, 1009.5, 0.921, -0.390, 102.0, 0.0, "Số 11 Hàng Trống"},
+	{26, "Xe & dịch vụ cho xe", "Trạm sạc Xanh 2 (cạnh trà đá Trần Nhật Duật)", "via", 1510723160, 76.8, -2629.3, 0.754, -0.657, 14.9, 0.0, "Số 82 Trần Nhật Duật"},
+	{27, "Xe & dịch vụ cho xe", "Cửa hàng xe (lái thử 60 giây chạy ra phố Trần Quang Khải)", "vao", 1114922948, 2042.3, 989.4, 0.933, -0.360, 52.7, 0.0, "Số 30 Trần Quang Khải"},
+	{28, "Xe & dịch vụ cho xe", "Trung tâm sát hạch bằng A1 (bãi xe cạnh chợ Đồng Xuân, có sân thi vòng số 8)", "lo", 0, -931.3, -2767.3, 0.000, 0.000, 492.6, 220.5, "khu đất riêng"},
+	{29, "Xe & dịch vụ cho xe", "Chợ xe cũ (bãi xe Trần Nhật Duật, gần Đồng Xuân)", "lo", 0, -133.2, -3040.4, 0.000, 0.000, 286.4, 431.3, "khu đất riêng"},
+	{30, "Xe & dịch vụ cho xe", "Tiệm rửa xe (cạnh cây xăng 2)", "vao", 1256612324, -1773.5, -3070.2, -0.999, -0.039, 23.0, 0.0, "Số 54 Hàng Cót"},
+	{31, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 1 (chỗ sửa xe thật)", "via", 1118797626, -1607.5, 517.6, -0.902, 0.431, 34.5, 0.0, "Số 36 Phủ Doãn"},
+	{32, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 2 (chỗ sửa xe thật)", "via", 1135589323, 2182.2, 864.4, -0.947, 0.322, 11.3, 0.0, "Số 4 Trần Quang Khải"},
+	{33, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 3 (chỗ sửa xe thật)", "via", 323367738, -1821.0, -3183.7, 0.995, 0.105, 72.8, 0.0, "Số 93 Hàng Cót"},
+	{34, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 4 (chỗ sửa xe thật)", "via", 1510698607, -2430.3, -534.3, -0.980, -0.197, 45.9, 0.0, "Số 104 Phùng Hưng"},
+	{35, "Đời sống shipper", "Nhà trọ + gara (nhà của người chơi)", "vao", 1510708069, -1538.6, 92.6, 0.885, -0.466, 24.1, 0.0, "Số 3 Ngõ Tạm Thương"},
+	{36, "Đời sống shipper", "Cửa hàng đồ shipper", "vao", 1325586347, -1957.9, 605.4, -0.447, -0.894, 80.0, 0.0, "Số 27 Hàng Bông"},
+	{37, "Đời sống shipper", "Quán trà đá bờ hồ", "via", 701605965, -511.5, 1009.5, 0.921, -0.390, 102.0, 0.0, "Số 11 Hàng Trống"},
+	{38, "Đời sống shipper", "Quán trà đá gầm cầu Phùng Hưng", "via", 1508698012, -2177.7, -1660.4, -0.127, 0.992, 66.2, 0.0, "Số 44 Hàng Vải"},
+	{39, "Đời sống shipper", "Quán trà đá Trần Nhật Duật", "via", 1510723160, 76.8, -2629.3, 0.754, -0.657, 14.9, 0.0, "Số 82 Trần Nhật Duật"},
+	{40, "Đời sống shipper", "Quán ốc vỉa hè Tạ Hiện", "via", 1510732326, 22.5, -1357.9, 0.961, -0.277, 15.1, 0.0, "Số 43 Tạ Hiện"},
+	{41, "Đời sống shipper", "Gầm cầu trú mưa (vòm cầu đường sắt Phùng Hưng)", "via", 1510698654, -2402.3, -678.8, -0.991, -0.130, 12.0, 0.0, "Số 110 Phùng Hưng"},
+	{42, "Đời sống shipper", "Gốc cây chờ đơn 1 (bờ hồ)", "via", 1114720167, 743.0, 384.4, -1.000, -0.029, 180.6, 0.0, "Số 2 Hàng Dầu"},
+	{43, "Đời sống shipper", "Gốc cây chờ đơn 2 (vườn hoa phố cổ)", "via", 1507957152, -1096.3, -972.2, 0.092, 0.996, 54.9, 0.0, "Số 54 Hàng Bồ"},
+	{44, "Đời sống shipper", "Mặt bằng cho thuê – Sắp mở (Tiệm Ship bản 1.2)", "khoa", 1510707047, -640.7, -1244.6, 0.916, -0.400, 12.2, 0.0, "Số 27 Hàng Ngang"},
+}
+return Diem

@@ -8,7 +8,10 @@ local SuaNha = {}
 
 -- Bỏ nhà: ghi mã nhà. Số nhà của nhà bị bỏ để trống, các nhà khác giữ nguyên số.
 -- Ví dụ: SuaNha.bo = { 28847036, 28912942 }
-SuaNha.bo = {} :: { number }
+SuaNha.bo = {
+	1306746732, 1306746735, -- 2 nhà nằm đúng chỗ đặt Cây xăng Phố 1 (bước 1.6, 22/11)
+	1510688929, 1510688930, 1510688931, 1510688936, 1510688937, -- 5 nhà nằm đúng chỗ đặt Cây xăng Phố 2
+} :: { number }
 
 -- Dời / xoay nhà: [mã nhà] = { dichX, dichZ, xoayDo }
 -- Ví dụ: SuaNha.doi = { [28847036] = { 5, 0, 0 } }  -- dời sang phía Đông 5 studs
