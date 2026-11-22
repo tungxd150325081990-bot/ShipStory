@@ -1017,6 +1017,8 @@ local MAU_NHOM: { [string]: Color3 } = {
 	["Quán lấy hàng – hàng giá trị"] = Color3.fromRGB(112, 72, 232),
 	["Xe & dịch vụ cho xe"] = Color3.fromRGB(25, 113, 194),
 	["Đời sống shipper"] = Color3.fromRGB(194, 37, 92),
+	["Nơi giao – trường học"] = Color3.fromRGB(240, 170, 0), -- #59
+	["Nơi giao – bệnh viện"] = Color3.fromRGB(21, 150, 170), -- #59: không dùng chữ thập đỏ (biểu tượng được pháp luật bảo hộ)
 }
 
 local function nhanNoi(cha: BasePart, chu: string, mau: Color3, caoThem: number)
@@ -1074,12 +1076,24 @@ local function choTrenViaHe(goc: Vector3, huong: Vector3): Vector3
 	params.FilterType = Enum.RaycastFilterType.Include
 	local khu = workspace:FindFirstChild("Khu1")
 	params.FilterDescendantsInstances = { khu and khu:FindFirstChild("ViaHe") or workspace.Terrain, workspace.Terrain }
-	for d = 2, 30, 1 do
+	-- dò từ mặt nhà ra phố (bước 0,5 stud): lấy GIỮA dải vỉa hè đầu tiên gặp, để vỉa hè hẹp không bị đẩy xuống lòng đường
+	local dau: number?, cuoi: number?, y = nil, nil, CAO_VIA_HE
+	for k = 2, 60 do
+		local d = k * 0.5
 		local p = goc + huong * d
 		local r = workspace:Raycast(Vector3.new(p.X, 30, p.Z), Vector3.new(0, -60, 0), params)
-		if r and r.Instance ~= workspace.Terrain and r.Instance.Name == "ViaHe" then
-			return Vector3.new(p.X, r.Position.Y, p.Z) + huong * 2.5
+		local laVia = r ~= nil and r.Instance ~= workspace.Terrain and r.Instance.Name == "ViaHe"
+		if laVia then
+			dau = dau or d
+			cuoi = d
+			y = (r :: RaycastResult).Position.Y
+		elseif dau then
+			break
 		end
+	end
+	if dau and cuoi then
+		local giua = goc + huong * ((dau + cuoi) / 2)
+		return Vector3.new(giua.X, y, giua.Z)
 	end
 	return Vector3.new(goc.X, CAO_VIA_HE, goc.Z) + huong * 4
 end
@@ -1121,7 +1135,8 @@ local function moHinhVia(cha: Instance, ten: string, tam: Vector3, huong: Vector
 	if string.find(thap, "trà đá") or string.find(thap, "quán ốc") then
 		-- bàn thấp + 4 ghế nhựa + ô che
 		hop("BanThap", Vector3.new(tam.X, y + 0.9, tam.Z), Vector3.new(3, 0.3, 2), Color3.fromRGB(70, 110, 160))
-		for _, o in { Vector3.new(2.3, 0, 0), Vector3.new(-2.3, 0, 0), Vector3.new(0, 0, 1.8), Vector3.new(0, 0, -1.8) } do
+		-- 4 ghế xếp dọc theo vỉa hè (vỉa hè phố cổ hẹp: không đặt ghế phía trong / phía ngoài bàn)
+		for _, o in { Vector3.new(2.1, 0, 0), Vector3.new(-2.1, 0, 0), Vector3.new(3.4, 0, 0), Vector3.new(-3.4, 0, 0) } do
 			local p = tam + ngang * o.X + huong * o.Z
 			hop("GheNhua", Vector3.new(p.X, y + 0.6, p.Z), Vector3.new(1.1, 1.2, 1.1), Color3.fromRGB(220, 50, 50))
 		end
@@ -1315,12 +1330,13 @@ function DungKhu1.DungDiem(): string
 		local tenNgan = (string.split(ten, " (")[1])
 		local goc = Vector3.new(x, CAO_NEN, z)
 		local moc: BasePart
-		if loai == "vao" or loai == "khoa" then
+		if loai == "vao" or loai == "khoa" or loai == "cong" then
 			-- nhà: bảng hiệu trên mặt tiền + vòng đứng trước cửa
 			local nha = nhaTheoMa[maNha]
 			if nha then
 				nha:SetAttribute("ChucNang", ten)
 				nha:SetAttribute("VaoDuoc", loai == "vao")
+				nha:SetAttribute("GiaoTaiCong", loai == "cong") -- #59: trường, bệnh viện, cửa hàng 24h: chỉ giao / mua ở cổng, quầy trước cửa
 			end
 			local chu = if loai == "khoa" then "Mặt bằng cho thuê – Sắp mở" else tenNgan
 			moc = bangHieu(m, goc + Vector3.new(0, 12, 0) + huong * 0.5, huong, math.clamp(rong * 0.85, 6, 16), chu, if loai == "khoa" then Color3.fromRGB(60, 60, 60) else mau)

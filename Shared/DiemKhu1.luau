@@ -1,7 +1,7 @@
 --!strict
--- DiemKhu1 (ModuleScript, ReplicatedStorage/Shared) — TỰ SINH, không sửa tay. Các điểm chức năng Khu 1 (bước 1.6 + 1.6b đặc sản phố #58).
+-- DiemKhu1 (ModuleScript, ReplicatedStorage/Shared) — TỰ SINH, không sửa tay. Các điểm chức năng Khu 1 (bước 1.6 + 1.6b đặc sản phố #58 + 1.6c trường, bệnh viện, siêu thị #59).
 -- diem[i] = {so, nhom, ten, loai, maNha, x, z, huongX, huongZ, rong, sau, diaChi}
---   loai: "vao" nhà vào được (#54) · "lo" khu đất riêng · "baidat" bãi đất trống · "via" trên vỉa hè · "khoa" mặt bằng khóa
+--   loai: "vao" nhà vào được (#54) · "lo" khu đất riêng · "baidat" bãi đất trống · "via" trên vỉa hè · "khoa" mặt bằng khóa · "cong" chỉ giao / mua ở cổng, quầy trước cửa (không vào trong, #59)
 --   (trường 13, chỉ khu "lo"): các tam giác phủ đúng hình khu đất {x1,z1,x2,z2,x3,z3, ...}; khi có thì x, z là điểm đặt biển nằm trong khu
 --   x, z: tâm mặt tiền (nhà) hoặc tâm khu đất; huong: hướng từ nhà / khu đất ra phố; rong, sau: kích thước (studs)
 local Diem = {}
@@ -71,5 +71,26 @@ Diem.diem = {
 	{62, "Quán lấy hàng – tạp hóa", "Đèn lồng – đồ chơi Hàng Mã", "vao", 1510688746, -1494.2, -2069.5, 0.019, 1.000, 22.7, 0.0, "Số 52 Hàng Mã"},
 	{63, "Quán lấy hàng – hàng giá trị", "Đồ bạc thủ công Hàng Bạc", "vao", 1510715506, 86.9, -931.0, 0.100, -0.995, 12.5, 0.0, "Số 81 Hàng Bạc"},
 	{64, "Quán lấy hàng – hàng giá trị", "Lụa – áo dài Hàng Gai", "vao", 1341211374, -608.8, -206.0, -0.587, -0.810, 31.8, 0.0, "Số 17 Hàng Gai"},
+	-- Bước 1.6c (#59): trường học, bệnh viện (giao ở cổng), siêu thị mini, cửa hàng tiện lợi 24h — tên tự đặt chung chung
+	{65, "Nơi giao – trường học", "Trường Mầm non Chồi Xanh", "cong", 1510732466, 25.1, -1789.2, 0.233, 0.973, 60.0, 0.0, "Số 89 Hàng Buồm"},
+	{66, "Nơi giao – trường học", "Trường Tiểu học Phố Cổ", "cong", 1510688603, -1114.6, -1539.1, -0.135, 0.991, 30.0, 0.0, "Số 26 Lãn Ông"},
+	{67, "Nơi giao – trường học", "Trường Tiểu học Sông Hồng", "cong", 1361723958, 1166.8, -720.2, -0.900, 0.436, 60.0, 0.0, "Số 12 Hàng Tre"},
+	{68, "Nơi giao – trường học", "Trường Tiểu học Cửa Tây", "cong", 1510698670, -2414.8, 314.4, 0.445, 0.896, 16.1, 0.0, "Số 14 Ngõ Trạm"},
+	{69, "Nơi giao – trường học", "Trường Tiểu học Bờ Hồ", "cong", 1376147620, 1110.6, 366.6, -0.958, 0.286, 21.8, 0.0, "Phố Lý Thái Tổ"},
+	{70, "Nơi giao – trường học", "Trường THCS Chợ Phố", "cong", 1511128829, -1605.7, -2567.3, 0.856, -0.517, 60.0, 0.0, "Số 33 Hàng Lược"},
+	{71, "Nơi giao – trường học", "Trường THCS Ánh Dương", "cong", 1508646044, -1114.9, -441.3, 0.412, 0.911, 49.0, 0.0, "Số 58 Hàng Quạt"},
+	{72, "Nơi giao – trường học", "Trường THCS Hồ Gươm", "cong", 1358189501, -830.6, 1033.9, -0.315, -0.949, 19.1, 0.0, "Số 11 Nhà Thờ"},
+	{73, "Nơi giao – bệnh viện", "Bệnh viện Trung tâm (giao ở cổng / căng tin)", "cong", 703386665, -1620.1, 829.4, 0.983, 0.183, 58.4, 0.0, "Phố Phủ Doãn"},
+	{74, "Nơi giao – bệnh viện", "Bệnh viện Nụ Cười (răng hàm mặt, giao ở cổng)", "cong", 703386659, -2079.6, 1557.9, -0.292, 0.956, 60.0, 0.0, "Phố Tràng Thi"},
+	{75, "Quán lấy hàng – tạp hóa", "Siêu thị Phố – Hàng Bông", "vao", 1131208092, -1381.5, 277.0, -0.513, -0.859, 27.2, 0.0, "Số 3 Hàng Bông"},
+	{76, "Quán lấy hàng – tạp hóa", "Siêu thị Phố – Hàng Trống", "vao", 1306394634, -759.6, 493.4, -0.825, 0.565, 25.2, 0.0, "Số 12 Hàng Trống"},
+	{77, "Quán lấy hàng – tạp hóa", "Siêu thị Phố – Cầu Gỗ", "vao", 1428301223, 143.1, -273.9, -0.067, -0.998, 19.0, 0.0, "Số 37 Cầu Gỗ"},
+	{78, "Quán lấy hàng – tạp hóa", "Siêu thị Phố – Hàng Khoai", "vao", 1509133530, -236.7, -2903.4, -0.535, -0.845, 60.0, 0.0, "Số 34 Cao Thắng"},
+	{79, "Quán lấy hàng – tạp hóa", "Siêu thị Phố – Hàng Bạc", "vao", 1510716048, -267.9, -990.3, 0.188, -0.982, 9.1, 0.0, "Số 133 Hàng Bạc"},
+	{80, "Quán lấy hàng – tạp hóa", "Tiện lợi 24h Phố Cổ – Hàng Điếu", "cong", 1510707830, -1898.2, -221.5, -0.973, -0.233, 13.7, 0.0, "Số 6 Hàng Điếu"},
+	{81, "Quán lấy hàng – tạp hóa", "Tiện lợi 24h Phố Cổ – Lò Sũ", "cong", 1338620095, 849.5, 53.2, -0.116, -0.993, 22.7, 0.0, "Số 8 Lò Sũ"},
+	{82, "Quán lấy hàng – tạp hóa", "Tiện lợi 24h Phố Cổ – Hàng Lược", "cong", 1507896894, -1426.8, -2407.2, -0.862, 0.507, 17.8, 0.0, "Số 38 Hàng Lược"},
+	{83, "Quán lấy hàng – tạp hóa", "Tiện lợi 24h Phố Cổ – Hàng Chiếu", "cong", 1510723451, 10.7, -2265.4, -0.138, -0.990, 16.6, 0.0, "Số 1 Hàng Chiếu"},
+	{84, "Quán lấy hàng – tạp hóa", "Tiện lợi 24h Phố Cổ – Tràng Thi", "cong", 1046122112, -807.5, 1381.7, 0.935, -0.354, 17.4, 0.0, "Số 10 Nhà Chung"},
 }
 return Diem
