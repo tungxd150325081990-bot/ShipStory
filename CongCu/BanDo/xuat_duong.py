@@ -567,33 +567,88 @@ CACH_VACH_DUNG=1.2/0.28   # #72: vạch dừng cách mép vạch qua đường 1
 DAI_VACH_VANG=15/0.28     # #72: vạch vàng liền giữa đường 2 chiều (phố lớn) dài 15 m tính từ vạch qua đường trở ra
 RONG_VACH_VANG=0.6        # ≈ 17 cm
 def _tren_duong(p): return lop_tai(p) in (1,2,3)
+# #73: kẻ theo ĐÚNG HƯỚNG CON ĐƯỜNG tại chỗ kẻ (lấy theo đường gấp khúc của đoạn phố), không theo hướng ở tâm ngã tư;
+# 2 nhánh mà ở chỗ kẻ vạch gần song song (< 25°) và sát cạnh nhau (đường đôi bị tách thành 2 nhánh một chiều) = 1 con đường: 1 dải vạch liền suốt;
+# sọc đè lên sọc của nhánh khác ở cùng ngã tư thì bỏ.
+def _theo_duong(P,s_):
+    # điểm và hướng (đơn vị) tại khoảng cách s_ dọc đường gấp khúc P (đi từ ngã tư ra)
+    for i in range(len(P)-1):
+        L=math.dist(P[i],P[i+1])
+        if s_<=L or i==len(P)-2:
+            t_=min(max(s_/L,0),1) if L>0 else 0
+            u_=nrm(sub(P[i+1],P[i]))
+            return add(P[i],mul(sub(P[i+1],P[i]),t_)),u_
+        s_-=L
+def _hcn_dinh(c_,dai,rong,g):
+    ux,uz=math.cos(g),math.sin(g); nx,nz=-uz,ux
+    return [(c_[0]+ux*dai/2+nx*rong/2,c_[1]+uz*dai/2+nz*rong/2),(c_[0]-ux*dai/2+nx*rong/2,c_[1]-uz*dai/2+nz*rong/2),
+            (c_[0]-ux*dai/2-nx*rong/2,c_[1]-uz*dai/2-nz*rong/2),(c_[0]+ux*dai/2-nx*rong/2,c_[1]+uz*dai/2-nz*rong/2)]
+def _de_nhau(A_,B_):
+    # 2 hình chữ nhật (4 đỉnh) có chồng lên nhau không (định lý trục tách)
+    for Q in (A_,B_):
+        for i in range(4):
+            e=sub(Q[(i+1)%4],Q[i]); ax_=(-e[1],e[0])
+            pa=[dot(v,ax_) for v in A_]; pb=[dot(v,ax_) for v in B_]
+            if max(pa)<min(pb)-0.05 or max(pb)<min(pa)-0.05: return False
+    return True
 for n in sorted(coNut):
     A,_=coreinfo[n]; c=NODE[n]
+    nhanh=[]
     for a in A:
         if a['loai']>3: continue
-        u=a['u']; R=mul(left(u),-1); g=math.atan2(u[1],u[0])
-        d0=a['t']+1.5; tam_doc=d0+RONG_VACH/2
-        w=a['w']-0.6
-        k=-w+SOC/2
-        while k<=w-SOC/2+1e-6:
-            p_=add(add(c,mul(u,tam_doc)),mul(R,k))
-            if _tren_duong(p_) and _tren_duong(add(p_,mul(u,RONG_VACH/2-0.3))) and _tren_duong(add(p_,mul(u,-RONG_VACH/2+0.3))):
-                VACH.append((p_,RONG_VACH,SOC,g,1))
-            k+=2*SOC
         d=D[a['doan']]
-        # vạch vàng liền giữa đường: chỉ ở phố lớn (loại 1–2) đi 2 chiều; dừng lại nếu ra khỏi lòng đường hoặc quá nửa đoạn phố
-        if d['mc']==0 and a['loai']<=2:
-            L_doan=sum(math.dist(d['P'][i],d['P'][i+1]) for i in range(len(d['P'])-1))
-            bat=d0+RONG_VACH; het=min(bat+DAI_VACH_VANG, L_doan/2)
-            x_=bat
-            while x_+2<=het and _tren_duong(add(c,mul(u,x_+2))): x_+=2
-            if x_-bat>=6:
-                VACH.append((add(c,mul(u,(bat+x_)/2)),x_-bat,RONG_VACH_VANG,g,3))
-        if (d['mc']==1 and a['dau']==0) or (d['mc']==-1 and a['dau']==1): continue   # nhánh chỉ có xe đi RA
-        k0,k1=(0.6,a['w']-0.6) if d['mc']==0 else (-a['w']+0.6,a['w']-0.6)   # 2 chiều: chừa vạch vàng giữa đường
-        p_=add(add(c,mul(u,d0+RONG_VACH+CACH_VACH_DUNG+0.45)),mul(R,(k0+k1)/2))
-        if _tren_duong(p_) and _tren_duong(add(p_,mul(R,(k1-k0)/2-0.3))) and _tren_duong(add(p_,mul(R,-(k1-k0)/2+0.3))):
-            VACH.append((p_,0.9,k1-k0,g,2))
+        P=d['P'] if a['dau']==0 else d['P'][::-1]
+        nhanh.append((a,d,P))
+    # gom nhánh gần cùng hướng VÀ chạy sát cạnh nhau (đường đôi) thành 1 nhóm
+    def _doi(x,y):
+        # 2 làn của đường đôi: ở chỗ kẻ vạch, 2 đường gần song song (lệch < 25°) và nằm sát cạnh nhau
+        if dot(x[0]['u'],y[0]['u'])<math.cos(math.radians(50)): return False
+        s_=max(x[0]['t'],y[0]['t'])+8
+        (px,tx),(py,ty)=_theo_duong(x[2],s_),_theo_duong(y[2],s_)
+        if dot(tx,ty)<math.cos(math.radians(25)): return False
+        return abs(dot(sub(px,py),left(nrm(add(tx,ty)))))<x[0]['w']+y[0]['w']+15
+    nhom=[]
+    for x in nhanh:
+        for g_ in nhom:
+            if any(_doi(x,y) for y in g_): g_.append(x); break
+        else: nhom.append([x])
+    soc_nut=[]   # (đỉnh, nhóm) các sọc đã kẻ ở ngã tư này
+    for g_ in nhom:
+        d0=max(x[0]['t'] for x in g_)+1.5; tam_doc=d0+RONG_VACH/2
+        diem=[_theo_duong(P,tam_doc) for _,_,P in g_]
+        um=nrm((sum(t_[1][0] for t_ in diem),sum(t_[1][1] for t_ in diem)))
+        Rm=mul(left(um),-1); gm=math.atan2(um[1],um[0])
+        cr=(sum(t_[0][0] for t_ in diem)/len(diem),sum(t_[0][1] for t_ in diem)/len(diem))
+        ngang=[dot(sub(t_[0],cr),Rm) for t_ in diem]
+        lo=min(ng-x[0]['w'] for ng,x in zip(ngang,g_))+0.6; hi=max(ng+x[0]['w'] for ng,x in zip(ngang,g_))-0.6
+        k=lo+SOC/2
+        while k<=hi-SOC/2+1e-6:
+            p_=add(cr,mul(Rm,k))
+            if _tren_duong(p_) and _tren_duong(add(p_,mul(um,RONG_VACH/2-0.3))) and _tren_duong(add(p_,mul(um,-RONG_VACH/2+0.3))):
+                Q=_hcn_dinh(p_,RONG_VACH,SOC,gm)
+                if not any(gg is not g_ and _de_nhau(Q,QQ) for QQ,gg in soc_nut):
+                    VACH.append((p_,RONG_VACH,SOC,gm,1)); soc_nut.append((Q,g_))
+            k+=2*SOC
+        for (a,d,P),(pt,tg),ng in zip(g_,diem,ngang):
+            # vạch vàng liền giữa đường (phố lớn 2 chiều), uốn theo đường gấp khúc
+            if d['mc']==0 and a['loai']<=2:
+                L_doan=sum(math.dist(P[i],P[i+1]) for i in range(len(P)-1))
+                bat=d0+RONG_VACH; het=min(bat+DAI_VACH_VANG, L_doan/2)
+                x_=bat
+                while x_+2<=het and _tren_duong(_theo_duong(P,x_+2)[0]): x_+=2
+                s_=bat
+                while s_<x_-0.5:
+                    s2=min(s_+6,x_)
+                    p1,_=_theo_duong(P,s_); p2,_=_theo_duong(P,s2)
+                    if math.dist(p1,p2)>0.5:
+                        uu=nrm(sub(p2,p1))
+                        VACH.append((((p1[0]+p2[0])/2,(p1[1]+p2[1])/2),math.dist(p1,p2)+0.3,RONG_VACH_VANG,math.atan2(uu[1],uu[0]),3))
+                    s_=s2
+            if (d['mc']==1 and a['dau']==0) or (d['mc']==-1 and a['dau']==1): continue   # nhánh chỉ có xe đi RA
+            k0,k1=(ng+0.6,ng+a['w']-0.6) if d['mc']==0 else (ng-a['w']+0.6,ng+a['w']-0.6)
+            p_=add(add(cr,mul(um,RONG_VACH/2+CACH_VACH_DUNG+0.45)),mul(Rm,(k0+k1)/2))
+            if _tren_duong(p_) and _tren_duong(add(p_,mul(Rm,(k1-k0)/2-0.3))) and _tren_duong(add(p_,mul(Rm,-(k1-k0)/2+0.3))):
+                VACH.append((p_,0.9,k1-k0,gm,2))
 print('vach ke duong: soc',sum(1 for v in VACH if v[4]==1),'vach dung',sum(1 for v in VACH if v[4]==2),'vach vang',sum(1 for v in VACH if v[4]==3),'dai TB %.0f studs'%(sum(v[1] for v in VACH if v[4]==3)/max(1,sum(1 for v in VACH if v[4]==3))))
 L=['--!nonstrict',
 '-- HinhDuongKhu1 (ModuleScript, ServerStorage/ServerModules) — TỰ SINH từ OpenStreetMap, không sửa tay.',
