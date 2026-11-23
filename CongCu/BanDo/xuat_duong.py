@@ -390,6 +390,211 @@ HCN=[(m,L_+2*NOI,W+(2*NOI if lop<=5 else 0.04),g,lop) for (m,L_,W,g,lop) in HCN]
 TGV=[noi_tg(t) for t in TGV]
 TG=[noi_tg(t) for t in TG]
 exec(open('/home/claude/map/hau_ky.py',encoding='utf-8').read())
+
+# --- ĐÈN TÍN HIỆU (#66, 23/11): đặt lại cho gọn như ngã tư Hà Nội ---
+# Mỗi ngã tư 2 cột ở 2 góc chéo, mỗi cột 2 mặt đèn: 1 mặt cho xe tới gần (cột ở góc phải, trước vạch dừng),
+# 1 mặt cho xe phía bên kia nhìn qua ngã tư (cột ở góc phải, bên kia ngã tư). Ngã ba: đủ cột để mọi hướng xe vào đều thấy đèn.
+# Cột đứng sát mép bó vỉa trên vỉa hè; kiểm tra trên mặt đường ĐÃ DỰNG XONG, rơi vào lòng đường thì dời, không có chỗ thì bỏ.
+_CAO_DEN={1:3.55,2:3.55,3:3.55,4:4.08,5:4.08,6:4.05,7:4.07,8:4.02,9:4.02,10:3.52}
+_PS=[]
+for h in HCN: _PS.append((_CAO_DEN[h[4]],h[4],poly_hcn(h)))
+for t in TGV: _PS.append((_CAO_DEN[t[3]]-0.01,t[3],list(t[:3])))
+for t in TG: _PS.append((_CAO_DEN[t[3]]-0.02,t[3],list(t[:3])))
+_OD=32.0; _LD=collections.defaultdict(list)
+for k,(_,_,P) in enumerate(_PS):
+    xs=[q[0] for q in P]; zs=[q[1] for q in P]
+    for gx in range(int(math.floor(min(xs)/_OD)),int(math.floor(max(xs)/_OD))+1):
+        for gz in range(int(math.floor(min(zs)/_OD)),int(math.floor(max(zs)/_OD))+1):
+            _LD[(gx,gz)].append(k)
+def _trong(p,P):
+    kq=False; j=len(P)-1
+    for i in range(len(P)):
+        xi,zi=P[i]; xj,zj=P[j]
+        if (zi>p[1])!=(zj>p[1]) and p[0]<(xj-xi)*(p[1]-zi)/(zj-zi+1e-12)+xi: kq=not kq
+        j=i
+    return kq
+def lop_tai(p):
+    tot=None
+    for k in _LD.get((int(math.floor(p[0]/_OD)),int(math.floor(p[1]/_OD))),()):
+        c,l,P=_PS[k]
+        if (tot is None or c>tot[0]) and _trong(p,P): tot=(c,l)
+    return tot[1] if tot else 0
+def cho_dung_cot(p):
+    # tâm cột và 4 điểm quanh (bán kính 0,6 stud) đều phải là vỉa hè / nền lót, không phải lòng đường, ngõ hay bó vỉa
+    for dx,dz in ((0,0),(0.6,0),(-0.6,0),(0,0.6),(0,-0.6)):
+        if lop_tai((p[0]+dx,p[1]+dz)) not in (6,8,9): return False
+    return True
+# BỔ SUNG đèn ở ngã tư lớn mà dữ liệu OSM thiếu (#68, 23/11): như ngoài đời
+#  • đường lớn (loại 1) gặp một phố lớn khác (loại ≤ 2), hoặc
+#  • 2 phố lớn cắt nhau thành ngã tư đủ (≥ 4 nhánh phố lớn);
+#  • ngã ba / ngã tư phố cổ nhỏ không đặt đèn; 2 ngã tư có đèn cách nhau ≥ 120 studs (≈ 34 m), giữ nút đường to hơn.
+def _bo_ten(nm): return (not nm) or nm.startswith('Hướng đi') or nm.startswith('Vòng xoay')
+# hạng của CẢ con phố: phố có đoạn nào là đường lớn thì cả phố tính là đường lớn (dữ liệu hay ghi lẫn hạng giữa các đoạn)
+_HANG_PHO={}
+for d in DOAN:
+    nm=names[d['ten']-1] if d['ten'] else ''
+    if not _bo_ten(nm): _HANG_PHO[nm]=min(_HANG_PHO.get(nm,9),d['loai'])
+def _pho_nut(n):
+    r={}
+    for d in DOAN:
+        if n in (d['a']-1,d['b']-1):
+            nm=names[d['ten']-1] if d['ten'] else ''
+            if _bo_ten(nm) or d['loai']>3: continue
+            r[nm]=_HANG_PHO[nm]
+    return r
+# bỏ đèn OSM ở nút chỉ có nhánh lên / xuống vòng xoay (không vỉa hè, không cần đèn riêng — #66)
+coNut=set(n for n in coNut if _pho_nut(n))
+_OSM=set(coNut)   # ngã tư có đèn trong dữ liệu OSM gốc
+_ung=[]
+for n,(A,_) in coreinfo.items():
+    if n in coNut: continue
+    if sum(1 for a in A if a['loai']<=3)<3: continue
+    p_=_pho_nut(n)
+    lon=[k for k,v in p_.items() if v<=2]
+    co1=any(v==1 for v in p_.values())
+    nhanh_lon=sum(1 for a in A if a['loai']<=2)
+    if (co1 and len(lon)>=2) or (len(lon)>=2 and nhanh_lon>=4):
+        _ung.append((min(p_.values()),-nhanh_lon,n))
+_ung.sort()
+THEM_DEN=[]
+for _,_,n in _ung:
+    if all(math.dist(NODE[n],NODE[m])>=120 for m in list(coNut)+THEM_DEN):
+        THEM_DEN.append(n)
+coNut=set(coNut)|set(THEM_DEN)
+print('den bo sung', len(THEM_DEN), sorted(x+1 for x in THEM_DEN))
+# LƯỢC BỚT (#69, 23/11): 2 ngã tư có đèn cách nhau ít nhất 150 m (đỡ dày, mỗi chuyến giao ~1–2 đèn).
+# Gặp 2 ngã tư sát nhau: giữ ngã tư có đường to hơn (xét 2 phố lớn nhất), cùng cỡ thì giữ ngã tư có trong dữ liệu gốc.
+# Vòng quanh Hồ Gươm (#70): chỉ đặt đèn ở chỗ gặp một ĐƯỜNG LỚN khác (Hàng Khay, Tràng Tiền, Tràng Thi, Trần Nguyên Hãn…),
+# các phố nhỏ đổ ra hồ thì không có đèn — bờ hồ đỡ dày đèn.
+VONG_HO={'Đinh Tiên Hoàng','Lê Thái Tổ'}
+def _nut_vong_ho_bo(n):
+    p_=_pho_nut(n)
+    if not (set(p_)&VONG_HO): return False
+    return not any(h==1 for nm,h in p_.items() if nm not in VONG_HO)
+coNut=set(n for n in coNut if not _nut_vong_ho_bo(n))
+_CACH_DEN=150/0.28
+def _uu_tien(n):
+    hs=sorted(_pho_nut(n).values())+[9,9]
+    return (hs[1],hs[0],0 if n in _OSM else 1,n)
+_giu=[]
+for n in sorted(coNut,key=_uu_tien):
+    if all(math.dist(NODE[n],NODE[m])>=_CACH_DEN for m in _giu): _giu.append(n)
+coNut=set(_giu)
+print('luoc bot con', len(coNut), 'nga tu (OSM', len(coNut&_OSM), ', bo sung', len(coNut-_OSM), ')')
+DEN=[]; _BO_DEN=0
+CHUKY=[]   # (nut, xanh pha 1, xanh pha 2, lệch nhịp) — chu kỳ đèn từng ngã tư (#67)
+VANG_DEN, DO_CHUNG = 3, 2   # giây vàng, giây cả 2 pha cùng đỏ (cho xe kịp qua ngã tư)
+for n in sorted(coNut):
+    A,_=coreinfo[n]; c=NODE[n]
+    vao=[]   # các nhánh xe được chạy VÀO nút (phố, không tính ngõ)
+    for a in A:
+        if a['loai']>3: continue
+        d=D[a['doan']]
+        if d['mc']==1 and a['dau']==0: continue
+        if d['mc']==-1 and a['dau']==1: continue
+        vao.append(a)
+    if not vao: continue
+    # PHA ĐÈN (#67): pha 1 = trục đường chính (nhánh to nhất + nhánh gần thẳng hàng với nó), pha 2 = các nhánh cắt ngang.
+    # Hai hướng cắt nhau không bao giờ cùng xanh.
+    chinh=min(vao,key=lambda a:(a['loai'],-a['w']))
+    g0=math.atan2(chinh['u'][1],chinh['u'][0])
+    def _pha(a):
+        dg=(math.atan2(a['u'][1],a['u'][0])-g0)%math.pi
+        return 1 if min(dg,math.pi-dg)<math.pi/4 else 2
+    PHA=[_pha(a) for a in vao]
+    l1=min(a['loai'] for a,ph in zip(vao,PHA) if ph==1)
+    l2=min([a['loai'] for a,ph in zip(vao,PHA) if ph==2] or [9])
+    xanh1=25 if l1<=1 else 20
+    xanh2=18 if l2<=2 else (14 if l2<=3 else 10)   # 10 giây: không có nhánh pha 2 đi vào (nhường dòng xe nhập / người đi bộ)
+    ck=xanh1+xanh2+2*(VANG_DEN+DO_CHUNG)
+    lech=(n*17+7)%ck   # mỗi ngã tư lệch nhịp khác nhau, không đổi màu cùng lúc
+    CHUKY.append((n,xanh1,xanh2,lech))
+    # ứng viên: góc phải trước vạch dừng của từng nhánh vào (dời dần nếu rơi vào lòng đường)
+    ung=[]
+    for a in vao:
+        chon=None
+        # góc phải trước vạch dừng; không có vỉa hè thì thử góc trái (đường một chiều / dải phân cách)
+        for R in (mul(left(a['u']),-1),left(a['u'])):
+            for doc_ in (2,4,6,9,12):
+                for ngang in (1.0,1.6,2.4,3.4,4.6):
+                    q=add(add(c,mul(a['u'],a['t']+doc_)),mul(R,a['w']+ngang))
+                    if cho_dung_cot(q): chon=q; break
+                if chon: break
+            if chon: break
+        if chon: ung.append((a,chon))
+        else: _BO_DEN+=1
+    def phu(a,p):
+        # cột ở p có nằm bên phải, phía trước (gần hoặc bên kia ngã tư) của xe chạy vào theo nhánh a không
+        d_=mul(a['u'],-1); R=left(d_); rel=sub(p,c)
+        doc_=dot(rel,d_); ngang=dot(rel,R)
+        return -(a['t']+14)<=doc_<=70 and a['w']*0.6<=ngang<=70
+    con=list(range(len(vao)))
+    da=[]
+    while con:
+        tot=None
+        for a0,p in ung:
+            if any(math.dist(p,q)<20 for q,_ in da): continue   # không cắm 2 cột sát nhau
+            ds=[i for i in con if vao[i] is a0 or phu(vao[i],p)][:2]
+            # ưu tiên mặt đèn cho chính nhánh của góc đó
+            if any(vao[i] is a0 for i in con) and not any(vao[i] is a0 for i in ds):
+                ds=[i for i in con if vao[i] is a0]+ds[:1]
+            if ds and (tot is None or len(ds)>len(tot[1])): tot=(p,ds)
+        if not tot:
+            # còn hướng chưa có đèn: gắn thêm mặt đèn vào cột sẵn có ở phía trước (còn chỗ), hoặc dựng cột riêng
+            for i in con:
+                a=vao[i]; d_=mul(a['u'],-1); xong=False
+                for q,hs in da:
+                    rel=sub(q,c)
+                    if len(hs)<2 and -(a['t']+14)<=dot(rel,d_)<=70 and abs(dot(rel,left(d_)))<=70:
+                        hs.append((a['u'],PHA[i])); xong=True; break
+                if not xong:
+                    p_=next((p for a0,p in ung if a0 is a and all(math.dist(p,q)>=10 for q,_ in da)),None)
+                    if p_: da.append((p_,[(a['u'],PHA[i])])); xong=True
+                if not xong: _BO_DEN+=1
+            break
+        p,ds=tot
+        da.append((p,[(vao[i]['u'],PHA[i]) for i in ds]))
+        con=[i for i in con if i not in ds]
+    for p,hs in da:
+        DEN.append((p,hs,n))
+print('den tin hieu: nut',len(coNut),'cot',len(DEN),'mat den',sum(len(h) for _,h,_ in DEN),'nhanh khong dat duoc',_BO_DEN)
+# --- VẠCH QUA ĐƯỜNG (ngựa vằn) + VẠCH DỪNG ở mọi nhánh phố của ngã tư có đèn (#71) ---
+# Lối qua đường ngay sau chỗ bo góc (≈ 3 m bề ngang), sọc trắng ≈ 0,5 m xen khoảng trống ≈ 0,5 m, chừa sát bó vỉa;
+# vạch dừng ≈ 0,25 m nằm sau lối qua đường 1,5 stud, chỉ ở phần đường xe chạy VÀO ngã tư (bên phải hướng xe tới).
+VACH=[]   # (tâm, dài theo hướng góc, rộng, góc, loại) — loại 1 = sọc ngựa vằn, 2 = vạch dừng
+RONG_VACH=10.5; SOC=1.8
+CACH_VACH_DUNG=1.2/0.28   # #72: vạch dừng cách mép vạch qua đường 1,2 m
+DAI_VACH_VANG=15/0.28     # #72: vạch vàng liền giữa đường 2 chiều (phố lớn) dài 15 m tính từ vạch qua đường trở ra
+RONG_VACH_VANG=0.6        # ≈ 17 cm
+def _tren_duong(p): return lop_tai(p) in (1,2,3)
+for n in sorted(coNut):
+    A,_=coreinfo[n]; c=NODE[n]
+    for a in A:
+        if a['loai']>3: continue
+        u=a['u']; R=mul(left(u),-1); g=math.atan2(u[1],u[0])
+        d0=a['t']+1.5; tam_doc=d0+RONG_VACH/2
+        w=a['w']-0.6
+        k=-w+SOC/2
+        while k<=w-SOC/2+1e-6:
+            p_=add(add(c,mul(u,tam_doc)),mul(R,k))
+            if _tren_duong(p_) and _tren_duong(add(p_,mul(u,RONG_VACH/2-0.3))) and _tren_duong(add(p_,mul(u,-RONG_VACH/2+0.3))):
+                VACH.append((p_,RONG_VACH,SOC,g,1))
+            k+=2*SOC
+        d=D[a['doan']]
+        # vạch vàng liền giữa đường: chỉ ở phố lớn (loại 1–2) đi 2 chiều; dừng lại nếu ra khỏi lòng đường hoặc quá nửa đoạn phố
+        if d['mc']==0 and a['loai']<=2:
+            L_doan=sum(math.dist(d['P'][i],d['P'][i+1]) for i in range(len(d['P'])-1))
+            bat=d0+RONG_VACH; het=min(bat+DAI_VACH_VANG, L_doan/2)
+            x_=bat
+            while x_+2<=het and _tren_duong(add(c,mul(u,x_+2))): x_+=2
+            if x_-bat>=6:
+                VACH.append((add(c,mul(u,(bat+x_)/2)),x_-bat,RONG_VACH_VANG,g,3))
+        if (d['mc']==1 and a['dau']==0) or (d['mc']==-1 and a['dau']==1): continue   # nhánh chỉ có xe đi RA
+        k0,k1=(0.6,a['w']-0.6) if d['mc']==0 else (-a['w']+0.6,a['w']-0.6)   # 2 chiều: chừa vạch vàng giữa đường
+        p_=add(add(c,mul(u,d0+RONG_VACH+CACH_VACH_DUNG+0.45)),mul(R,(k0+k1)/2))
+        if _tren_duong(p_) and _tren_duong(add(p_,mul(R,(k1-k0)/2-0.3))) and _tren_duong(add(p_,mul(R,-(k1-k0)/2+0.3))):
+            VACH.append((p_,0.9,k1-k0,g,2))
+print('vach ke duong: soc',sum(1 for v in VACH if v[4]==1),'vach dung',sum(1 for v in VACH if v[4]==2),'vach vang',sum(1 for v in VACH if v[4]==3),'dai TB %.0f studs'%(sum(v[1] for v in VACH if v[4]==3)/max(1,sum(1 for v in VACH if v[4]==3))))
 L=['--!nonstrict',
 '-- HinhDuongKhu1 (ModuleScript, ServerStorage/ServerModules) — TỰ SINH từ OpenStreetMap, không sửa tay.',
 '-- Hình mặt đường / vỉa hè / bó vỉa / dốc đầu ngõ / đèn tín hiệu đã tính sẵn cho công cụ DungKhu1 (chỉ dùng lúc dựng map trong Studio).',
@@ -398,7 +603,7 @@ L=['--!nonstrict',
 '-- tgv = tam giác vuông {xA, zA, xB, zB, xC, zC, lop} (A là góc vuông) → 1 khối nêm',
 '-- tg  = tam giác thường {xA, zA, xB, zB, xC, zC, lop} → 2 khối nêm',
 '-- doc = dốc đầu ngõ {xThap, zThap, xCao, zCao, rong}',
-'-- den = cột đèn tín hiệu {x, z, huongX, huongZ, nut}: mặt đèn nhìn theo hướng (huongX, huongZ) về phía xe đang tới',
+'-- den = cột đèn tín hiệu {x, z, huongX, huongZ, nut, huongX2, huongZ2, pha1, pha2}: mặt đèn nhìn theo hướng (huongX, huongZ) về phía xe đang tới; mặt thứ 2 (0,0 = không có); pha 1 = trục chính, 2 = đường cắt ngang',
 'local H = {}']
 def dump(name,rows,fmt,per=6):
     L.append('H.%s = {'%name)
@@ -409,7 +614,14 @@ dump('hcn',HCN,lambda h: ','.join([r1(h[0][0]),r1(h[0][1]),r1(h[1]),r1(h[2]),r3(
 dump('tgv',TGV,lambda t: ','.join([r1(t[0][0]),r1(t[0][1]),r1(t[1][0]),r1(t[1][1]),r1(t[2][0]),r1(t[2][1]),str(t[3])]))
 dump('tg',TG,lambda t: ','.join([r1(t[0][0]),r1(t[0][1]),r1(t[1][0]),r1(t[1][1]),r1(t[2][0]),r1(t[2][1]),str(t[3])]))
 dump('doc',DOC,lambda d: ','.join([r1(d[0][0]),r1(d[0][1]),r1(d[1][0]),r1(d[1][1]),r1(d[2])]))
-dump('den',DEN,lambda d: ','.join([r1(d[0][0]),r1(d[0][1]),r3(d[1][0]),r3(d[1][1]),str(d[2]+1)]))
+def _den(d):
+    (u1,p1)=d[1][0]; (u2,p2)=d[1][1] if len(d[1])>1 else ((0,0),0)
+    return ','.join([r1(d[0][0]),r1(d[0][1]),r3(u1[0]),r3(u1[1]),str(d[2]+1),r3(u2[0]),r3(u2[1]),str(p1),str(p2)])
+dump('den',DEN,_den)
+L.append('-- chuKy = chu kỳ đèn từng ngã tư {nut, xanhPha1, xanhPha2, lechNhip} (giây); vàng %d giây, cả 2 pha cùng đỏ %d giây'%(VANG_DEN,DO_CHUNG))
+dump('chuKy',CHUKY,lambda c: '%d,%d,%d,%d'%(c[0]+1,c[1],c[2],c[3]))
+L.append('-- vach = vạch sơn trên mặt đường ở ngã tư có đèn {x, z, dai, rong, goc, loai}: loai 1 = sọc vạch qua đường (ngựa vằn), 2 = vạch dừng, 3 = vạch vàng liền giữa đường 2 chiều')
+dump('vach',VACH,lambda v: ','.join([r1(v[0][0]),r1(v[0][1]),r1(v[1]),r1(v[2]),r3(v[3]),str(v[4])]))
 L.append('-- thap = các dãy ô Terrain 4×4 được hạ xuống y = 2: {iz, ixDau, ixCuoi} (ô ix phủ x từ ix*4 tới ix*4+4)')
 dump('thap',RUNS,lambda r: '%d,%d,%d'%r,per=12)
 L.append('return H')

@@ -296,33 +296,99 @@ function DungKhu1.Dung()
 		end
 	end
 
-	-- Đèn tín hiệu (khối thô, chưa chạy chu kỳ): cột trên vỉa hè bên phải hướng xe tới, mặt đèn nhìn về phía xe
+	-- Vạch qua đường (ngựa vằn) + vạch dừng (#71) + vạch vàng liền giữa đường 2 chiều phố lớn (#72) ở ngã tư có đèn: tấm sơn mỏng nằm trên mặt đường,
+	-- không va chạm / không nhận tia (xe và tia dò mặt đất đi xuyên qua), không đổ bóng.
+	do
+		local thuMucVach = Instance.new("Folder")
+		thuMucVach.Name = "VachKeDuong"
+		thuMucVach.Parent = goc
+		local MAU_SON = Color3.fromRGB(236, 236, 230)
+		local MAU_VANG = Color3.fromRGB(240, 190, 30) -- vạch chia 2 chiều xe chạy: màu vàng (chuẩn Việt Nam)
+		local TEN_VACH = { "VachQuaDuong", "VachDung", "VachVang" }
+		for _, v in Hinh.vach or {} do
+			local p = Instance.new("Part")
+			p.Name = TEN_VACH[v[6]] or "Vach"
+			p.Anchored = true
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.CastShadow = false
+			p.Material = Enum.Material.SmoothPlastic
+			p.Color = if v[6] == 3 then MAU_VANG else MAU_SON
+			p.TopSurface = Enum.SurfaceType.Smooth
+			p.BottomSurface = Enum.SurfaceType.Smooth
+			p.Size = Vector3.new(v[3], 0.04, v[4])
+			p.CFrame = CFrame.new(v[1], CAO_DUONG + 0.02, v[2]) * CFrame.Angles(0, -v[5], 0)
+			p.Parent = thuMucVach
+			soTam += 1
+		end
+	end
+
+	-- Đèn tín hiệu, #66 + #67: mỗi ngã tư 2 cột ở 2 góc chéo, sát mép vỉa hè; mỗi cột tối đa 2 mặt đèn.
+	-- Mỗi mặt đèn là 1 Model "MatDen" (Attribute Pha = 1 trục chính / 2 đường cắt ngang) gồm hộp, 3 bóng Do/Vang/Xanh
+	-- và ô số đếm ngược (SurfaceGui). Màu đèn + số do Client/DenGiaoThong đổi theo đồng hồ chung (Shared/DenTinHieu).
 	local MAU_COT = Color3.fromRGB(58, 60, 64)
+	local chuKy: { [number]: { number } } = {}
+	for _, c in Hinh.chuKy or {} do
+		chuKy[c[1]] = c
+	end
 	for i, d in Hinh.den do
 		local m = Instance.new("Model")
 		m.Name = "DenTinHieu"
+		m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- tải trọn cột + đèn cùng lúc
 		m:SetAttribute("Nut", d[5])
-		local huong = Vector3.new(d[3], 0, d[4]).Unit
+		local ck = chuKy[d[5]]
+		m:SetAttribute("XanhPha1", if ck then ck[2] else 20)
+		m:SetAttribute("XanhPha2", if ck then ck[3] else 14)
+		m:SetAttribute("LechNhip", if ck then ck[4] else 0)
 		local CAO_COT = 11 -- ≈ 3,1 m
 		local cot = taoTam("Cot", CFrame.new(d[1], CAO_VIA_HE - 1 + CAO_COT / 2, d[2]), Vector3.new(0.45, CAO_COT, 0.45), MAU_COT, Enum.Material.Metal, m)
 		cot.CanCollide = true
-		local tamHop = Vector3.new(d[1], CAO_VIA_HE + CAO_COT - 3, d[2]) + huong * 0.5
-		local hop = taoTam("HopDen", CFrame.lookAt(tamHop, tamHop + huong), Vector3.new(1.3, 3.6, 0.8), Color3.fromRGB(25, 25, 28), Enum.Material.SmoothPlastic, m)
-		hop.CanCollide = false
-		local mauDen = { { "Do", Color3.fromRGB(110, 20, 20), 1.1 }, { "Vang", Color3.fromRGB(110, 85, 15), 0 }, { "Xanh", Color3.fromRGB(15, 90, 40), -1.1 } }
-		for _, md in mauDen do
-			local tamDen = tamHop + huong * 0.42 + Vector3.new(0, md[3] :: number, 0)
-			local den = taoTam(md[1] :: string, CFrame.lookAt(tamDen, tamDen + huong) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(0.1, 0.9, 0.9), md[2] :: Color3, Enum.Material.SmoothPlastic, m)
-			den.Shape = Enum.PartType.Cylinder
-			den.CanCollide = false
+		local dsMat = { { Vector3.new(d[3], 0, d[4]).Unit, d[8] or 1 } }
+		if d[6] and d[7] and (d[6] ~= 0 or d[7] ~= 0) then
+			table.insert(dsMat, { Vector3.new(d[6], 0, d[7]).Unit, d[9] or 2 })
 		end
-		-- ô đếm ngược (đèn Hà Nội có số đếm ngược), để trống, sau này gắn chữ
-		local tamSo = tamHop + Vector3.new(0, -2.4, 0)
-		local so = taoTam("DemNguoc", CFrame.lookAt(tamSo, tamSo + huong), Vector3.new(1.3, 1, 0.6), Color3.fromRGB(20, 20, 22), Enum.Material.SmoothPlastic, m)
-		so.CanCollide = false
+		for _, md0 in dsMat do
+			local huong: Vector3 = md0[1]
+			local mat = Instance.new("Model")
+			mat.Name = "MatDen"
+			mat:SetAttribute("Pha", md0[2])
+			local tamHop = Vector3.new(d[1], CAO_VIA_HE + CAO_COT - 3, d[2]) + huong * 0.6
+			local hop = taoTam("HopDen", CFrame.lookAt(tamHop, tamHop + huong), Vector3.new(1.3, 3.6, 0.8), Color3.fromRGB(25, 25, 28), Enum.Material.SmoothPlastic, mat)
+			hop.CanCollide = false
+			local mauDen = { { "Do", Color3.fromRGB(110, 20, 20), 1.1 }, { "Vang", Color3.fromRGB(110, 85, 15), 0 }, { "Xanh", Color3.fromRGB(15, 90, 40), -1.1 } }
+			for _, md in mauDen do
+				local tamDen = tamHop + huong * 0.42 + Vector3.new(0, md[3] :: number, 0)
+				local den = taoTam(md[1] :: string, CFrame.lookAt(tamDen, tamDen + huong) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(0.1, 0.9, 0.9), md[2] :: Color3, Enum.Material.SmoothPlastic, mat)
+				den.Shape = Enum.PartType.Cylinder
+				den.CanCollide = false
+			end
+			-- ô số đếm ngược (đèn Hà Nội): mặt trước nhìn về phía xe tới
+			local tamSo = tamHop + Vector3.new(0, -2.4, 0)
+			local so = taoTam("DemNguoc", CFrame.lookAt(tamSo, tamSo + huong), Vector3.new(1.3, 1, 0.6), Color3.fromRGB(20, 20, 22), Enum.Material.SmoothPlastic, mat)
+			so.CanCollide = false
+			local sg = Instance.new("SurfaceGui")
+			sg.Name = "So"
+			sg.Face = Enum.NormalId.Front
+			sg.CanvasSize = Vector2.new(130, 100)
+			sg.LightInfluence = 0
+			sg.MaxDistance = 220 -- xa hơn ≈ 60 m thì không vẽ số (nhẹ máy)
+			local chu = Instance.new("TextLabel")
+			chu.Name = "Chu"
+			chu.Size = UDim2.fromScale(1, 1)
+			chu.BackgroundTransparency = 1
+			chu.Font = Enum.Font.Arcade
+			chu.TextScaled = true
+			chu.Text = ""
+			chu.TextColor3 = Color3.fromRGB(255, 60, 50)
+			chu.Parent = sg
+			sg.Parent = so
+			mat.Parent = m
+			soTam += 5
+		end
 		m.PrimaryPart = cot
 		m.Parent = thuMuc.DenTinHieu
-		soTam += 6
+		soTam += 1
 	end
 	task.wait()
 

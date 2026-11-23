@@ -80,6 +80,13 @@ def nm_idx(nm):
     nm=SUA_TEN.get(nm, nm)
     if nm not in name_idx: name_idx[nm]=len(names)+1; names.append(nm)
     return name_idx[nm]
+# Phố được GIỮ MỘT CHIỀU trong game (#65, phương án B). Các phố khác dù OSM ghi oneway vẫn cho đi hai chiều.
+GIU_MOT_CHIEU={
+    'Đinh Tiên Hoàng','Lê Thái Tổ',                                   # vòng quanh Hồ Gươm
+    'Trần Quang Khải','Tràng Tiền','Hướng đi Trần Quang Khải','Hướng đi cầu Chương Dương',
+    'Vòng xoay Cầu Chương Dương','Vòng xoay Đường Thành - Hàng Da',   # đường đôi có dải phân cách, vòng xoay
+    'Hàng Đường','Hàng Ngang','Hàng Đào',                              # trục phố cổ (phố đi bộ cuối tuần)
+}
 DOAN=[]; cutcount=0
 for w,c,ids in edges:
     t=w['tags']
@@ -92,6 +99,10 @@ for w,c,ids in edges:
     P=dp(P)
     if a==b and len(P)<3: continue
     mc=1 if t.get('oneway') in('yes','1') else (-1 if t.get('oneway')=='-1' else 0)
+    # #65 (phương án B, 23/11): chỉ giữ một chiều ở phố đặc trưng, còn lại cho hai chiều để người chơi đỡ lòng vòng.
+    # Nhánh nối không tên của đường lớn (loại 1: Trần Quang Khải, Tràng Tiền, Đinh Tiên Hoàng) vẫn giữ một chiều.
+    _ten=SUA_TEN.get(gon(t['name']),gon(t['name'])) if t.get('name') else ''
+    if mc and not (_ten in GIU_MOT_CHIEU or (not _ten and c==1)): mc=0
     rong,vh=WIDTH[c]
     if t.get('lanes','').isdigit() and c<=2: rong=max(rong,min(4,int(t['lanes']))*3.2)
     DOAN.append(dict(a=a,b=b,ten=nm_idx(t.get('name')),loai=c,mc=mc,gh=LIMIT[c],rong=rong,vh=vh,P=P))
