@@ -32,7 +32,12 @@ local CAP_XE: { CapXe } = {
 	{ ten = "Xe ga cao cấp – Sếp Ơi", maxKmh = 68, tgTangToc = 8, phanh = 22, mau = Color3.fromRGB(40, 40, 45), gia = 4500000 },
 	{ ten = "Phân khối lớn – Ngầu Lòi", maxKmh = 79, tgTangToc = 7, phanh = 18, mau = Color3.fromRGB(255, 140, 0), gia = 15000000 },
 }
-local TROI_CHAM = 4 -- thả ga: xe tự chậm dần (studs/s²)
+-- thả ga: xe tự giảm tốc khá mạnh (như phanh động cơ) để dừng đèn đỏ dễ, không bị trôi tới (#76)
+local THA_GA = {
+	heSo = 1.3, -- giảm tốc khi thả ga = 1,3 × sức phanh của xe (Lì Đòn: 40 km/h dừng trong ~1,7 giây, ~10 m)
+	nguong = 10, -- dưới ~10 km/h (studs/s) thì dừng gần như ngay, giống thả nút khi đi bộ
+	giamNhanh = 40, -- studs/s²: từ 10 km/h dừng hẳn trong ~0,25 giây
+}
 local LUI_TOI_DA = DonVi.KmhSangStudsGiay(5) -- lùi chậm tối đa 5 km/h (#43)
 local BUOC_LEN_TOI_DA = 1.2 -- bậc cao hơn mức này (studs) coi như tường
 local KHOI_VA = Vector3.new(1.6, 2.6, 1.6) -- khối dò va chạm phía trước
@@ -210,7 +215,7 @@ local GD = (function()
 	the.Name = "TheDonGon"
 	the.AnchorPoint = Vector2.new(1, 0)
 	the.Position = UDim2.new(1, -12, 0, 54)
-	the.Size = UDim2.fromOffset(60, 40)
+	the.Size = UDim2.fromOffset(60, 48)
 	the.AutomaticSize = Enum.AutomaticSize.X
 	the.BackgroundColor3 = Color3.fromRGB(250, 250, 248)
 	the.BackgroundTransparency = 0.12
@@ -221,16 +226,16 @@ local GD = (function()
 	the.Parent = gui
 	bo(the, 12)
 	local p = Instance.new("UIPadding")
-	p.PaddingLeft, p.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	p.PaddingLeft, p.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
 	p.Parent = the
-	local chu = taoChu("Chu", the, UDim2.fromScale(0, 1), 12, false)
+	local chu = taoChu("Chu", the, UDim2.fromScale(0, 1), 14, false)
 	chu.AutomaticSize = Enum.AutomaticSize.X
 	chu.TextColor3 = Color3.fromRGB(30, 32, 38)
 	chu.TextXAlignment = Enum.TextXAlignment.Left
 	chu.RichText = true
 	chu.ZIndex = 16
 	local gioiHanTen = Instance.new("UISizeConstraint") -- không cho thẻ dài quá, tên dài thì cắt "…"
-	gioiHanTen.MaxSize = Vector2.new(270, 40)
+	gioiHanTen.MaxSize = Vector2.new(324, 48)
 	gioiHanTen.Parent = chu
 	chu.TextTruncate = Enum.TextTruncate.AtEnd
 	return {
@@ -251,19 +256,19 @@ end)
 local oTenPho = Instance.new("Frame")
 oTenPho.Name = "TenPho"
 oTenPho.AnchorPoint = Vector2.new(0.5, 1)
-oTenPho.Position = UDim2.new(0.5, 0, 1, -62)
-oTenPho.Size = UDim2.fromOffset(60, 22)
+oTenPho.Position = UDim2.new(0.5, 0, 1, -72)
+oTenPho.Size = UDim2.fromOffset(60, 26)
 oTenPho.AutomaticSize = Enum.AutomaticSize.X
 oTenPho.BackgroundColor3 = TOI
 oTenPho.BackgroundTransparency = 0.5
 oTenPho.Parent = gui
-bo(oTenPho, 11)
-local chuTenPho = taoChu("Chu", oTenPho, UDim2.fromScale(0, 1), 13, false)
+bo(oTenPho, 13)
+local chuTenPho = taoChu("Chu", oTenPho, UDim2.fromScale(0, 1), 16, false)
 chuTenPho.AutomaticSize = Enum.AutomaticSize.X
 chuTenPho.RichText = true
 do
 	local p = Instance.new("UIPadding")
-	p.PaddingLeft, p.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	p.PaddingLeft, p.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
 	p.Parent = oTenPho
 end
 
@@ -271,15 +276,15 @@ end
 local oDo = Instance.new("Frame")
 oDo.Name = "DangDo"
 oDo.AnchorPoint = Vector2.new(1, 0)
-oDo.Position = UDim2.new(1, -92, 0, 16)
-oDo.Size = UDim2.fromOffset(20, 26)
+oDo.Position = UDim2.new(1, -92, 0, 14)
+oDo.Size = UDim2.fromOffset(24, 30)
 oDo.AutomaticSize = Enum.AutomaticSize.X
 oDo.BackgroundColor3 = Color3.fromRGB(200, 60, 50)
 oDo.BackgroundTransparency = 0.15
 oDo.Visible = false
 oDo.Parent = gui
-bo(oDo, 13)
-local chuDo = taoChu("Chu", oDo, UDim2.fromScale(0, 1), 12, false)
+bo(oDo, 15)
+local chuDo = taoChu("Chu", oDo, UDim2.fromScale(0, 1), 14, false)
 chuDo.AutomaticSize = Enum.AutomaticSize.X
 do
 	local p = Instance.new("UIPadding")
@@ -292,16 +297,16 @@ local dongHoKhung = Instance.new("Frame")
 dongHoKhung.Name = "DongHo"
 dongHoKhung.AnchorPoint = Vector2.new(0.5, 1)
 dongHoKhung.Position = UDim2.new(0.5, 0, 1, -8)
-dongHoKhung.Size = UDim2.fromOffset(148, 50)
+dongHoKhung.Size = UDim2.fromOffset(170, 60)
 dongHoKhung.BackgroundColor3 = TOI
 dongHoKhung.BackgroundTransparency = 0.35
 dongHoKhung.Parent = gui
 bo(dongHoKhung, 14)
-local soTocDo = taoChu("So", dongHoKhung, UDim2.new(0, 56, 1, -4), 32, true)
+local soTocDo = taoChu("So", dongHoKhung, UDim2.new(0, 66, 1, -4), 38, true)
 soTocDo.Position = UDim2.fromOffset(4, 0)
 soTocDo.TextXAlignment = Enum.TextXAlignment.Right
-local chuKmh = taoChu("DonVi", dongHoKhung, UDim2.fromOffset(36, 16), 12, false)
-chuKmh.Position = UDim2.new(0, 64, 1, -22)
+local chuKmh = taoChu("DonVi", dongHoKhung, UDim2.fromOffset(42, 18), 14, false)
+chuKmh.Position = UDim2.new(0, 76, 1, -27)
 chuKmh.Text = "km/h"
 chuKmh.TextXAlignment = Enum.TextXAlignment.Left
 chuKmh.TextTransparency = 0.25
@@ -309,17 +314,17 @@ local bienGioiHan = Instance.new("TextLabel")
 bienGioiHan.Name = "BienGioiHan"
 bienGioiHan.AnchorPoint = Vector2.new(1, 0.5)
 bienGioiHan.Position = UDim2.new(1, -8, 0.5, 0)
-bienGioiHan.Size = UDim2.fromOffset(34, 34)
+bienGioiHan.Size = UDim2.fromOffset(40, 40)
 bienGioiHan.BackgroundColor3 = Color3.new(1, 1, 1)
 bienGioiHan.TextColor3 = Color3.fromRGB(20, 20, 20)
 bienGioiHan.Font = Enum.Font.GothamBlack
-bienGioiHan.TextSize = 14
+bienGioiHan.TextSize = 17
 bienGioiHan.Parent = dongHoKhung
-bo(bienGioiHan, 17)
+bo(bienGioiHan, 20)
 do
 	local vien = Instance.new("UIStroke")
 	vien.Color = Color3.fromRGB(215, 30, 30)
-	vien.Thickness = 3.5
+	vien.Thickness = 4
 	vien.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	vien.Parent = bienGioiHan
 end
@@ -476,11 +481,12 @@ local nutDoiXe = nutMenuCon("NutDoiXe", "🔁 Đổi xe", 1)
 local nutDo = nutMenuCon("NutDo", "⏱ Bắt đầu đo", 2, Color3.fromRGB(40, 150, 70))
 local nutDongXuan = nutMenuCon("NutDongXuan", "📍 Tới chợ Đồng Xuân", 3)
 local nutTrangTien = nutMenuCon("NutTrangTien", "📍 Tới Tràng Tiền", 4)
-local nutDung = nutMenuCon("NutDungXe", "🛠 Dựng lại xe", 5)
-local nutThuNguoc = nutMenuCon("NutThuNguoc", "🚓 Thử lỗi ngược chiều", 6)
-local nutXuong = nutMenuCon("NutXuongXe", "✖ Xuống xe", 7, Color3.fromRGB(190, 55, 45))
+local nutCayXang = nutMenuCon("NutCayXang", "⛽ Tới cây xăng", 5) -- thử biểu tượng cây xăng trên bản đồ nhỏ (#77)
+local nutDung = nutMenuCon("NutDungXe", "🛠 Dựng lại xe", 6)
+local nutThuNguoc = nutMenuCon("NutThuNguoc", "🚓 Thử lỗi ngược chiều", 7)
+local nutXuong = nutMenuCon("NutXuongXe", "✖ Xuống xe", 8, Color3.fromRGB(190, 55, 45))
 local chuMenu = taoChu("ThongTin", menu, UDim2.new(1, 0, 0, 0), 13, false)
-chuMenu.LayoutOrder = 8
+chuMenu.LayoutOrder = 9
 chuMenu.AutomaticSize = Enum.AutomaticSize.Y
 chuMenu.TextWrapped = true
 chuMenu.TextXAlignment = Enum.TextXAlignment.Left
@@ -519,8 +525,9 @@ do
 		end
 	end
 end
-local DAY_NET = { 5, 4, 3, 2, 2 } -- bề dày nét (px) theo loại: đường lớn → ngõ cụt
-local MAU_NET = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(240, 240, 240), Color3.fromRGB(215, 218, 225), Color3.fromRGB(170, 175, 185), Color3.fromRGB(150, 155, 165) }
+local DAY_NET = { 5, 4, 2.5, 1.5, 1.5 } -- bề dày nét (px) theo loại: đường lớn → ngõ cụt
+-- màu đường kiểu app dẫn đường (#77): đường lớn vàng cam, phố lớn trắng ngà, phố nhỏ xám nhạt, ngõ xám
+local MAU_NET = { Color3.fromRGB(243, 178, 60), Color3.fromRGB(247, 244, 234), Color3.fromRGB(200, 206, 214), Color3.fromRGB(150, 158, 170), Color3.fromRGB(140, 148, 160) }
 
 -- vẽ 1 nét thẳng (khung xoay) từ (ax, ay) tới (bx, by) theo px, trong khung cha
 local function veNet(cha: Instance, ax: number, ay: number, bx: number, by: number, day: number, mau: Color3)
@@ -539,56 +546,122 @@ local function veNet(cha: Instance, ax: number, ay: number, bx: number, by: numb
 	f.Parent = cha
 end
 
--- ----- bản đồ nhỏ -----
--- Tự cắt nét đường theo khung (không dựa vào ClipsDescendants / CanvasGroup vì nét xoay có thể tràn ra ngoài
+-- ----- bản đồ nhỏ: HÌNH TRÒN kiểu GPS (#77) -----
+-- Tự cắt nét đường theo vòng tròn (không dựa vào ClipsDescendants / CanvasGroup vì nét xoay có thể tràn ra ngoài
 -- trên một số máy). Dùng lại một "bể" khung có sẵn, mỗi lần chỉ đổi vị trí / độ dài / góc → nhẹ cho điện thoại.
-local CO_NHO = 118 -- px (#74: thu nhỏ từ 150)
-local TI_LE_NHO = 0.24 -- px / stud (118 px ≈ 490 studs ≈ 137 m, vẫn nhìn xa như cũ)
+-- Thứ tự lớp: nền tròn → hồ (tô từng hàng ngang) → viền đường lớn → đường → tuyến chỉ đường → biểu tượng → chấm xe.
+local CO_NHO = 128 -- px: đường kính vòng tròn
+local TI_LE_NHO = 0.24 -- px / stud (128 px ≈ 533 studs ≈ 150 m bề ngang)
 local banDoNho = Instance.new("Frame")
 banDoNho.Name = "BanDoNho"
 banDoNho.Position = UDim2.fromOffset(12, 10)
 banDoNho.Size = UDim2.fromOffset(CO_NHO, CO_NHO)
-banDoNho.BackgroundColor3 = Color3.fromRGB(30, 36, 46)
-banDoNho.BackgroundTransparency = 0.55 -- mờ để vẫn nhìn thấy đường phía sau
+banDoNho.BackgroundColor3 = Color3.fromRGB(36, 49, 64)
+banDoNho.BackgroundTransparency = 0.12 -- nền gần đặc để cảnh phía sau (biển tên phố, cột đèn) không lọt qua làm rối
 banDoNho.Parent = gui
-bo(banDoNho, 14)
-local lopNet = Instance.new("Frame") -- chứa các nét đường
+do
+	local tron = Instance.new("UICorner")
+	tron.CornerRadius = UDim.new(0.5, 0)
+	tron.Parent = banDoNho
+	local vien = Instance.new("UIStroke") -- viền trắng mảnh
+	vien.Color = Color3.new(1, 1, 1)
+	vien.Transparency = 0.55
+	vien.Thickness = 1.5
+	vien.Parent = banDoNho
+end
+-- BDN gom các phần mới của bản đồ nhỏ vào 1 bảng (file gần chạm giới hạn 200 biến local cấp ngoài cùng)
+local BDN = {
+	lopHo = Instance.new("Frame"),
+	beHo = {} :: { Frame },
+	beVien = {} :: { Frame }, -- viền tối dưới đường lớn / phố lớn
+	beVienTuyen = {} :: { Frame }, -- viền trắng dưới tuyến chỉ đường
+	beXang = {} :: { TextLabel },
+	xang = {} :: { Vector2 }, -- vị trí các cây xăng (lấy từ DiemKhu1)
+	canXang = false, -- sắp hết xăng: ghim cây xăng gần nhất ở mép vòng tròn (nối khi có hệ thống xăng, Giai đoạn 3)
+	-- Hồ Gươm (đường bờ từ OpenStreetMap, rút gọn còn 44 đỉnh, đơn vị studs: x1, z1, x2, z2…)
+	ho = { 381, 265, 368, 282, 371, 334, 439, 351, 496, 434, 498, 474, 472, 577, 471, 619, 492, 714, 493, 848, 550, 954, 582, 1077, 432, 2110, 423, 2141, 404, 2160, 323, 2190, 268, 2190, 185, 2170, 158, 2146, 125, 2097, 69, 2071, 21, 2024, -12, 1975, -51, 1880, -121, 1747, -198, 1357, -199, 1262, -173, 991, -174, 897, -238, 472, -304, 200, -302, 137, -253, 40, -195, -29, -159, -50, -65, -55, 237, -23, 297, -10, 337, 11, 391, 61, 418, 109, 443, 190, 444, 219, 424, 245 } :: { number },
+	hoTam = Vector2.new(139, 1068),
+	hoBanKinh = 1160,
+	hoPx = {} :: { number }, -- đỉnh hồ đã đổi sang px trên bản đồ nhỏ (tính lại mỗi lần vẽ)
+	cat = {} :: { number }, -- chỗ cắt mép hồ của 1 hàng ngang
+}
+for _, d in DiemKhu1.diem do
+	if string.find(d[3], "^Cây xăng") then
+		table.insert(BDN.xang, Vector2.new(d[6], d[7]))
+	end
+end
+BDN.lopHo.Name = "Ho"
+BDN.lopHo.BackgroundTransparency = 1
+BDN.lopHo.Size = UDim2.fromScale(1, 1)
+BDN.lopHo.ZIndex = 1
+BDN.lopHo.Parent = banDoNho
+local lopNet = Instance.new("Frame") -- chứa các nét đường + tuyến chỉ đường
 lopNet.Name = "Net"
 lopNet.BackgroundTransparency = 1
 lopNet.Size = UDim2.fromScale(1, 1)
+lopNet.ZIndex = 2
 lopNet.Parent = banDoNho
-local muiTenNho = Instance.new("TextLabel") -- mũi tên xe ở giữa, luôn chỉ lên (hướng đi)
+-- chấm xe kiểu GPS: tròn trắng + mũi tên xanh (luôn hướng lên), quanh có quầng sáng xanh mờ
+local muiTenNho = Instance.new("Frame")
+muiTenNho.Name = "ChamXe"
 muiTenNho.AnchorPoint = Vector2.new(0.5, 0.5)
 muiTenNho.Position = UDim2.fromScale(0.5, 0.5)
-muiTenNho.Size = UDim2.fromOffset(18, 18)
-muiTenNho.BackgroundTransparency = 1
-muiTenNho.Text = "▲"
-muiTenNho.TextScaled = true
-muiTenNho.TextColor3 = Color3.fromRGB(40, 150, 255)
-muiTenNho.TextStrokeTransparency = 0.3
-muiTenNho.ZIndex = 5
+muiTenNho.Size = UDim2.fromOffset(20, 20)
+muiTenNho.BackgroundColor3 = Color3.new(1, 1, 1)
+muiTenNho.ZIndex = 6
 muiTenNho.Parent = banDoNho
-local chuBac = Instance.new("TextLabel") -- chữ "B" (hướng Bắc) chạy trên viền theo góc xoay
+do
+	local tron = Instance.new("UICorner")
+	tron.CornerRadius = UDim.new(0.5, 0)
+	tron.Parent = muiTenNho
+	local mt = Instance.new("TextLabel")
+	mt.Size = UDim2.fromScale(1, 1)
+	mt.BackgroundTransparency = 1
+	mt.Text = "▲"
+	mt.TextScaled = true
+	mt.TextColor3 = Color3.fromRGB(47, 140, 255)
+	mt.ZIndex = 7
+	mt.Parent = muiTenNho
+	local dem = Instance.new("UIPadding")
+	dem.PaddingTop, dem.PaddingBottom = UDim.new(0, 3), UDim.new(0, 3)
+	dem.PaddingLeft, dem.PaddingRight = UDim.new(0, 3), UDim.new(0, 3)
+	dem.Parent = mt
+	local quang = Instance.new("Frame") -- quầng sáng xanh mờ quanh chấm xe (kiểu GPS)
+	quang.Name = "Quang"
+	quang.AnchorPoint = Vector2.new(0.5, 0.5)
+	quang.Position = UDim2.fromScale(0.5, 0.5)
+	quang.Size = UDim2.fromOffset(34, 34)
+	quang.BackgroundColor3 = Color3.fromRGB(47, 140, 255)
+	quang.BackgroundTransparency = 0.72
+	quang.ZIndex = 5
+	quang.Parent = banDoNho
+	local tronQ = Instance.new("UICorner")
+	tronQ.CornerRadius = UDim.new(0.5, 0)
+	tronQ.Parent = quang
+end
+-- kim la bàn đỏ chạy trên mép vòng tròn, luôn chỉ về hướng Bắc
+local chuBac = Instance.new("TextLabel")
+chuBac.Name = "KimBac"
 chuBac.AnchorPoint = Vector2.new(0.5, 0.5)
-chuBac.Size = UDim2.fromOffset(16, 16)
-chuBac.BackgroundColor3 = Color3.fromRGB(215, 30, 30)
-chuBac.Text = "B"
-chuBac.TextColor3 = Color3.new(1, 1, 1)
-chuBac.Font = Enum.Font.GothamBold
-chuBac.TextSize = 11
-chuBac.ZIndex = 5
+chuBac.Size = UDim2.fromOffset(14, 14)
+chuBac.BackgroundTransparency = 1
+chuBac.Text = "▲"
+chuBac.TextScaled = true
+chuBac.TextColor3 = Color3.fromRGB(255, 90, 78)
+chuBac.TextStrokeColor3 = Color3.new(1, 1, 1)
+chuBac.TextStrokeTransparency = 0.2
+chuBac.ZIndex = 6
 chuBac.Parent = banDoNho
-bo(chuBac, 8)
 local nutMoBanDo = Instance.new("TextButton") -- bấm vào bản đồ nhỏ để mở bản đồ lớn
 nutMoBanDo.Name = "MoBanDoLon"
 nutMoBanDo.Size = UDim2.fromScale(1, 1)
 nutMoBanDo.BackgroundTransparency = 1
 nutMoBanDo.Text = ""
-nutMoBanDo.ZIndex = 6
+nutMoBanDo.ZIndex = 8
 nutMoBanDo.Parent = banDoNho
--- nút mở bản đồ lớn: biểu tượng nhỏ ở góc dưới phải bản đồ nhỏ (bấm cả bản đồ nhỏ cũng mở được)
-local nhanBanDo = taoNut("NutBanDo", "🗺️", UDim2.new(1, -4, 1, -4), UDim2.fromOffset(26, 26), TOI, banDoNho, Vector2.new(1, 1))
-nhanBanDo.ZIndex = 7
+-- nút mở bản đồ lớn: biểu tượng nhỏ nằm trên mép dưới phải vòng tròn (bấm cả bản đồ nhỏ cũng mở được)
+local nhanBanDo = taoNut("NutBanDo", "🗺️", UDim2.new(0.5, CO_NHO / 2 * 0.707, 0.5, CO_NHO / 2 * 0.707), UDim2.fromOffset(26, 26), TOI, banDoNho, Vector2.new(0.5, 0.5))
+nhanBanDo.ZIndex = 9
 do
 	local dem = nhanBanDo:FindFirstChildOfClass("UIPadding")
 	if dem then
@@ -601,28 +674,136 @@ local ganNho: { Net } = {} -- các đoạn đường trong bán kính ~700 studs
 local beNet: { Frame } = {}
 local tgVeNho = 0
 
--- cắt đoạn thẳng (ax, ay)–(bx, by) theo hình vuông [-h, h] (Liang–Barsky); trả về đoạn còn lại hoặc nil
+-- cắt đoạn thẳng (ax, ay)–(bx, by) theo vòng tròn bán kính h quanh tâm (0, 0); trả về đoạn còn lại hoặc nil
 local function catDoan(ax: number, ay: number, bx: number, by: number, h: number): (number?, number?, number?, number?)
-	local t0, t1 = 0, 1
 	local dx, dy = bx - ax, by - ay
-	for _, pq in { { -dx, ax + h }, { dx, h - ax }, { -dy, ay + h }, { dy, h - ay } } do
-		local p, q = pq[1], pq[2]
-		if p == 0 then
-			if q < 0 then
-				return nil, nil, nil, nil
-			end
-		else
-			local r = q / p
-			if p < 0 then
-				if r > t1 then return nil, nil, nil, nil end
-				if r > t0 then t0 = r end
-			else
-				if r < t0 then return nil, nil, nil, nil end
-				if r < t1 then t1 = r end
-			end
-		end
+	local A = dx * dx + dy * dy
+	if A < 1e-6 then
+		return nil, nil, nil, nil
+	end
+	local B = 2 * (ax * dx + ay * dy)
+	local C = ax * ax + ay * ay - h * h
+	local D = B * B - 4 * A * C
+	if D <= 0 then
+		return nil, nil, nil, nil
+	end
+	local can = math.sqrt(D)
+	local t0 = math.max(0, (-B - can) / (2 * A))
+	local t1 = math.min(1, (-B + can) / (2 * A))
+	if t0 >= t1 then
+		return nil, nil, nil, nil
 	end
 	return ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1
+end
+
+-- lấy 1 khung từ bể (tạo mới nếu thiếu)
+local function khungTuBe(be: { Frame }, k: number, cha: Instance, zIndex: number): Frame
+	local f = be[k]
+	if not f then
+		f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.BorderSizePixel = 0
+		f.ZIndex = zIndex
+		f.Parent = cha
+		be[k] = f
+	end
+	f.Visible = true
+	return f
+end
+
+-- tô Hồ Gươm: quét từng hàng ngang 2 px, mỗi hàng là 1–2 khung KHÔNG xoay nên cắt theo vòng tròn chính xác
+local function veHo(x: number, z: number, c: number, sn: number, h: number): number
+	local tx, tz = BDN.hoTam.X - x, BDN.hoTam.Y - z
+	local xa = BDN.hoBanKinh + h / TI_LE_NHO
+	if tx * tx + tz * tz > xa * xa then
+		return 0 -- hồ ở ngoài tầm bản đồ
+	end
+	local ho, px, cat = BDN.ho, BDN.hoPx, BDN.cat
+	local n = #ho // 2
+	for i = 1, n do
+		local ux, uy = (ho[2 * i - 1] - x) * TI_LE_NHO, (ho[2 * i] - z) * TI_LE_NHO
+		px[2 * i - 1], px[2 * i] = ux * c - uy * sn, ux * sn + uy * c
+	end
+	local k = 0
+	local y = -h
+	while y < h do
+		local ym = y + 1
+		table.clear(cat)
+		local j = n
+		for i = 1, n do
+			local yi, yj = px[2 * i], px[2 * j]
+			if (yi > ym) ~= (yj > ym) then
+				local xi, xj = px[2 * i - 1], px[2 * j - 1]
+				table.insert(cat, xi + (ym - yi) / (yj - yi) * (xj - xi))
+			end
+			j = i
+		end
+		if #cat >= 2 then
+			table.sort(cat)
+			local w = math.sqrt(math.max(0, h * h - ym * ym))
+			for q = 1, #cat - 1, 2 do
+				local l, r = math.max(cat[q], -w), math.min(cat[q + 1], w)
+				if r - l > 0.5 then
+					k += 1
+					local f = khungTuBe(BDN.beHo, k, BDN.lopHo, 1)
+					f.BackgroundColor3 = Color3.fromRGB(61, 143, 199)
+					f.BackgroundTransparency = 0.12
+					f.Position = UDim2.new(0.5, (l + r) / 2, 0.5, ym)
+					f.Size = UDim2.fromOffset(r - l, 2.4)
+				end
+			end
+		end
+		y += 2
+	end
+	return k
+end
+
+-- biểu tượng cây xăng ⛽ (nền tròn trắng): hiện khi trong tầm bản đồ; sắp hết xăng thì ghim cây gần nhất ở mép
+local function veXang(x: number, z: number, c: number, sn: number, h: number)
+	local k = 0
+	local ganNhat, kcNhat = nil :: Vector2?, math.huge
+	local rMax = h - 10
+	for _, v in BDN.xang do
+		local ux, uy = (v.X - x) * TI_LE_NHO, (v.Y - z) * TI_LE_NHO
+		local gx, gy = ux * c - uy * sn, ux * sn + uy * c
+		local kc = gx * gx + gy * gy
+		if kc < kcNhat then
+			kcNhat, ganNhat = kc, Vector2.new(gx, gy)
+		end
+		if kc <= rMax * rMax then
+			k += 1
+			local t = BDN.beXang[k]
+			if not t then
+				t = Instance.new("TextLabel")
+				t.AnchorPoint = Vector2.new(0.5, 0.5)
+				t.Size = UDim2.fromOffset(20, 20)
+				t.BackgroundColor3 = Color3.new(1, 1, 1)
+				t.Text = "⛽"
+				t.TextSize = 13
+				t.ZIndex = 4
+				t.Parent = banDoNho
+				local tron = Instance.new("UICorner")
+				tron.CornerRadius = UDim.new(0.5, 0)
+				tron.Parent = t
+				BDN.beXang[k] = t
+			end
+			t.Visible = true
+			t.Position = UDim2.new(0.5, gx, 0.5, gy)
+		end
+	end
+	if BDN.canXang and k == 0 and ganNhat then
+		-- sắp hết xăng mà không có cây xăng trong tầm: ghim cây gần nhất ở mép, chỉ đúng hướng cần đi
+		k = 1
+		local t = BDN.beXang[1]
+		if t then
+			local huongX = ganNhat.Unit * rMax
+			t.Visible = true
+			t.Position = UDim2.new(0.5, huongX.X, 0.5, huongX.Y)
+		end
+	end
+	for i = k + 1, #BDN.beXang do
+		BDN.beXang[i].Visible = false
+	end
 end
 
 local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number)
@@ -644,31 +825,41 @@ local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number
 	-- xoay theo chiều kim đồng hồ một góc = hướng xe, để hướng đi luôn ở phía trên
 	local c, sn = math.cos(gocXoay), math.sin(gocXoay)
 	local h = CO_NHO / 2 - 3
-	local k = 0
+	-- hồ
+	local kh = veHo(x, z, c, sn, h)
+	local hNet = CO_NHO / 2 - 7 -- nét dày + viền không thò ra ngoài vòng tròn
+	for i = kh + 1, #BDN.beHo do
+		BDN.beHo[i].Visible = false
+	end
+	-- đường: lõi màu theo loại; đường lớn / phố lớn có thêm viền tối bên dưới cho nổi khối
+	local k, kv = 0, 0
 	for _, n in ganNho do
 		local ax, ay = (n.x1 - x) * TI_LE_NHO, (n.z1 - z) * TI_LE_NHO
 		local bx, by = (n.x2 - x) * TI_LE_NHO, (n.z2 - z) * TI_LE_NHO
 		ax, ay = ax * c - ay * sn, ax * sn + ay * c
 		bx, by = bx * c - by * sn, bx * sn + by * c
-		local cax, cay, cbx, cby = catDoan(ax, ay, bx, by, h)
+		local cax, cay, cbx, cby = catDoan(ax, ay, bx, by, hNet)
 		if cax and cay and cbx and cby then
 			local dx, dy = cbx - cax, cby - cay
 			local dai = math.sqrt(dx * dx + dy * dy)
 			if dai > 0.5 then
-				k += 1
-				local f = beNet[k]
-				if not f then
-					f = Instance.new("Frame")
-					f.AnchorPoint = Vector2.new(0.5, 0.5)
-					f.BorderSizePixel = 0
-					f.Parent = lopNet
-					beNet[k] = f
-				end
 				local day = DAY_NET[n.loai] or 2
-				f.Visible = true
-				f.Position = UDim2.new(0.5, (cax + cbx) / 2, 0.5, (cay + cby) / 2)
+				local viTriNet = UDim2.new(0.5, (cax + cbx) / 2, 0.5, (cay + cby) / 2)
+				local goc = math.deg(math.atan2(dy, dx))
+				if n.loai <= 2 then
+					kv += 1
+					local v = khungTuBe(BDN.beVien, kv, lopNet, 1)
+					v.BackgroundColor3 = Color3.fromRGB(26, 31, 38)
+					v.BackgroundTransparency = 0.15
+					v.Position = viTriNet
+					v.Size = UDim2.fromOffset(dai + day * 0.6 + 3, day + 3)
+					v.Rotation = goc
+				end
+				k += 1
+				local f = khungTuBe(beNet, k, lopNet, 2)
+				f.Position = viTriNet
 				f.Size = UDim2.fromOffset(dai + day * 0.6, day)
-				f.Rotation = math.deg(math.atan2(dy, dx))
+				f.Rotation = goc
 				f.BackgroundColor3 = MAU_NET[n.loai] or MAU_NET[3]
 			end
 		end
@@ -676,8 +867,14 @@ local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number
 	for i = k + 1, #beNet do
 		beNet[i].Visible = false
 	end
-	local r = CO_NHO / 2 - 10
+	for i = kv + 1, #BDN.beVien do
+		BDN.beVien[i].Visible = false
+	end
+	veXang(x, z, c, sn, h)
+	-- kim la bàn: chạy trên mép, mũi kim chỉ ra ngoài về hướng Bắc
+	local r = CO_NHO / 2 - 1 -- nằm trên viền, không đè lên ghim điểm đến
 	chuBac.Position = UDim2.new(0.5, r * sn, 0.5, -r * c)
+	chuBac.Rotation = math.deg(gocXoay)
 end
 
 -- ----- bản đồ lớn (cả Khu 1, Bắc ở trên) -----
@@ -1133,7 +1330,7 @@ local bienChiDuong = Instance.new("Frame")
 bienChiDuong.Name = "ChiDuong"
 bienChiDuong.AnchorPoint = Vector2.new(0.5, 0)
 bienChiDuong.Position = UDim2.new(0.5, 0, 0, 8)
-bienChiDuong.Size = UDim2.fromOffset(60, 40)
+bienChiDuong.Size = UDim2.fromOffset(60, 48)
 bienChiDuong.AutomaticSize = Enum.AutomaticSize.X
 bienChiDuong.BackgroundColor3 = Color3.fromRGB(16, 120, 80)
 bienChiDuong.BackgroundTransparency = 0.08
@@ -1152,18 +1349,18 @@ do
 	p.PaddingLeft, p.PaddingRight = UDim.new(0, 10), UDim.new(0, 14)
 	p.Parent = bienChiDuong
 end
-local muiTenRe = taoChu("MuiTen", bienChiDuong, UDim2.fromOffset(28, 40), 24, true)
+local muiTenRe = taoChu("MuiTen", bienChiDuong, UDim2.fromOffset(34, 48), 29, true)
 muiTenRe.LayoutOrder = 1
-local chuKhoangCach = taoChu("KhoangCach", bienChiDuong, UDim2.fromOffset(0, 40), 18, true)
+local chuKhoangCach = taoChu("KhoangCach", bienChiDuong, UDim2.fromOffset(0, 48), 22, true)
 chuKhoangCach.LayoutOrder = 2
 chuKhoangCach.AutomaticSize = Enum.AutomaticSize.X
-local chuHuongDan = taoChu("HuongDan", bienChiDuong, UDim2.fromOffset(0, 40), 14, false)
+local chuHuongDan = taoChu("HuongDan", bienChiDuong, UDim2.fromOffset(0, 48), 17, false)
 chuHuongDan.LayoutOrder = 3
 chuHuongDan.AutomaticSize = Enum.AutomaticSize.X
 chuHuongDan.TextTruncate = Enum.TextTruncate.AtEnd
 do
 	local gh = Instance.new("UISizeConstraint") -- tên phố dài thì cắt "…", biển không che rộng quá
-	gh.MaxSize = Vector2.new(230, 40)
+	gh.MaxSize = Vector2.new(276, 48)
 	gh.Parent = chuHuongDan
 end
 local nutHuyDuong = taoNut("Huy", "×", UDim2.new(1, -8, 0.5, 0), UDim2.fromOffset(34, 34), Color3.fromRGB(10, 80, 55), bienChiDuong, Vector2.new(1, 0.5))
@@ -1171,15 +1368,20 @@ nutHuyDuong.LayoutOrder = 9
 bo(nutHuyDuong, 17)
 
 local beTuyenNho: { Frame } = {}
-local ghimNho = Instance.new("TextLabel") -- ghim điểm đến trên bản đồ nhỏ (sát viền nếu còn xa)
-ghimNho.AnchorPoint = Vector2.new(0.5, 1)
-ghimNho.Size = UDim2.fromOffset(20, 20)
-ghimNho.BackgroundTransparency = 1
+local ghimNho = Instance.new("TextLabel") -- ghim điểm đến trên bản đồ nhỏ (nền tròn trắng, sát mép nếu còn xa)
+ghimNho.AnchorPoint = Vector2.new(0.5, 0.5)
+ghimNho.Size = UDim2.fromOffset(22, 22)
+ghimNho.BackgroundColor3 = Color3.new(1, 1, 1)
 ghimNho.Text = "📍" -- đổi theo kyHieuDich lúc vẽ
-ghimNho.TextScaled = true
-ghimNho.ZIndex = 4
+ghimNho.TextSize = 14
+ghimNho.ZIndex = 5
 ghimNho.Visible = false
 ghimNho.Parent = banDoNho
+do
+	local tron = Instance.new("UICorner")
+	tron.CornerRadius = UDim.new(0.5, 0)
+	tron.Parent = ghimNho
+end
 
 local function veTuyenLon()
 	local cu = khungLon:FindFirstChild("Tuyen")
@@ -1219,6 +1421,9 @@ local function huyChiDuong()
 	bienChiDuong.Visible = false
 	ghimNho.Visible = false
 	for _, f in beTuyenNho do
+		f.Visible = false
+	end
+	for _, f in BDN.beVienTuyen do
 		f.Visible = false
 	end
 	veTuyenLon()
@@ -1304,14 +1509,24 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 	end
 	chuHuongDan.Visible = chuHuongDan.Text ~= ""
 	bienChiDuong.BackgroundTransparency = if thuNho then 0.3 else 0.08
-	chuKhoangCach.TextSize = if thuNho then 15 else 18
-	muiTenRe.TextSize = if thuNho then 18 else 24
-	-- vẽ tuyến lên bản đồ nhỏ (cùng phép xoay + cắt khung như nét đường)
+	chuKhoangCach.TextSize = if thuNho then 18 else 22
+	muiTenRe.TextSize = if thuNho then 22 else 29
+	-- vẽ tuyến lên bản đồ nhỏ (cùng phép xoay + cắt vòng tròn như nét đường): xanh có viền trắng,
+	-- chỉ vẽ phần phía trước xe — đoạn đã đi tự ẩn (#77)
 	local c, sn = math.cos(gocXoay), math.sin(gocXoay)
-	local h = CO_NHO / 2 - 3
+	local h = CO_NHO / 2 - 8 -- tuyến có viền trắng: cắt lùi vào trong để không thò ra ngoài vòng tròn
 	local k = 0
 	for i = 1, #tuyen - 1 do
+		if tichLuyTuyen[i + 1] <= s then
+			continue -- đoạn đã đi qua
+		end
 		local a, b = tuyen[i].p, tuyen[i + 1].p
+		if tichLuyTuyen[i] < s then
+			local dai0 = tichLuyTuyen[i + 1] - tichLuyTuyen[i]
+			if dai0 > 0 then
+				a = a + (b - a) * ((s - tichLuyTuyen[i]) / dai0) -- đoạn đang đi: bắt đầu từ chỗ xe
+			end
+		end
 		local ax, ay = (a.X - p.X) * TI_LE_NHO, (a.Y - p.Y) * TI_LE_NHO
 		local bx, by = (b.X - p.X) * TI_LE_NHO, (b.Y - p.Y) * TI_LE_NHO
 		ax, ay = ax * c - ay * sn, ax * sn + ay * c
@@ -1322,30 +1537,37 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 			local dai = math.sqrt(dx * dx + dy * dy)
 			if dai > 0.5 then
 				k += 1
-				local f = beTuyenNho[k]
-				if not f then
-					f = Instance.new("Frame")
-					f.AnchorPoint = Vector2.new(0.5, 0.5)
-					f.BorderSizePixel = 0
-					f.BackgroundColor3 = Color3.fromRGB(40, 150, 255)
-					f.ZIndex = 3
-					f.Parent = lopNet
-					beTuyenNho[k] = f
-				end
-				f.Visible = true
-				f.Position = UDim2.new(0.5, (cax + cbx) / 2, 0.5, (cay + cby) / 2)
+				local viTri = UDim2.new(0.5, (cax + cbx) / 2, 0.5, (cay + cby) / 2)
+				local goc = math.deg(math.atan2(dy, dx))
+				local v = khungTuBe(BDN.beVienTuyen, k, lopNet, 3)
+				v.BackgroundColor3 = Color3.new(1, 1, 1)
+				v.Position = viTri
+				v.Size = UDim2.fromOffset(dai + 6, 8)
+				v.Rotation = goc
+				local f = khungTuBe(beTuyenNho, k, lopNet, 4)
+				f.BackgroundColor3 = Color3.fromRGB(47, 140, 255)
+				f.Position = viTri
 				f.Size = UDim2.fromOffset(dai + 3, 5)
-				f.Rotation = math.deg(math.atan2(dy, dx))
+				f.Rotation = goc
 			end
 		end
 	end
 	for i = k + 1, #beTuyenNho do
 		beTuyenNho[i].Visible = false
 	end
+	for i = k + 1, #BDN.beVienTuyen do
+		BDN.beVienTuyen[i].Visible = false
+	end
 	if diemDen then
+		-- ghim điểm đến (📦 / 🏠, nền tròn trắng); còn xa thì ghim ở mép vòng tròn, đúng hướng
 		local gx, gy = (diemDen.X - p.X) * TI_LE_NHO, (diemDen.Y - p.Y) * TI_LE_NHO
 		gx, gy = gx * c - gy * sn, gx * sn + gy * c
-		ghimNho.Position = UDim2.new(0.5, math.clamp(gx, -h + 6, h - 6), 0.5, math.clamp(gy, -h + 16, h))
+		local rMax = h - 6
+		local kc = math.sqrt(gx * gx + gy * gy)
+		if kc > rMax then
+			gx, gy = gx / kc * rMax, gy / kc * rMax
+		end
+		ghimNho.Position = UDim2.new(0.5, gx, 0.5, gy)
 		ghimNho.Text = kyHieuDich
 		ghimNho.Visible = true
 	end
@@ -1407,7 +1629,7 @@ local theDon = Instance.new("Frame")
 theDon.Name = "TheDon"
 theDon.AnchorPoint = Vector2.new(1, 0)
 theDon.Position = UDim2.new(1, -12, 0, 54)
-theDon.Size = UDim2.fromOffset(250, 0)
+theDon.Size = UDim2.fromOffset(290, 0)
 theDon.AutomaticSize = Enum.AutomaticSize.Y
 theDon.BackgroundColor3 = Color3.fromRGB(250, 250, 248)
 theDon.BackgroundTransparency = 0.05
@@ -1435,20 +1657,20 @@ local function dongChu(ten: string, thuTu: number, co: number, dam: boolean?, ma
 	t.RichText = true
 	return t
 end
-local chuTieuDe = dongChu("TieuDe", 1, 15, true)
-local chuNoiDung = dongChu("NoiDung", 2, 13, false, Color3.fromRGB(60, 64, 72))
-local chuTrangThai = dongChu("TrangThai", 3, 14, true, Color3.fromRGB(16, 120, 80))
+local chuTieuDe = dongChu("TieuDe", 1, 18, true)
+local chuNoiDung = dongChu("NoiDung", 2, 16, false, Color3.fromRGB(60, 64, 72))
+local chuTrangThai = dongChu("TrangThai", 3, 17, true, Color3.fromRGB(16, 120, 80))
 local hangNut = Instance.new("Frame")
 hangNut.Name = "HangNut"
 hangNut.LayoutOrder = 4
-hangNut.Size = UDim2.new(1, 0, 0, 38)
+hangNut.Size = UDim2.new(1, 0, 0, 44)
 hangNut.BackgroundTransparency = 1
 hangNut.Parent = theDon
 local nutNhan = taoNut("Nhan", "Nhận đơn", UDim2.fromScale(0, 0), UDim2.new(0.6, -4, 1, 0), Color3.fromRGB(40, 150, 70), hangNut)
 local nutBoQua = taoNut("BoQua", "Bỏ qua", UDim2.fromScale(1, 0), UDim2.new(0.4, -4, 1, 0), Color3.fromRGB(120, 124, 134), hangNut, Vector2.new(1, 0))
 nutNhan.BackgroundTransparency, nutBoQua.BackgroundTransparency = 0, 0
 -- nút "Thu gọn" ở cuối thẻ đầy đủ (đang chạy đơn) / "Đóng" (biên nhận); lúc đơn đang nổ thì ẩn (đã có Nhận / Bỏ qua)
-local nutThuGon = taoNut("ThuGon", "▴ Thu gọn", UDim2.new(), UDim2.new(1, 0, 0, 28), Color3.fromRGB(120, 124, 134), theDon)
+local nutThuGon = taoNut("ThuGon", "Thu gọn", UDim2.new(), UDim2.new(1, 0, 0, 32), Color3.fromRGB(120, 124, 134), theDon)
 nutThuGon.LayoutOrder = 5
 nutThuGon.BackgroundTransparency = 0
 hangNut:GetPropertyChangedSignal("Visible"):Connect(function()
@@ -1456,7 +1678,7 @@ hangNut:GetPropertyChangedSignal("Visible"):Connect(function()
 end)
 
 -- nút lớn khi đã tới nơi: "📦 Lấy hàng" / "🏠 Giao hàng" (dừng xe hẳn cũng tự làm)
-local nutHanhDong = taoNut("NutHanhDong", "📦 Lấy hàng", UDim2.new(0.5, 0, 1, -96), UDim2.fromOffset(200, 50), Color3.fromRGB(40, 150, 70), gui, Vector2.new(0.5, 1))
+local nutHanhDong = taoNut("NutHanhDong", "📦 Lấy hàng", UDim2.new(0.5, 0, 1, -106), UDim2.fromOffset(200, 50), Color3.fromRGB(40, 150, 70), gui, Vector2.new(0.5, 1))
 nutHanhDong.BackgroundTransparency = 0
 nutHanhDong.Visible = false
 nutHanhDong.ZIndex = 16
@@ -1549,7 +1771,7 @@ local function noDon()
 	GD.theDonGon.Visible = false
 	hangNut.Visible = true
 	nutThuGon.Visible = false
-	nutThuGon.Text = "▴ Thu gọn"
+	nutThuGon.Text = "Thu gọn"
 	chuTieuDe.Text = string.format("📦 %s · %s", d.loaiHang, DonVi.DinhDangTien(lamTron100(d.tienCongGoc)))
 	chuNoiDung.Text = string.format("📤 <b>Lấy:</b> %s\n📥 <b>Giao:</b> %s, %s %s\n🛣 Giao %s · ⏱ %s",
 		d.tenQuan, d.khach, string.rep("⭐", d.sao), d.diaChi, DonVi.DinhDangKhoangCach(d.quangGiao), DonVi.DinhDangThoiGian(d.tgChoPhep))
@@ -1682,7 +1904,7 @@ local function capNhatDonThu(dt: number)
 			local quang = if conLaiTuyen < math.huge then DonVi.DinhDangKhoangCach(conLaiTuyen) .. " · " else ""
 			local gio = if conGio >= 0 then '<font color="#107850">còn ' .. DonVi.DinhDangThoiGian(conGio) .. "</font>"
 				else '<font color="#C0392B">trễ ' .. DonVi.DinhDangThoiGian(-conGio) .. "</font>"
-			GD.chuGon.Text = dong1 .. "\n" .. quang .. gio .. "  ▾"
+			GD.chuGon.Text = dong1 .. "\n" .. quang .. gio .. "  ›"
 		end
 		bamHanhDong = false
 		if d.tgDung > 0.6 then
@@ -2211,8 +2433,9 @@ local function capNhat(dt: number)
 		tgGiuPhanh += dt
 		if vanToc > 0.3 then
 			-- chạm phanh là phanh nhẹ, giữ lâu thì mạnh dần (#43)
+			-- phanh luôn mạnh hơn thả ga: giảm tốc thả ga + phần phanh thêm (#76)
 			local manh = math.clamp(0.35 + tgGiuPhanh / 0.8 * 0.65, 0.35, 1) * math.max(phanh, 0.4)
-			vanToc = math.max(0, vanToc - cap.phanh * manh * dt)
+			vanToc = math.max(0, vanToc - (cap.phanh * THA_GA.heSo + cap.phanh * manh) * dt)
 		else
 			tgGiuPhanhKhiDung += dt
 			if tgGiuPhanhKhiDung > 0.4 then
@@ -2223,10 +2446,12 @@ local function capNhat(dt: number)
 		end
 	else
 		tgGiuPhanh, tgGiuPhanhKhiDung = 0, 0
+		-- thả ga: giảm tốc mạnh; chậm dưới ~10 km/h thì dừng gần như ngay (như đi bộ thả nút)
+		local giam = if math.abs(vanToc) < THA_GA.nguong then THA_GA.giamNhanh else cap.phanh * THA_GA.heSo
 		if vanToc > 0 then
-			vanToc = math.max(0, vanToc - TROI_CHAM * dt)
+			vanToc = math.max(0, vanToc - giam * dt)
 		elseif vanToc < 0 then
-			vanToc = math.min(0, vanToc + TROI_CHAM * 2 * dt)
+			vanToc = math.min(0, vanToc + THA_GA.giamNhanh * dt)
 		end
 	end
 
@@ -2338,7 +2563,7 @@ local function capNhat(dt: number)
 	local hienBien = gioiHan ~= nil and (os.clock() - GD.tgDoiGioiHan < 5 or kmh > gioiHan)
 	bienGioiHan.Visible = hienBien
 	bienGioiHan.Text = if gioiHan then tostring(gioiHan) else ""
-	dongHoKhung.Size = UDim2.fromOffset(if hienBien then 148 else 108, 50)
+	dongHoKhung.Size = UDim2.fromOffset(if hienBien then 170 else 124, 60)
 	chuTenPho.Text = if CS.phoNguoc and CS.tgNguoc > 0.3 then tenPho .. '  <font color="#FF6B5E"><b>⛔ Ngược chiều</b></font>' else tenPho
 	if vanToc < -0.1 then
 		chuKmh.Text = "LÙI"
@@ -2489,6 +2714,7 @@ local function dichChuyenToiDiem(soDiem: number)
 end
 nutDongXuan.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(17) end)
 nutTrangTien.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(11) end)
+nutCayXang.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(24) end) -- Cây xăng Phố 2 (đầu Hàng Cót)
 -- thử nhanh lỗi ngược chiều: đưa xe tới phố Lê Thái Tổ (bờ tây Hồ Gươm, một chiều), cách chốt ≈ 39 m,
 -- đầu xe quay NGƯỢC chiều cho phép. Cứ thế chạy thẳng là gặp chốt và bị tuýt.
 nutThuNguoc.Activated:Connect(function()
