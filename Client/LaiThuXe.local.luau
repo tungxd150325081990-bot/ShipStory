@@ -355,6 +355,12 @@ local function batTatGaGioiHan()
 	GD.gaGioiHan = not GD.gaGioiHan
 	GD.thongBao = if GD.gaGioiHan then "🔒 Ga giới hạn: BẬT" else "Ga giới hạn: TẮT · tự canh tốc độ"
 	GD.thongBaoDen = os.clock() + 2
+	-- lưu lựa chọn vào hồ sơ người chơi (server kiểm tra rồi mới lưu, #81)
+	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+	local doiCaiDat = remotes and remotes:FindFirstChild("DoiCaiDat")
+	if doiCaiDat and doiCaiDat:IsA("RemoteEvent") then
+		doiCaiDat:FireServer("GaGioiHan", GD.gaGioiHan)
+	end
 end
 nutGaGioiHan.Activated:Connect(batTatGaGioiHan)
 
@@ -2693,6 +2699,11 @@ local function batDauLai()
 		return
 	end
 	dangLai = true
+	-- Ga giới hạn theo lựa chọn đã lưu trong hồ sơ (server ghi vào Attribute "CaiDat_GaGioiHan")
+	local gaDaLuu = nguoiChoi:GetAttribute("CaiDat_GaGioiHan")
+	if typeof(gaDaLuu) == "boolean" then
+		GD.gaGioiHan = gaDaLuu
+	end
 	thamSoVa.FilterDescendantsInstances = { nv }
 	caoHRP = hum.HipHeight + hrp.Size.Y / 2
 	local _, y, _ = hrp.CFrame:ToOrientation()

@@ -1,6 +1,6 @@
 --!strict
 -- KhoiDong (Script, ServerScriptService/Server)
--- Script khởi động server: nạp các module nền, mở / đóng ví tiền khi người chơi vào / ra.
+-- Script khởi động server: nạp các module nền, mở hồ sơ người chơi (ProfileStore) khi vào / đóng khi ra.
 -- Trong Studio tự chạy bài kiểm tra nhanh và in kết quả ra cửa sổ Output.
 
 local Players = game:GetService("Players")
@@ -13,27 +13,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 
 local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard"))
+local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi"))
 local DonVi = require(Shared:WaitForChild("DonVi"))
 
--- Số tiền khi vào game. Giai đoạn 2 sẽ thay bằng số dư đã lưu trong ProfileStore.
-local TIEN_BAN_DAU = 0
-
 -- ========== VÀO / RA GAME ==========
-
-local function khiVaoGame(player: Player)
-	EconomyService.KhoiTaoNguoiChoi(player, TIEN_BAN_DAU)
-end
-
-Players.PlayerAdded:Connect(khiVaoGame)
--- Người vào trước khi script kịp chạy (hay gặp khi bấm Play trong Studio)
-for _, player in Players:GetPlayers() do
-	task.spawn(khiVaoGame, player)
-end
-
-Players.PlayerRemoving:Connect(function(player: Player)
-	-- Giai đoạn 2: lấy số dư cuối để lưu vào ProfileStore
-	EconomyService.XoaNguoiChoi(player)
-end)
+-- Giai đoạn 2: hồ sơ người chơi (tiền, xe, cài đặt, đồng hồ cá nhân) do DuLieuNguoiChoi mở / lưu / đóng.
+-- Ví tiền (EconomyService) được nạp số dư đã lưu ngay khi hồ sơ mở xong.
+DuLieuNguoiChoi.BatDau()
 
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
@@ -61,14 +47,22 @@ local function kiemTraDonViVaRemoteGuard()
 end
 
 local function kiemTraViTien(player: Player)
-	print("[Tự kiểm tra] Ví tiền của " .. player.Name)
+	-- Trong Studio lần mở hồ sơ đầu có thể mất tới ~1 phút (hàng đợi DataStore của Roblox); server thật nhanh hơn nhiều
+	if not DuLieuNguoiChoi.ChoSanSang(player, 120) then
+		warn("[Tự kiểm tra] Hồ sơ của " .. player.Name .. " chưa mở được, bỏ qua kiểm tra ví")
+		return
+	end
+	print("[Tự kiểm tra] Ví tiền + hồ sơ của " .. player.Name)
 	local truoc = EconomyService.LaySoDu(player)
 	kiemTra("Cộng 1000", EconomyService.CongTien(player, 1000, "KiemTra"))
 	kiemTra("Trừ 400", EconomyService.TruTien(player, 400, "KiemTra"))
-	kiemTra("Trừ quá số dư bị từ chối", not EconomyService.TruTien(player, 10_000_000, "KiemTra"))
+	kiemTra("Trừ quá số dư bị từ chối", not EconomyService.TruTien(player, 10_000_000_000, "KiemTra"))
 	kiemTra("Số tiền âm bị từ chối", not EconomyService.CongTien(player, -50, "KiemTra"))
 	kiemTra("Số tiền lẻ bị từ chối", not EconomyService.CongTien(player, 10.5, "KiemTra"))
 	kiemTra("Attribute Tien khớp số dư", player:GetAttribute("Tien") == EconomyService.LaySoDu(player))
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	kiemTra("Hồ sơ chép đúng số dư ví", du ~= nil and du.Tien == EconomyService.LaySoDu(player))
+	kiemTra("Có ít nhất 1 xe và đang dùng 1 xe", du ~= nil and du.Xe[du.XeDangDung] ~= nil)
 	kiemTra("Khóa giao dịch chặn bấm 2 lần", RemoteGuard.ThuKhoa(player, "Test") and not RemoteGuard.ThuKhoa(player, "Test"))
 	RemoteGuard.MoKhoa(player, "Test")
 	-- Trả ví về như cũ
@@ -80,14 +74,37 @@ local function kiemTraViTien(player: Player)
 end
 
 if RunService:IsStudio() then
+	-- Công cụ thử dữ liệu (CHỈ có trong Studio, chỉ server gọi được): cộng tiền thử, xem tóm tắt hồ sơ
+	local congCu = Instance.new("BindableFunction")
+	congCu.Name = "_KiemTraDuLieu"
+	congCu.OnInvoke = function(lenh: string, userId: number, soTien: number?): string
+		local player = Players:GetPlayerByUserId(userId)
+		if not player then
+			return "không thấy người chơi"
+		end
+		if lenh == "CongTien" and soTien then
+			EconomyService.CongTien(player, soTien, "KiemTra")
+		end
+		local du = DuLieuNguoiChoi.LayHoSo(player)
+		if not du then
+			return "hồ sơ chưa mở"
+		end
+		local soXe = 0
+		local xe = du.Xe[du.XeDangDung]
+		for _ in du.Xe do
+			soXe += 1
+		end
+		return string.format("tiền %d · %d xe (đang dùng %s, biển %s) · Ga giới hạn %s · đã chơi %d giây · phiên bản %d",
+			du.Tien, soXe, if xe then xe.Mau else "?", if xe then xe.BienSo else "?", tostring(du.CaiDat.GaGioiHan),
+			du.DongHo.TgChoi, du.PhienBan)
+	end
+	congCu.Parent = ServerStorage
+
 	kiemTraDonViVaRemoteGuard()
-	Players.PlayerAdded:Connect(function(player: Player)
-		task.wait(1) -- đợi ví khởi tạo xong
-		kiemTraViTien(player)
-	end)
+	Players.PlayerAdded:Connect(kiemTraViTien)
 	for _, player in Players:GetPlayers() do
-		task.delay(1, kiemTraViTien, player)
+		task.spawn(kiemTraViTien, player)
 	end
 end
 
-print("[ShipStory] Server đã khởi động — EconomyService, RemoteGuard, DonVi sẵn sàng")
+print("[ShipStory] Server đã khởi động — EconomyService, RemoteGuard, DonVi, DuLieuNguoiChoi sẵn sàng")

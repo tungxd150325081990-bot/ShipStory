@@ -4,9 +4,9 @@
 -- Mọi tính năng khác (giao đơn, mua xe, đổ xăng, phạt CSGT...) đều phải gọi vào đây.
 -- Mỗi lần cộng / trừ đều ghi sổ (nhật ký) kèm lý do.
 --
--- Hiện tại số dư giữ trong bộ nhớ server.
--- Giai đoạn 2 (ProfileStore) sẽ nạp số dư khi vào game và lưu lại khi thoát
--- qua KhoiTaoNguoiChoi / XoaNguoiChoi — không cần sửa các chỗ đang gọi CongTien / TruTien.
+-- Số dư giữ trong bộ nhớ server. Giai đoạn 2: DuLieuNguoiChoi nạp số dư đã lưu qua KhoiTaoNguoiChoi,
+-- và gắn "nơi ghi" (GanNoiGhi) để MỖI lần cộng / trừ, số dư mới được chép NGAY vào hồ sơ ProfileStore
+-- (không đợi sự kiện, tránh trường hợp lưu đúng lúc tiền vừa đổi mà hồ sơ còn số cũ).
 --
 -- Client xem số dư qua Attribute "Tien" trên Player (chỉ server ghi được, client chỉ đọc).
 
@@ -31,6 +31,7 @@ export type GiaoDich = {
 
 local soDu: { [Player]: number } = {}
 local nhatKy: { [Player]: { GiaoDich } } = {}
+local noiGhi: { [Player]: (number) -> () } = {} -- hàm chép số dư vào hồ sơ đã lưu (do DuLieuNguoiChoi gắn)
 
 -- Sự kiện cho các module server khác (bảng xếp hạng, thống kê...): (player, soDuMoi, chenhLech, lyDo)
 local suKienThayDoi = Instance.new("BindableEvent")
@@ -78,6 +79,10 @@ end
 
 local function capNhat(player: Player, soDuMoi: number, chenhLech: number, lyDo: string)
 	soDu[player] = soDuMoi
+	local ghi = noiGhi[player]
+	if ghi then
+		ghi(soDuMoi) -- chép ngay vào hồ sơ (chạy đồng bộ, cùng lúc với lần đổi tiền)
+	end
 	player:SetAttribute(TEN_ATTRIBUTE, soDuMoi)
 	suKienThayDoi:Fire(player, soDuMoi, chenhLech, lyDo)
 end
@@ -95,11 +100,17 @@ function EconomyService.KhoiTaoNguoiChoi(player: Player, soDuBanDau: number)
 	player:SetAttribute(TEN_ATTRIBUTE, batDau)
 end
 
--- Gọi khi người chơi rời game. Trả về số dư cuối cùng để lưu (Giai đoạn 2).
+-- Gắn hàm chép số dư vào hồ sơ đã lưu (DuLieuNguoiChoi gọi sau KhoiTaoNguoiChoi)
+function EconomyService.GanNoiGhi(player: Player, ham: (number) -> ())
+	noiGhi[player] = ham
+end
+
+-- Gọi khi người chơi rời game. Trả về số dư cuối cùng.
 function EconomyService.XoaNguoiChoi(player: Player): number?
 	local cuoi = soDu[player]
 	soDu[player] = nil
 	nhatKy[player] = nil
+	noiGhi[player] = nil
 	return cuoi
 end
 
@@ -169,6 +180,7 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	task.defer(function()
 		soDu[player] = nil
 		nhatKy[player] = nil
+		noiGhi[player] = nil
 	end)
 end)
 
