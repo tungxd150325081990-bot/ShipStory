@@ -60,6 +60,7 @@ export type HoSo = {
 		TiengVuot: boolean, -- tiếng "tít" khi vượt tốc độ
 		BenTay: string, -- "Trai" / "Phai": cần lái bên nào
 		GocNhin: string, -- "TuDong" / "Gan" / "Xa"
+		TuDoiGocNgo: boolean, -- #83: tự hạ camera khi vào ngõ
 		HieuUng: string, -- "Thap" / "Vua" / "Cao"
 	},
 	Xe: { [string]: XeBanGhi }, -- theo mã xe
@@ -88,7 +89,7 @@ local MAU_HO_SO: HoSo = {
 	BangLai = { A1 = false, A = false },
 	TongKm = 0,
 	SoDonDaGiao = 0,
-	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", HieuUng = "Vua" },
+	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", TuDoiGocNgo = true, HieuUng = "Vua" },
 	Xe = {},
 	XeDangDung = "",
 	SoTay = { HuyHieu = {}, DiemChamChi = 0, NhiemVu = {}, NgoCut = {}, MonDaGiao = {}, ThongKe = {} },
@@ -103,6 +104,7 @@ local CAI_DAT_HOP_LE: { [string]: { any } } = {
 	TiengVuot = { true, false },
 	BenTay = { "Trai", "Phai" },
 	GocNhin = { "TuDong", "Gan", "Xa" },
+	TuDoiGocNgo = { true, false }, -- #83: tự đổi sang góc ngõ (tắt được trong Cài đặt, 6.2)
 	HieuUng = { "Thap", "Vua", "Cao" },
 }
 

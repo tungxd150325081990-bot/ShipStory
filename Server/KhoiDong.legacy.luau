@@ -21,6 +21,10 @@ local DonVi = require(Shared:WaitForChild("DonVi"))
 -- Ví tiền (EconomyService) được nạp số dư đã lưu ngay khi hồ sơ mở xong.
 DuLieuNguoiChoi.BatDau()
 
+-- Giai đoạn 3 (bước 3.1): xe của người chơi — lên / xuống xe, còi, ghi km thật vào bản ghi xe
+local XeService = require(ServerModules:WaitForChild("XeService"))
+local ThongSoXe = require(Shared:WaitForChild("ThongSoXe"))
+
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
 local function kiemTra(ten: string, dung: boolean)
@@ -44,6 +48,23 @@ local function kiemTraDonViVaRemoteGuard()
 	kiemTra("Mã lạ 'a b;c' bị chặn", not RemoteGuard.LaMa("a b;c"))
 	kiemTra("Số NaN bị chặn", not RemoteGuard.LaSo(0 / 0))
 	kiemTra("Số lẻ bị chặn khi cần số nguyên", not RemoteGuard.LaSoNguyen(1.5))
+end
+
+local function kiemTraXe()
+	print("[Tự kiểm tra] Thông số xe (bước 3.1)")
+	local soBan, maTrung, khungDung = 0, false, true
+	local daCo: { [string]: boolean } = {}
+	for _, x in ThongSoXe.DS do
+		if x.banCap then soBan += 1 end
+		if daCo[x.ma] then maTrung = true end
+		daCo[x.ma] = true
+		if x.khung ~= "XeDap" and x.khung ~= "XeSo" and x.khung ~= "XeGa" then khungDung = false end
+	end
+	kiemTra("Bản 1.0 bán đúng 19 xe cấp 1–3", soBan == 19)
+	kiemTra("Không trùng mã xe", not maTrung)
+	kiemTra("Mọi xe dùng 1 trong 3 khung", khungDung)
+	kiemTra("Xe tặng người mới là xe đạp 0đ", (ThongSoXe.Lay("ChienMaCuaBo") :: any).gia == 0)
+	kiemTra("XeService sẵn sàng", typeof(XeService.DangLai) == "function")
 end
 
 local function kiemTraViTien(player: Player)
@@ -101,6 +122,7 @@ if RunService:IsStudio() then
 	congCu.Parent = ServerStorage
 
 	kiemTraDonViVaRemoteGuard()
+	kiemTraXe()
 	Players.PlayerAdded:Connect(kiemTraViTien)
 	for _, player in Players:GetPlayers() do
 		task.spawn(kiemTraViTien, player)

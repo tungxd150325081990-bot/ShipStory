@@ -23,15 +23,11 @@ local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local CSGTKhu1 = require(Shared:WaitForChild("CSGTKhu1") :: ModuleScript) :: any
 
--- ===================== THÔNG SỐ 5 XE GỐC (LỘ TRÌNH mục D5.8) =====================
-type CapXe = { ten: string, maxKmh: number, tgTangToc: number, tgBoc: number, phanh: number, mau: Color3, gia: number }
-local CAP_XE: { CapXe } = {
-	{ ten = "Xe đạp – Chiến Mã Của Bố", maxKmh = 29, tgTangToc = 6, tgBoc = 4.5, phanh = 12, mau = Color3.fromRGB(60, 140, 90), gia = 0 },
-	{ ten = "Xe số – Lì Đòn", maxKmh = 50, tgTangToc = 7, tgBoc = 5, phanh = 18, mau = Color3.fromRGB(200, 60, 50), gia = 250000 },
-	{ ten = "Xe ga tầm trung – Cốp Vô Cực", maxKmh = 59, tgTangToc = 7.5, tgBoc = 5.2, phanh = 20, mau = Color3.fromRGB(240, 240, 235), gia = 1200000 },
-	{ ten = "Xe ga cao cấp – Sếp Ơi", maxKmh = 68, tgTangToc = 8, tgBoc = 5.4, phanh = 22, mau = Color3.fromRGB(40, 40, 45), gia = 4500000 },
-	{ ten = "Phân khối lớn – Ngầu Lòi", maxKmh = 79, tgTangToc = 7, tgBoc = 4.6, phanh = 18, mau = Color3.fromRGB(255, 140, 0), gia = 15000000 },
-}
+-- ===================== THÔNG SỐ XE (Shared/ThongSoXe, bước 3.1) =====================
+-- Xe đang chạy = xe trong hồ sơ (server ghi mã mẫu xe vào Attribute "XeMau"/"XeDangDung").
+type CapXe = { ten: string, maxKmh: number, tgBoc: number, phanh: number, mau: Color3, gia: number }
+local TSX = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
+local XeHT: CapXe = { ten = "", maxKmh = 29, tgBoc = 4.5, phanh = 12, mau = Color3.new(1, 1, 1), gia = 0 }
 -- thả ga: xe tự giảm tốc khá mạnh (như phanh động cơ) để dừng đèn đỏ dễ, không bị trôi tới (#76)
 local THA_GA = {
 	heSo = 1.3, -- giảm tốc khi thả ga = 1,3 × sức phanh của xe (Lì Đòn: 40 km/h dừng trong ~1,7 giây, ~10 m)
@@ -44,7 +40,7 @@ local KHOI_VA = Vector3.new(1.6, 2.6, 1.6) -- khối dò va chạm phía trướ
 
 -- ===================== TRẠNG THÁI =====================
 local dangLai = false
-local capChon = 2 -- mặc định xe số
+local capChon = 1 -- cấp của xe đang chạy (1 xe đạp, 2 xe số, 3 xe ga...), lấy theo XeHT
 local vanToc = 0 -- studs/s (âm = lùi)
 local huong = 0 -- góc quay quanh trục Y (radian)
 local viTri = Vector3.zero -- điểm chạm đất của xe
@@ -72,10 +68,7 @@ local caoHRP = 3
 local moHinhXe: Model? = nil
 -- camera bám đuôi xe (#44): tự quay theo hướng xe, chạy nhanh thì lùi xa + góc rộng, vuốt / giữ chuột phải để nhìn quanh
 local camYaw = 0 -- góc camera đang dùng (đuổi theo hướng xe)
-local camLechNhin = 0 -- góc lệch do người chơi vuốt nhìn quanh
-local tgTuLucVuot = 99 -- giây kể từ lần vuốt cuối (sau 1 giây thì camera tự quay về sau xe)
 local giuChuotPhai = false
-local FOV_GOC = 70
 local ketNoiLai: { RBXScriptConnection } = {}
 
 -- đo đạc
@@ -84,7 +77,7 @@ local doQuangDuong, doThoiGian, doThoiGianChay, doQuangDuongChay, doMax = 0, 0, 
 local lichSu: { string } = {}
 
 -- ===================== TRA PHỐ & GIỚI HẠN TỐC ĐỘ (lưới ô 80 studs) =====================
-type Doan = { x1: number, z1: number, x2: number, z2: number, ten: string, gioiHan: number, mc: number } -- mc: 0 hai chiều, 1 chỉ đi x1→x2, -1 chỉ đi x2→x1
+type Doan = { x1: number, z1: number, x2: number, z2: number, ten: string, gioiHan: number, mc: number, loai: number } -- loai: 1 đường lớn … 4 ngõ, 5 ngõ cụt -- mc: 0 hai chiều, 1 chỉ đi x1→x2, -1 chỉ đi x2→x1
 local O_LUOI = 80
 local luoi: { [string]: { Doan } } = {}
 do
@@ -98,7 +91,7 @@ do
 		table.insert(diem, nut[d[2]][2])
 		local tenPho = BanDo.ten[d[3]] or ""
 		for i = 1, #diem - 3, 2 do
-			local doan: Doan = { x1 = diem[i], z1 = diem[i + 1], x2 = diem[i + 2], z2 = diem[i + 3], ten = tenPho, gioiHan = d[6], mc = d[5] or 0 }
+			local doan: Doan = { x1 = diem[i], z1 = diem[i + 1], x2 = diem[i + 2], z2 = diem[i + 3], ten = tenPho, gioiHan = d[6], mc = d[5] or 0, loai = d[4] or 3 }
 			for ox = math.floor(math.min(doan.x1, doan.x2) / O_LUOI), math.floor(math.max(doan.x1, doan.x2) / O_LUOI) do
 				for oz = math.floor(math.min(doan.z1, doan.z2) / O_LUOI), math.floor(math.max(doan.z1, doan.z2) / O_LUOI) do
 					local k = ox .. "," .. oz
@@ -131,12 +124,13 @@ local function doanGanNhat(p: Vector3): (Doan?, number)
 	return tot, kc
 end
 
-local function phoGanNhat(p: Vector3): (string, number?)
+-- trả về: tên phố, giới hạn tốc độ, loại đường (1 đường lớn … 4 ngõ, 5 ngõ cụt; 0 = ngoài đường)
+local function phoGanNhat(p: Vector3): (string, number?, number)
 	local tot, kc = doanGanNhat(p)
 	if tot and kc < 40 * 40 then
-		return (if tot.ten ~= "" then tot.ten else "Đường không tên"), tot.gioiHan
+		return (if tot.ten ~= "" then tot.ten else "Đường không tên"), tot.gioiHan, tot.loai
 	end
-	return "Ngoài đường", nil
+	return "Ngoài đường", nil, 0
 end
 
 
@@ -205,7 +199,7 @@ local function taoChu(ten: string, cha: Instance, kt: UDim2, coChu: number, dam:
 end
 
 -- nút lên xe (chỉ hiện khi đang đi bộ)
-local nutLai = taoNut("NutLaiThu", "🛵 Lái thử", UDim2.new(1, -12, 0, 12), UDim2.fromOffset(150, 46), Color3.fromRGB(25, 113, 194), gui, Vector2.new(1, 0))
+local nutLai = taoNut("NutLaiThu", "🛵 Lên xe", UDim2.new(1, -12, 0, 12), UDim2.fromOffset(150, 46), Color3.fromRGB(25, 113, 194), gui, Vector2.new(1, 0))
 
 -- Giao diện lái gọn (#74): mỗi góc 1 thứ, mỗi thứ 1 dòng, chi tiết chỉ hiện khi cần.
 -- GD gom các biến giao diện mới vào 1 bảng (file gần chạm giới hạn 200 biến local cấp ngoài cùng).
@@ -254,6 +248,22 @@ local GD = (function()
 		thongBaoDen = 0,
 	}
 end)()
+-- Công cụ thử (đơn thử, đổi xe, dịch chuyển, đo, thử ngược chiều, cây xăng) chỉ hiện trong Studio
+-- hoặc với tài khoản chủ game (#82). Người chơi thật không thấy.
+GD.dev = RunService:IsStudio() or (game.CreatorType == Enum.CreatorType.User and nguoiChoi.UserId == game.CreatorId)
+GD.remoteXe = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("XeYeuCau") :: RemoteEvent
+-- cập nhật thông số xe đang chạy theo mã mẫu xe
+function GD.capNhatXe()
+	local ma = nguoiChoi:GetAttribute("XeMau") or nguoiChoi:GetAttribute("XeDangDung")
+	local ts = (typeof(ma) == "string" and TSX.Lay(ma)) or TSX.Lay(TSX.XE_KHOI_DAU)
+	XeHT.ten, XeHT.maxKmh, XeHT.tgBoc, XeHT.phanh = ts.ten, ts.maxKmh, ts.tgBoc, ts.phanh
+	XeHT.mau, XeHT.gia = TSX.MauSon(ts), ts.gia
+	capChon = ts.cap
+end
+GD.capNhatXe()
+-- Camera lái xe tách ra module riêng (bước 3.2, #83)
+GD.cam = require(script.Parent:WaitForChild("CameraXe") :: ModuleScript) :: any
+GD.loaiDuong = 0
 GD.theDonGon.Activated:Connect(function()
 	GD.moRong = true
 end)
@@ -363,6 +373,18 @@ local function batTatGaGioiHan()
 	end
 end
 nutGaGioiHan.Activated:Connect(batTatGaGioiHan)
+
+-- NÚT 🎥 GÓC NHÌN (#83): Tự động → Gần → Xa, lưu vào hồ sơ. Đặt ở bước sau cùng bản đồ nhỏ (xem GD.taoNutGocNhin).
+function GD.doiGocNhin()
+	local ten = GD.cam.DoiMuc()
+	GD.thongBao = "🎥 Góc nhìn: " .. ten
+	GD.thongBaoDen = os.clock() + 2
+	local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+	local doiCaiDat = remotes and remotes:FindFirstChild("DoiCaiDat")
+	if doiCaiDat and doiCaiDat:IsA("RemoteEvent") then
+		doiCaiDat:FireServer("GocNhin", GD.cam.muc)
+	end
+end
 
 -- CẦN LÁI ẢO (điện thoại): đặt ngón cái ở NỬA TRÁI màn hình, cần hiện ra đúng chỗ chạm.
 --   đẩy lên = ga (đẩy càng xa càng mạnh) · kéo xuống = phanh (đứng yên kéo xuống giữ một chút = lùi)
@@ -529,7 +551,7 @@ chuMenu.TextXAlignment = Enum.TextXAlignment.Left
 chuMenu.TextTransparency = 0.15
 
 local function capNhatNutDoiXe()
-	nutDoiXe.Text = "🔁 Đổi xe: " .. ((CAP_XE[capChon].ten:match("^(.-)%s+–") or CAP_XE[capChon].ten))
+	nutDoiXe.Text = "🔁 Đổi xe: " .. ((XeHT.ten:match("^(.-)%s+–") or XeHT.ten))
 end
 capNhatNutDoiXe()
 
@@ -696,6 +718,17 @@ nutMoBanDo.Text = ""
 nutMoBanDo.ZIndex = 8
 nutMoBanDo.Parent = banDoNho
 -- nút mở bản đồ lớn: biểu tượng nhỏ nằm trên mép dưới phải vòng tròn (bấm cả bản đồ nhỏ cũng mở được)
+do
+	-- nút 🎥 Góc nhìn: mép dưới TRÁI vòng bản đồ nhỏ (đối xứng nút 🗺️ ở mép dưới phải)
+	local b = taoNut("NutGocNhin", "🎥", UDim2.new(0.5, -CO_NHO / 2 * 0.707, 0.5, CO_NHO / 2 * 0.707), UDim2.fromOffset(26, 26), TOI, banDoNho, Vector2.new(0.5, 0.5))
+	b.ZIndex = 9
+	b.TextSize = 14
+	local dem = b:FindFirstChildOfClass("UIPadding")
+	if dem then
+		dem:Destroy()
+	end
+	b.Activated:Connect(GD.doiGocNhin)
+end
 local nhanBanDo = taoNut("NutBanDo", "🗺️", UDim2.new(0.5, CO_NHO / 2 * 0.707, 0.5, CO_NHO / 2 * 0.707), UDim2.fromOffset(26, 26), TOI, banDoNho, Vector2.new(0.5, 0.5))
 nhanBanDo.ZIndex = 9
 do
@@ -1616,7 +1649,7 @@ veTuyenLonSau = veTuyenLon
 -- → chỉ đường tới nhà khách (🏠) → dừng xe ở cửa ~1 giây là giao xong → biên nhận tính theo công thức LỘ TRÌNH D5.
 -- CHỈ HIỂN THỊ, KHÔNG CỘNG TIỀN: tiền thật do server tính ở OrderService (bước 3.6).
 local Nha = require(Shared:WaitForChild("NhaKhu1") :: ModuleScript) :: any
-local TOC_DO_TB = { 22, 38, 45, 52, 60 } -- km/h trung bình thực tế của 5 xe gốc (D5.8)
+local TOC_DO_TB = { 22, 38, 45, 52, 60 } -- km/h trung bình thực tế theo cấp xe 1–5 (D5.8)
 local LOAI_HANG: { [string]: { ten: string, heSo: number } } = {
 	["Quán lấy hàng – đồ ăn"] = { ten = "Đồ ăn", heSo = 1.0 },
 	["Quán lấy hàng – tạp hóa"] = { ten = "Tạp hóa", heSo = 1.4 },
@@ -1844,7 +1877,7 @@ ContextActionService:BindAction("LaiThu_GaGioiHan", function(_, trangThai: Enum.
 	return Enum.ContextActionResult.Pass
 end, false, Enum.KeyCode.G)
 ContextActionService:BindAction("LaiThu_DonThu", function(ten: string, trangThai: Enum.UserInputState): Enum.ContextActionResult
-	if trangThai == Enum.UserInputState.Begin and dangLai then
+	if trangThai == Enum.UserInputState.Begin and dangLai and GD.dev then
 		if ten == "LaiThu_DonThu" then
 			if not (don and don.trangThai ~= "cho") then noDon() end
 		end
@@ -1852,7 +1885,7 @@ ContextActionService:BindAction("LaiThu_DonThu", function(ten: string, trangThai
 	return Enum.ContextActionResult.Pass
 end, false, Enum.KeyCode.O)
 ContextActionService:BindAction("LaiThu_NhanDon", function(_, trangThai: Enum.UserInputState): Enum.ContextActionResult
-	if trangThai == Enum.UserInputState.Begin and dangLai then
+	if trangThai == Enum.UserInputState.Begin and dangLai and GD.dev then
 		nhanDon()
 	end
 	return Enum.ContextActionResult.Pass
@@ -2131,7 +2164,7 @@ do
 	end
 
 	local function batXe(pho: string, tenChot: string)
-		local tien = lamTron100(CAP_XE[capChon].gia * TI_LE_PHAT_NGUOC)
+		local tien = lamTron100(XeHT.gia * TI_LE_PHAT_NGUOC)
 		CS.bat = { trangThai = "tuyt", t = os.clock(), pho = pho, chot = tenChot, tien = tien }
 		CS.tgNguoc, tgHetNguoc, CS.phoNguoc = 0, 0, nil
 		menu.Visible = false
@@ -2181,7 +2214,7 @@ do
 					table.insert(dong, string.format('\n<font color="#C0392B"><b>× Lỗi: Đi ngược chiều</b></font>\nPhố %s là đường một chiều.', b.pho))
 				end
 				if t > 4.4 then
-					local cap = CAP_XE[capChon]
+					local cap = XeHT
 					table.insert(dong, string.format("Mức phạt: 3%% giá xe (%s %s) = <b>%s</b>",
 						cap.ten:match("–%s*(.+)$") or cap.ten, DonVi.DinhDangTien(cap.gia), DonVi.DinhDangTien(b.tien)))
 					table.insert(dong, '<font size="12" color="#8A8F99">(Bản thử: chỉ để xem, không trừ tiền)</font>')
@@ -2225,8 +2258,72 @@ do
 	end
 end
 
+-- NÚT CÒI + XUỐNG XE (#82): góc phải dưới, nhỏ 44 px, mờ 50% để không che đường.
+-- Xuống xe phải GIỮ 0,5 giây (tránh chạm nhầm khi đang vuốt nhìn quanh). Máy tính: H còi, F xuống xe; tay cầm: Y / B.
+do
+	local function nutTron(ten: string, chu: string, lechX: number, mau: Color3): TextButton
+		local b = taoNut(ten, chu, UDim2.new(1, lechX, 1, -12), UDim2.fromOffset(44, 44), mau, gui, Vector2.new(1, 1))
+		b.BackgroundTransparency = 0.5
+		b.TextSize = 20
+		b.AutoButtonColor = false
+		b.Visible = false
+		bo(b, 22)
+		return b
+	end
+	GD.nutCoi = nutTron("NutCoi", "📢", -12, TOI)
+	GD.nutXuongNhanh = nutTron("NutXuongNhanh", "⏏", -64, Color3.fromRGB(190, 55, 45))
+	-- vòng tiến trình khi giữ nút xuống xe
+	local day = Instance.new("Frame")
+	day.Name = "DangGiu"
+	day.AnchorPoint = Vector2.new(0, 1)
+	day.Position = UDim2.fromScale(0, 1)
+	day.Size = UDim2.fromScale(1, 0)
+	day.BackgroundColor3 = Color3.new(1, 1, 1)
+	day.BackgroundTransparency = 0.55
+	day.ZIndex = 0
+	day.Parent = GD.nutXuongNhanh
+	bo(day, 22)
+	GD.lanCoiCuoi = 0
+	function GD.coi()
+		if os.clock() - GD.lanCoiCuoi < 0.35 then -- bấm 2 lần liền = "bíp bíp"; vẫn chặn bấm dồn
+			return
+		end
+		GD.lanCoiCuoi = os.clock()
+		GD.remoteXe:FireServer("Coi")
+	end
+	GD.nutCoi.Activated:Connect(function()
+		GD.coi()
+	end)
+	local giuTu: number? = nil
+	GD.nutXuongNhanh.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+			return
+		end
+		local batDau = os.clock()
+		giuTu = batDau
+		task.spawn(function()
+			while giuTu == batDau do
+				local t = (os.clock() - batDau) / 0.5
+				day.Size = UDim2.fromScale(1, math.min(t, 1))
+				if t >= 1 then
+					giuTu = nil
+					day.Size = UDim2.fromScale(1, 0)
+					if GD.xuongXe then GD.xuongXe() end
+					return
+				end
+				task.wait()
+			end
+			day.Size = UDim2.fromScale(1, 0)
+		end)
+	end)
+	GD.nutXuongNhanh.InputEnded:Connect(function()
+		giuTu = nil
+	end)
+end
+
 local function hienDieuKhien(hien: boolean)
 	nutLai.Visible = not hien
+	GD.nutCoi.Visible, GD.nutXuongNhanh.Visible = hien, hien
 	nutMenu.Visible, oTenPho.Visible, dongHoKhung.Visible = hien, hien, hien
 	banDoNho.Visible, nhanBanDo.Visible = hien, hien
 	if not hien then
@@ -2277,8 +2374,20 @@ local function ganPhim(bat: boolean)
 		ContextActionService:BindAction("LaiThu_Trai", xuLyPhim, false, Enum.KeyCode.A, Enum.KeyCode.Left, Enum.KeyCode.DPadLeft)
 		ContextActionService:BindAction("LaiThu_Phai", xuLyPhim, false, Enum.KeyCode.D, Enum.KeyCode.Right, Enum.KeyCode.DPadRight)
 		ContextActionService:BindAction("LaiThu_CanLai", xuLyPhim, false, Enum.KeyCode.Thumbstick1)
+		ContextActionService:BindAction("LaiThu_Coi", function(_, tt: Enum.UserInputState): Enum.ContextActionResult
+			if tt == Enum.UserInputState.Begin then GD.coi() end
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.KeyCode.H, Enum.KeyCode.ButtonY)
+		ContextActionService:BindAction("LaiThu_XuongXe", function(_, tt: Enum.UserInputState): Enum.ContextActionResult
+			if tt == Enum.UserInputState.Begin and GD.xuongXe then GD.xuongXe() end
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.KeyCode.F, Enum.KeyCode.ButtonB)
+		ContextActionService:BindAction("LaiThu_GocNhin", function(_, tt: Enum.UserInputState): Enum.ContextActionResult
+			if tt == Enum.UserInputState.Begin then GD.doiGocNhin() end
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.KeyCode.V)
 	else
-		for _, t in { "LaiThu_Ga", "LaiThu_Phanh", "LaiThu_Trai", "LaiThu_Phai", "LaiThu_CanLai" } do
+		for _, t in { "LaiThu_Ga", "LaiThu_Phanh", "LaiThu_Trai", "LaiThu_Phai", "LaiThu_CanLai", "LaiThu_Coi", "LaiThu_XuongXe", "LaiThu_GocNhin" } do
 			ContextActionService:UnbindAction(t)
 		end
 	end
@@ -2302,38 +2411,13 @@ local function dieuKhienMacDinh(bat: boolean)
 	end
 end
 
--- ===================== MÔ HÌNH XE THỬ (chỉ ở máy người lái) =====================
+-- ===================== MÔ HÌNH XE (server dựng, gắn vào nhân vật – #82) =====================
+-- Client gửi "LenXe"; server lấy xe trong hồ sơ, dựng khung xe có biển số, hàn vào HumanoidRootPart.
+-- Xe nằm trong Model nhân vật nên các tia dò (đã loại trừ nhân vật) tự bỏ qua xe.
 local function taoXe(hrp: BasePart)
-	if moHinhXe then
-		moHinhXe:Destroy()
-	end
-	local cap = CAP_XE[capChon]
-	local m = Instance.new("Model")
-	m.Name = "XeThu"
-	local function khoi(ten: string, kt: Vector3, lech: CFrame, mau: Color3, vl: Enum.Material?, hinh: Enum.PartType?)
-		local p = Instance.new("Part")
-		p.Name = ten
-		p.Size = kt
-		p.Shape = hinh or Enum.PartType.Block
-		p.Color = mau
-		p.Material = vl or Enum.Material.SmoothPlastic
-		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
-		p.Massless = true
-		p.CastShadow = false
-		p.CFrame = hrp.CFrame * lech
-		local w = Instance.new("WeldConstraint")
-		w.Part0, w.Part1 = hrp, p
-		w.Parent = p
-		p.Parent = m
-	end
-	local day = -caoHRP -- mặt đất so với tâm HRP
-	local quay = CFrame.Angles(0, 0, math.rad(90))
-	khoi("BanhTruoc", Vector3.new(0.5, 2, 2), CFrame.new(0, day + 1, -2.1) * quay, Color3.fromRGB(30, 30, 30), nil, Enum.PartType.Cylinder)
-	khoi("BanhSau", Vector3.new(0.5, 2, 2), CFrame.new(0, day + 1, 2.1) * quay, Color3.fromRGB(30, 30, 30), nil, Enum.PartType.Cylinder)
-	khoi("Than", Vector3.new(1.1, 1.2, 4), CFrame.new(0, day + 1.6, 0), cap.mau)
-	khoi("DenPha", Vector3.new(0.6, 0.4, 0.2), CFrame.new(0, day + 2.4, -2.3), Color3.fromRGB(255, 245, 200), Enum.Material.Neon)
-	m.Parent = workspace
-	moHinhXe = m
+	local nv = hrp.Parent
+	moHinhXe = nv and nv:FindFirstChild("XeCuaToi") :: Model?
+	GD.remoteXe:FireServer("LenXe")
 end
 
 -- ===================== ĐO ĐẠC =====================
@@ -2352,7 +2436,7 @@ local function ketThucDo()
 	local tb = if doThoiGian > 0 then doQuangDuong / doThoiGian else 0
 	local tbChay = if doThoiGianChay > 0 then doQuangDuongChay / doThoiGianChay else 0
 	local dong = string.format("%s: %s / %s · TB %s (khi chạy %s) · max %s",
-		CAP_XE[capChon].ten:match("^[^–]+") or "", DonVi.DinhDangKhoangCach(doQuangDuong), DonVi.DinhDangThoiGian(doThoiGian),
+		XeHT.ten:match("^[^–]+") or "", DonVi.DinhDangKhoangCach(doQuangDuong), DonVi.DinhDangThoiGian(doThoiGian),
 		dinhDangKmh(tb), dinhDangKmh(tbChay), dinhDangKmh(doMax))
 	table.insert(lichSu, 1, dong)
 	if #lichSu > 3 then
@@ -2389,33 +2473,9 @@ thamSoCam.FilterType = Enum.RaycastFilterType.Exclude
 thamSoCam.RespectCanCollide = true
 
 local function capNhatCamera(dt: number, hrp: BasePart, vMax: number)
-	local cam = workspace.CurrentCamera
-	if not cam then
-		return
-	end
-	cam.CameraType = Enum.CameraType.Scriptable
-	-- 1) góc camera đuổi theo hướng xe (mượt, không giật khi vào cua)
-	local lech = (huong - camYaw + math.pi) % (2 * math.pi) - math.pi
-	camYaw += lech * (1 - math.exp(-4 * dt))
-	-- 2) thả tay vuốt 1 giây thì góc nhìn quanh tự trở về 0
-	tgTuLucVuot += dt
-	if tgTuLucVuot > 1 then
-		camLechNhin *= math.exp(-5 * dt)
-	end
-	-- 3) chạy càng nhanh camera càng lùi xa, cao hơn, góc nhìn rộng hơn
-	local tiLe = math.clamp(math.abs(vanToc) / vMax, 0, 1)
-	local xa, cao = 11 + 7 * tiLe, 4.5 + 2 * tiLe
-	cam.FieldOfView = FOV_GOC + 10 * tiLe
-	local quay = CFrame.Angles(0, camYaw + camLechNhin, 0)
-	local tamNhin = viTri + Vector3.new(0, 3.2, 0)
-	local viTriCam = tamNhin - quay.LookVector * xa + Vector3.new(0, cao, 0)
-	-- 4) nhà / tường che giữa xe và camera thì kéo camera lại gần (không nhìn xuyên tường)
-	local huongRa = viTriCam - tamNhin
-	local va = workspace:Raycast(tamNhin, huongRa, thamSoCam)
-	if va then
-		viTriCam = tamNhin + huongRa.Unit * math.max(2, va.Distance - 0.6)
-	end
-	cam.CFrame = CFrame.lookAt(viTriCam, tamNhin + quay.LookVector * 6 + Vector3.new(0, 0.5, 0))
+	-- góc phố / ngõ / Gần / Xa, làm mờ vật che, phóng to thu nhỏ: xem Client/CameraXe (#83)
+	GD.cam.CapNhat(dt, viTri, huong, math.abs(vanToc) / vMax, GD.loaiDuong >= 4)
+	camYaw = GD.cam.yaw
 end
 
 -- vuốt màn hình (chỗ không có nút) hoặc giữ chuột phải kéo để nhìn quanh
@@ -2436,8 +2496,7 @@ UserInputService.InputChanged:Connect(function(input: InputObject, daXuLy: boole
 	local keo = (input.UserInputType == Enum.UserInputType.MouseMovement and giuChuotPhai)
 		or (input.UserInputType == Enum.UserInputType.Touch and not daXuLy and input ~= chamCan)
 	if keo then
-		camLechNhin = math.clamp(camLechNhin - input.Delta.X * 0.008, -math.pi, math.pi)
-		tgTuLucVuot = 0
+		GD.cam.Vuot(input.Delta.X)
 	end
 end)
 
@@ -2451,7 +2510,7 @@ local function capNhat(dt: number)
 		return
 	end
 	dt = math.min(dt, 0.05)
-	local cap = CAP_XE[capChon]
+	local cap = XeHT
 	local vMax = DonVi.KmhSangStudsGiay(cap.maxKmh)
 
 	-- chạm đã kết thúc mà không nhận được TouchEnded thì nhả cần lái
@@ -2602,7 +2661,7 @@ local function capNhat(dt: number)
 	tgTraPho += dt
 	if tgTraPho > 0.25 then
 		tgTraPho = 0
-		tenPho, gioiHan = phoGanNhat(viTri)
+		tenPho, gioiHan, GD.loaiDuong = phoGanNhat(viTri)
 	end
 	local kmh = DonVi.StudsGiaySangKmh(math.abs(vanToc))
 	soTocDo.Text = tostring(math.floor(kmh + 0.5))
@@ -2653,12 +2712,15 @@ local function capNhat(dt: number)
 		end)
 		local dongDo = if dangDo then string.format("\n\n⏱ Đang đo: %s · %s · TB %s", DonVi.DinhDangThoiGian(doThoiGian),
 			DonVi.DinhDangKhoangCach(doQuangDuong), dinhDangKmh(if doThoiGian > 0 then doQuangDuong / doThoiGian else 0)) else ""
-		chuMenu.Text = string.format("%s\nFPS %d · RAM %s%s%s", CAP_XE[capChon].ten, math.floor(fps + 0.5),
+		chuMenu.Text = string.format("%s\nFPS %d · RAM %s%s%s", XeHT.ten, math.floor(fps + 0.5),
 			if okRam then (math.floor(ram) .. " MB") else "?", dongDo, if #lichSu > 0 then ("\n\nKết quả đo:\n" .. table.concat(lichSu, "\n")) else "")
 	end
 end
 
 -- ===================== BẬT / TẮT LÁI THỬ =====================
+GD.cam.boQuaChum = function(): boolean
+	return chamCan ~= nil -- 1 ngón đang giữ cần lái + 1 ngón vuốt nhìn quanh thì không phải chụm để phóng to
+end
 local function dungLai()
 	if not dangLai then
 		return
@@ -2672,21 +2734,15 @@ local function dungLai()
 	end
 	table.clear(ketNoiLai)
 	ganPhim(false)
-	if moHinhXe then
-		moHinhXe:Destroy()
-		moHinhXe = nil
-	end
+	GD.remoteXe:FireServer("XuongXe") -- server cất xe (mọi người cùng thấy)
+	moHinhXe = nil
 	local nv = nguoiChoi.Character
 	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.Sit = false
 		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	end
-	local cam = workspace.CurrentCamera
-	if cam then
-		cam.CameraType = Enum.CameraType.Custom
-		cam.FieldOfView = FOV_GOC
-	end
+	GD.cam.KetThuc(nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?)
 	dieuKhienMacDinh(true)
 	hienDieuKhien(false)
 end
@@ -2699,6 +2755,7 @@ local function batDauLai()
 		return
 	end
 	dangLai = true
+	GD.capNhatXe()
 	-- Ga giới hạn theo lựa chọn đã lưu trong hồ sơ (server ghi vào Attribute "CaiDat_GaGioiHan")
 	local gaDaLuu = nguoiChoi:GetAttribute("CaiDat_GaGioiHan")
 	if typeof(gaDaLuu) == "boolean" then
@@ -2714,7 +2771,13 @@ local function batDauLai()
 		viTri = Vector3.new(viTri.X, dat, viTri.Z)
 	end
 	vanToc, laiHienTai = 0, 0
-	camYaw, camLechNhin = huong, 0
+	camYaw = huong
+	local gocDaLuu = nguoiChoi:GetAttribute("CaiDat_GocNhin")
+	if typeof(gocDaLuu) == "string" then
+		GD.cam.muc = gocDaLuu
+	end
+	GD.cam.tuDoiNgo = nguoiChoi:GetAttribute("CaiDat_TuDoiGocNgo") ~= false
+	GD.cam.BatDau(huong, { nv })
 	dieuKhienMacDinh(false)
 	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	hum.Sit = true
@@ -2725,6 +2788,11 @@ local function batDauLai()
 	hienDieuKhien(true)
 	RunService:BindToRenderStep("LaiThuXe", Enum.RenderPriority.Camera.Value - 1, capNhat)
 	table.insert(ketNoiLai, hum.Died:Connect(dungLai))
+	table.insert(ketNoiLai, nv.ChildAdded:Connect(function(con: Instance)
+		if con.Name == "XeCuaToi" and con:IsA("Model") then
+			moHinhXe = con
+		end
+	end))
 	table.insert(ketNoiLai, hum:GetPropertyChangedSignal("Sit"):Connect(function()
 		if dangLai and not hum.Sit then
 			hum.Sit = true -- giữ tư thế ngồi trên xe
@@ -2736,6 +2804,9 @@ nutLai.Activated:Connect(function()
 	if dangLai then dungLai() else batDauLai() end
 end)
 nutXuong.Activated:Connect(dungLai)
+GD.xuongXe = function()
+	if dangLai then dungLai() end
+end
 -- máy tính: phím L bật / tắt lái thử
 ContextActionService:BindAction("LaiThu_BatTat", function(_, trangThai: Enum.UserInputState): Enum.ContextActionResult
 	if trangThai == Enum.UserInputState.Begin then
@@ -2746,16 +2817,12 @@ end, false, Enum.KeyCode.L)
 
 nutDoiXe.Activated:Connect(function()
 	ketThucDo()
-	capChon = capChon % #CAP_XE + 1
+	GD.remoteXe:FireServer("DoiXeThu") -- chỉ Studio / chủ game: thử mẫu xe kế tiếp, không lưu vào hồ sơ
+end)
+nguoiChoi:GetAttributeChangedSignal("XeMau"):Connect(function()
+	GD.capNhatXe()
 	capNhatNutDoiXe()
-	vanToc = math.min(vanToc, DonVi.KmhSangStudsGiay(CAP_XE[capChon].maxKmh))
-	local nv = nguoiChoi.Character
-	local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if dangLai and hrp then
-		taoXe(hrp)
-		thamSoVa.FilterDescendantsInstances = { nv :: Model, moHinhXe :: Model }
-		thamSoCam.FilterDescendantsInstances = { nv :: Model, moHinhXe :: Model }
-	end
+	vanToc = math.min(vanToc, DonVi.KmhSangStudsGiay(XeHT.maxKmh))
 end)
 
 -- "Dựng lại xe": nhấc xe lên 4 studs, quay ngược 180° để thoát chỗ kẹt
@@ -2780,6 +2847,7 @@ local function dichChuyenToiDiem(soDiem: number)
 			viTri = Vector3.new(x, if kq then kq.Position.Y else 4.05, z)
 			vanToc = 0
 			camYaw = huong
+			GD.cam.DatHuong(huong)
 			return
 		end
 	end
@@ -2804,6 +2872,7 @@ nutThuNguoc.Activated:Connect(function()
 	huong = math.atan2(h.X, h.Y) -- hướng trước của xe = (-sin, -cos) = -h: ngược chiều
 	vanToc = 0
 	camYaw = huong
+	GD.cam.DatHuong(huong)
 	CS.mienDen = 0 -- bỏ thời gian miễn kiểm tra để thử lại được ngay
 	if capChon == 1 then
 		print("[CSGT] Đang đi xe đạp: xe đạp không bị kiểm tra lỗi này (D4.4). Đổi sang xe máy để thử.")
@@ -2813,3 +2882,8 @@ end)
 nguoiChoi.CharacterAdded:Connect(function()
 	dungLai()
 end)
+
+-- Công cụ thử chỉ hiện trong Studio / tài khoản chủ game (#82)
+for _, b in { nutDonThu, nutDoiXe, nutDo, nutDongXuan, nutTrangTien, nutCayXang, nutThuNguoc } do
+	b.Visible = GD.dev
+end
