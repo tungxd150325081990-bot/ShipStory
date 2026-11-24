@@ -24,13 +24,13 @@ local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local CSGTKhu1 = require(Shared:WaitForChild("CSGTKhu1") :: ModuleScript) :: any
 
 -- ===================== THÔNG SỐ 5 XE GỐC (LỘ TRÌNH mục D5.8) =====================
-type CapXe = { ten: string, maxKmh: number, tgTangToc: number, phanh: number, mau: Color3, gia: number }
+type CapXe = { ten: string, maxKmh: number, tgTangToc: number, tgBoc: number, phanh: number, mau: Color3, gia: number }
 local CAP_XE: { CapXe } = {
-	{ ten = "Xe đạp – Chiến Mã Của Bố", maxKmh = 29, tgTangToc = 6, phanh = 12, mau = Color3.fromRGB(60, 140, 90), gia = 0 },
-	{ ten = "Xe số – Lì Đòn", maxKmh = 50, tgTangToc = 7, phanh = 18, mau = Color3.fromRGB(200, 60, 50), gia = 250000 },
-	{ ten = "Xe ga tầm trung – Cốp Vô Cực", maxKmh = 59, tgTangToc = 7.5, phanh = 20, mau = Color3.fromRGB(240, 240, 235), gia = 1200000 },
-	{ ten = "Xe ga cao cấp – Sếp Ơi", maxKmh = 68, tgTangToc = 8, phanh = 22, mau = Color3.fromRGB(40, 40, 45), gia = 4500000 },
-	{ ten = "Phân khối lớn – Ngầu Lòi", maxKmh = 79, tgTangToc = 7, phanh = 18, mau = Color3.fromRGB(255, 140, 0), gia = 15000000 },
+	{ ten = "Xe đạp – Chiến Mã Của Bố", maxKmh = 29, tgTangToc = 6, tgBoc = 4.5, phanh = 12, mau = Color3.fromRGB(60, 140, 90), gia = 0 },
+	{ ten = "Xe số – Lì Đòn", maxKmh = 50, tgTangToc = 7, tgBoc = 5, phanh = 18, mau = Color3.fromRGB(200, 60, 50), gia = 250000 },
+	{ ten = "Xe ga tầm trung – Cốp Vô Cực", maxKmh = 59, tgTangToc = 7.5, tgBoc = 5.2, phanh = 20, mau = Color3.fromRGB(240, 240, 235), gia = 1200000 },
+	{ ten = "Xe ga cao cấp – Sếp Ơi", maxKmh = 68, tgTangToc = 8, tgBoc = 5.4, phanh = 22, mau = Color3.fromRGB(40, 40, 45), gia = 4500000 },
+	{ ten = "Phân khối lớn – Ngầu Lòi", maxKmh = 79, tgTangToc = 7, tgBoc = 4.6, phanh = 18, mau = Color3.fromRGB(255, 140, 0), gia = 15000000 },
 }
 -- thả ga: xe tự giảm tốc khá mạnh (như phanh động cơ) để dừng đèn đỏ dễ, không bị trôi tới (#76)
 local THA_GA = {
@@ -246,6 +246,12 @@ local GD = (function()
 		moRong = false, -- người chơi bấm mở thẻ đơn đầy đủ
 		moDen = 0, -- thẻ đơn tự mở tới mốc os.clock() này (lúc nhận đơn, lấy hàng, trễ giờ)
 		daBaoTre = false,
+		-- Ga giới hạn (#78): bật thì giữ ga xe chỉ chạy tới đúng giới hạn tốc độ của phố. Mặc định BẬT.
+		-- Bản chính: lưu lựa chọn của từng người trong phần cài đặt (Giai đoạn 2).
+		gaGioiHan = true,
+		daVuot = false, -- đã kêu "tít" cho lần vượt tốc độ này chưa
+		thongBao = "", -- dòng báo ngắn thay tạm tên phố (vd "Ga giới hạn: BẬT")
+		thongBaoDen = 0,
 	}
 end)()
 GD.theDonGon.Activated:Connect(function()
@@ -328,6 +334,29 @@ do
 	vien.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	vien.Parent = bienGioiHan
 end
+-- biểu tượng Ga giới hạn đang bật: "🔒 40" phía trên chữ km/h; chạm vào đồng hồ để bật / tắt (#78)
+local chuKhoa = taoChu("GaGioiHan", dongHoKhung, UDim2.fromOffset(60, 22), 16, true)
+chuKhoa.Position = UDim2.fromOffset(73, 4)
+chuKhoa.TextXAlignment = Enum.TextXAlignment.Left
+chuKhoa.TextColor3 = Color3.fromRGB(120, 200, 255)
+local nutGaGioiHan = Instance.new("TextButton")
+nutGaGioiHan.Name = "BatTatGaGioiHan"
+nutGaGioiHan.Size = UDim2.fromScale(1, 1)
+nutGaGioiHan.BackgroundTransparency = 1
+nutGaGioiHan.Text = ""
+nutGaGioiHan.ZIndex = 3
+nutGaGioiHan.Parent = dongHoKhung
+local tiengVuot = Instance.new("Sound") -- tiếng "tít" nhẹ khi vừa vượt giới hạn (chỉ khi tắt Ga giới hạn)
+tiengVuot.Name = "TiengVuotTocDo"
+tiengVuot.SoundId = "rbxasset://sounds/electronicpingshort.wav" -- âm có sẵn trong Roblox, không cần tải lên
+tiengVuot.Volume = 0.35
+tiengVuot.Parent = gui
+local function batTatGaGioiHan()
+	GD.gaGioiHan = not GD.gaGioiHan
+	GD.thongBao = if GD.gaGioiHan then "🔒 Ga giới hạn: BẬT" else "Ga giới hạn: TẮT · tự canh tốc độ"
+	GD.thongBaoDen = os.clock() + 2
+end
+nutGaGioiHan.Activated:Connect(batTatGaGioiHan)
 
 -- CẦN LÁI ẢO (điện thoại): đặt ngón cái ở NỬA TRÁI màn hình, cần hiện ra đúng chỗ chạm.
 --   đẩy lên = ga (đẩy càng xa càng mạnh) · kéo xuống = phanh (đứng yên kéo xuống giữ một chút = lùi)
@@ -389,7 +418,8 @@ local function datCan(viTriCham: Vector2)
 	local x, y = lech.X / BAN_KINH_CAN, lech.Y / BAN_KINH_CAN
 	-- vùng chết 25%: đẩy lên lệch tay một chút không bị bẻ lái; ra khỏi vùng chết thì tăng dần từ 0
 	laiCanAo = if math.abs(x) > 0.25 then math.sign(x) * (math.abs(x) - 0.25) / 0.75 else 0
-	mucGa = if y < -0.2 then math.clamp((-y - 0.2) / 0.7, 0, 1) else 0
+	-- ga cong (#79): đẩy cần nửa đường đã ra ~70% ga, đẩy hết là 100% — ngón tay không phải đẩy hết cỡ
+	mucGa = if y < -0.2 then math.sqrt(math.clamp((-y - 0.2) / 0.7, 0, 1)) else 0
 	mucPhanh = if y > 0.25 then math.clamp((y - 0.25) / 0.6, 0, 1) else 0
 end
 
@@ -1800,6 +1830,13 @@ nutThuGon.Activated:Connect(function()
 	end
 end)
 -- máy tính: phím O = gọi đơn thử, phím N = nhận đơn đang nổ
+-- máy tính: phím G = bật / tắt Ga giới hạn
+ContextActionService:BindAction("LaiThu_GaGioiHan", function(_, trangThai: Enum.UserInputState): Enum.ContextActionResult
+	if trangThai == Enum.UserInputState.Begin and dangLai then
+		batTatGaGioiHan()
+	end
+	return Enum.ContextActionResult.Pass
+end, false, Enum.KeyCode.G)
 ContextActionService:BindAction("LaiThu_DonThu", function(ten: string, trangThai: Enum.UserInputState): Enum.ContextActionResult
 	if trangThai == Enum.UserInputState.Begin and dangLai then
 		if ten == "LaiThu_DonThu" then
@@ -2427,7 +2464,18 @@ local function capNhat(dt: number)
 		if vanToc < 0 then
 			vanToc = math.min(0, vanToc + cap.phanh * dt)
 		else
-			vanToc = math.min(vMax, vanToc + (vMax / cap.tgTangToc) * (1 - 0.5 * vanToc / vMax) * ga * dt)
+			-- Ga giới hạn (#78): trần tốc độ = giới hạn của phố; đang nhanh hơn (vừa vào phố chậm hơn) thì giảm mượt như thả ga
+			local tran = vMax
+			if GD.gaGioiHan and gioiHan then
+				tran = math.min(vMax, DonVi.KmhSangStudsGiay(gioiHan))
+			end
+			if vanToc > tran then
+				vanToc = math.max(tran, vanToc - cap.phanh * THA_GA.heSo * dt)
+			else
+				-- tăng tốc "bốc đầu, êm dần" (#79): mạnh lúc mới nhấn ga, giảm dần khi gần tốc độ tối đa
+				-- (Lì Đòn 0 → 30 km/h ~2,2 giây; trước ~5 giây). tgBoc giữ thứ bậc giữa các xe.
+				vanToc = math.min(tran, vanToc + (vMax / cap.tgBoc) * (1.8 - 1.3 * vanToc / vMax) * ga * dt)
+			end
 		end
 	elseif phanh > 0 then
 		tgGiuPhanh += dt
@@ -2554,17 +2602,30 @@ local function capNhat(dt: number)
 	soTocDo.Text = tostring(math.floor(kmh + 0.5))
 	-- số km/h đổi màu: vượt giới hạn là cam, vượt quá 10 km/h là đỏ (#43)
 	soTocDo.TextColor3 = if gioiHan and kmh > gioiHan + 10 then Color3.fromRGB(255, 70, 60)
-		elseif gioiHan and kmh > gioiHan then Color3.fromRGB(255, 165, 0)
+		elseif gioiHan and kmh > gioiHan + 0.5 then Color3.fromRGB(255, 165, 0)
 		else Color3.new(1, 1, 1)
 	-- biển giới hạn chỉ hiện khi vừa vào phố có giới hạn khác (5 giây) hoặc đang chạy quá tốc độ (#74)
 	if gioiHan ~= GD.gioiHanCu then
 		GD.gioiHanCu, GD.tgDoiGioiHan = gioiHan, os.clock()
 	end
-	local hienBien = gioiHan ~= nil and (os.clock() - GD.tgDoiGioiHan < 5 or kmh > gioiHan)
+	local hienBien = gioiHan ~= nil and (os.clock() - GD.tgDoiGioiHan < 5 or kmh > gioiHan + 0.5)
 	bienGioiHan.Visible = hienBien
 	bienGioiHan.Text = if gioiHan then tostring(gioiHan) else ""
 	dongHoKhung.Size = UDim2.fromOffset(if hienBien then 170 else 124, 60)
-	chuTenPho.Text = if CS.phoNguoc and CS.tgNguoc > 0.3 then tenPho .. '  <font color="#FF6B5E"><b>⛔ Ngược chiều</b></font>' else tenPho
+	chuKhoa.Visible = GD.gaGioiHan and gioiHan ~= nil
+	chuKhoa.Text = if gioiHan then "🔒" .. gioiHan else ""
+	-- tiếng "tít" 1 lần mỗi khi vừa vượt giới hạn (chỉ khi tắt Ga giới hạn); chậm lại dưới giới hạn thì sẵn sàng kêu lần sau
+	if gioiHan and not GD.gaGioiHan and kmh > gioiHan + 0.5 then
+		if not GD.daVuot then
+			GD.daVuot = true
+			tiengVuot:Play()
+		end
+	elseif not gioiHan or kmh <= gioiHan - 2 then
+		GD.daVuot = false
+	end
+	chuTenPho.Text = if os.clock() < GD.thongBaoDen then GD.thongBao
+		elseif CS.phoNguoc and CS.tgNguoc > 0.3 then tenPho .. '  <font color="#FF6B5E"><b>⛔ Ngược chiều</b></font>'
+		else tenPho
 	if vanToc < -0.1 then
 		chuKmh.Text = "LÙI"
 		soTocDo.TextColor3 = Color3.fromRGB(140, 200, 255)
