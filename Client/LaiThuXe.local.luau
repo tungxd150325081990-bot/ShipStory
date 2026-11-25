@@ -263,6 +263,10 @@ end
 GD.capNhatXe()
 -- Camera lái xe tách ra module riêng (bước 3.2, #83)
 GD.cam = require(script.Parent:WaitForChild("CameraXe") :: ModuleScript) :: any
+-- Xăng / pin tách ra module riêng (bước 3.3, #85)
+GD.xang = require(script.Parent:WaitForChild("XangXe") :: ModuleScript) :: any
+-- Xe đỗ trên chân chống, lên đúng xe, tìm xe, dắt xe lại gần, cắm sạc (bước 3.4, #86)
+GD.xeDo = require(script.Parent:WaitForChild("XeDoCuaToi") :: ModuleScript) :: any
 GD.loaiDuong = 0
 GD.theDonGon.Activated:Connect(function()
 	GD.moRong = true
@@ -540,6 +544,11 @@ local nutDo = nutMenuCon("NutDo", "⏱ Bắt đầu đo", 2, Color3.fromRGB(40, 
 local nutDongXuan = nutMenuCon("NutDongXuan", "📍 Tới chợ Đồng Xuân", 3)
 local nutTrangTien = nutMenuCon("NutTrangTien", "📍 Tới Tràng Tiền", 4)
 local nutCayXang = nutMenuCon("NutCayXang", "⛽ Tới cây xăng", 5) -- thử biểu tượng cây xăng trên bản đồ nhỏ (#77)
+-- công cụ thử xăng / pin (#85), chỉ Studio / chủ game
+GD.nutTramSac = nutMenuCon("NutTramSac", "🔌 Tới trạm sạc", 5)
+GD.nutXang5 = nutMenuCon("NutXang5", "⛽ Thử: xăng còn 5%", 5)
+GD.nutHetXang = nutMenuCon("NutHetXang", "⛽ Thử: hết xăng ngay", 5)
+GD.nutDayXang = nutMenuCon("NutDayXang", "⛽ Thử: đầy bình", 5)
 local nutDung = nutMenuCon("NutDungXe", "🛠 Dựng lại xe", 6)
 local nutThuNguoc = nutMenuCon("NutThuNguoc", "🚓 Thử lỗi ngược chiều", 7)
 local nutXuong = nutMenuCon("NutXuongXe", "✖ Xuống xe", 8, Color3.fromRGB(190, 55, 45))
@@ -841,21 +850,7 @@ local function veXang(x: number, z: number, c: number, sn: number, h: number)
 		end
 		if kc <= rMax * rMax then
 			k += 1
-			local t = BDN.beXang[k]
-			if not t then
-				t = Instance.new("TextLabel")
-				t.AnchorPoint = Vector2.new(0.5, 0.5)
-				t.Size = UDim2.fromOffset(20, 20)
-				t.BackgroundColor3 = Color3.new(1, 1, 1)
-				t.Text = "⛽"
-				t.TextSize = 13
-				t.ZIndex = 4
-				t.Parent = banDoNho
-				local tron = Instance.new("UICorner")
-				tron.CornerRadius = UDim.new(0.5, 0)
-				tron.Parent = t
-				BDN.beXang[k] = t
-			end
+			local t = BDN.nhanXang(k)
 			t.Visible = true
 			t.Position = UDim2.new(0.5, gx, 0.5, gy)
 		end
@@ -863,16 +858,33 @@ local function veXang(x: number, z: number, c: number, sn: number, h: number)
 	if BDN.canXang and k == 0 and ganNhat then
 		-- sắp hết xăng mà không có cây xăng trong tầm: ghim cây gần nhất ở mép, chỉ đúng hướng cần đi
 		k = 1
-		local t = BDN.beXang[1]
-		if t then
-			local huongX = ganNhat.Unit * rMax
-			t.Visible = true
-			t.Position = UDim2.new(0.5, huongX.X, 0.5, huongX.Y)
-		end
+		local t = BDN.nhanXang(1)
+		local huongX = ganNhat.Unit * rMax
+		t.Visible = true
+		t.Position = UDim2.new(0.5, huongX.X, 0.5, huongX.Y)
 	end
 	for i = k + 1, #BDN.beXang do
 		BDN.beXang[i].Visible = false
 	end
+end
+-- nhãn ⛽ / 🔌 thứ k trên bản đồ nhỏ (tạo khi cần); xe điện hiện trạm sạc 🔌 (BDN.kyHieu do Client/XangXe đặt)
+function BDN.nhanXang(k: number): TextLabel
+	local t = BDN.beXang[k]
+	if not t then
+		t = Instance.new("TextLabel")
+		t.AnchorPoint = Vector2.new(0.5, 0.5)
+		t.Size = UDim2.fromOffset(20, 20)
+		t.BackgroundColor3 = Color3.new(1, 1, 1)
+		t.TextSize = 13
+		t.ZIndex = 4
+		t.Parent = banDoNho
+		local tron = Instance.new("UICorner")
+		tron.CornerRadius = UDim.new(0.5, 0)
+		tron.Parent = t
+		BDN.beXang[k] = t
+	end
+	t.Text = BDN.kyHieu or "⛽"
+	return t
 end
 
 local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number)
@@ -2520,8 +2532,8 @@ local function capNhat(dt: number)
 	-- 1) ga / phanh / lùi (bàn phím = 100%; cần lái ảo: đẩy càng xa càng mạnh)
 	local ga = if nhanGa then 1 else mucGa
 	local phanh = if nhanPhanh then 1 else mucPhanh
-	if CS.bat then
-		-- CSGT ra hiệu dừng: xe tự giảm tốc rồi đứng yên, không bỏ chạy được (D4.4)
+	if CS.bat or GD.xang.khoa then
+		-- CSGT ra hiệu dừng / đang đổ xăng, đang sạc (#85): xe tự giảm tốc rồi đứng yên, không bỏ chạy được (D4.4)
 		tgGiuPhanh, tgGiuPhanhKhiDung = 0, 0
 		vanToc = if vanToc > 0 then math.max(0, vanToc - cap.phanh * 0.6 * dt) else 0
 	elseif ga > 0 then
@@ -2530,9 +2542,9 @@ local function capNhat(dt: number)
 			vanToc = math.min(0, vanToc + cap.phanh * dt)
 		else
 			-- Ga giới hạn (#78): trần tốc độ = giới hạn của phố; đang nhanh hơn (vừa vào phố chậm hơn) thì giảm mượt như thả ga
-			local tran = vMax
+			local tran = math.min(vMax, DonVi.KmhSangStudsGiay(math.min(GD.xang.TranKmh(), 999))) -- hết xăng: dắt / được đẩy (#85)
 			if GD.gaGioiHan and gioiHan then
-				tran = math.min(vMax, DonVi.KmhSangStudsGiay(gioiHan))
+				tran = math.min(tran, DonVi.KmhSangStudsGiay(gioiHan))
 			end
 			if vanToc > tran then
 				vanToc = math.max(tran, vanToc - cap.phanh * THA_GA.heSo * dt)
@@ -2570,7 +2582,7 @@ local function capNhat(dt: number)
 
 	-- 2) lái: đánh lái mượt, chạy càng nhanh càng khó bẻ lái gắt
 	laiMucTieu = if laiCanAo ~= 0 then laiCanAo elseif laiCan ~= 0 then laiCan else ((if laiPhai then 1 else 0) - (if laiTrai then 1 else 0))
-	if CS.bat then
+	if CS.bat or GD.xang.khoa then
 		laiMucTieu = 0
 	end
 	-- chẩn đoán "kẹt lái": lái về 1 bên liên tục quá 2 giây thì ghi ra Output nguồn đang lái (để tìm lỗi)
@@ -2701,6 +2713,7 @@ local function capNhat(dt: number)
 	capNhatBanDoLon(viTri.X, viTri.Z, huong)
 	capNhatChiDuong(dt, camYaw, vMax)
 	capNhatDonThu(dt)
+	GD.xang.CapNhat(dt)
 	capNhatCSGT(dt, truoc)
 	-- đang đo: chấm đỏ nhỏ cạnh Menu chỉ hiện thời gian; số liệu đầy đủ trong Menu
 	if dangDo then
@@ -2734,14 +2747,21 @@ local function dungLai()
 	end
 	table.clear(ketNoiLai)
 	ganPhim(false)
-	GD.remoteXe:FireServer("XuongXe") -- server cất xe (mọi người cùng thấy)
+	-- server dựng xe đứng lại trên chân chống đúng chỗ này (gửi kèm chỗ đỗ; server kiểm tra gần người mới dùng) (#86)
+	GD.remoteXe:FireServer("XuongXe", CFrame.new(viTri) * CFrame.Angles(0, huong, 0))
 	moHinhXe = nil
 	local nv = nguoiChoi.Character
 	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
+	local hrpXuong = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if hum then
 		hum.Sit = false
 		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+		if hrpXuong and hum.Health > 0 then
+			-- bước xuống bên trái xe như ngoài đời (không đứng chồng lên xe)
+			hrpXuong.CFrame = hrpXuong.CFrame * CFrame.new(-3.5, 0, 0)
+		end
 	end
+	GD.xang.KetThuc()
 	GD.cam.KetThuc(nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?)
 	dieuKhienMacDinh(true)
 	hienDieuKhien(false)
@@ -2753,6 +2773,16 @@ local function batDauLai()
 	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
 	if not (nv and hrp and hum) or hum.Health <= 0 then
 		return
+	end
+	-- xe đang đỗ ngoài đường: chỉ lên được khi đứng cạnh đúng xe của mình; ngồi đúng chỗ, đúng hướng xe đỗ (#86)
+	if not GD.xeDo.LenDuoc() then
+		return
+	end
+	local xeDoCF = GD.xeDo.ViTri()
+	if xeDoCF then
+		local caoNgoi = hum.HipHeight + hrp.Size.Y / 2
+		local nhin = xeDoCF.LookVector
+		hrp.CFrame = CFrame.new(xeDoCF.Position + Vector3.new(0, caoNgoi, 0)) * CFrame.Angles(0, math.atan2(-nhin.X, -nhin.Z), 0)
 	end
 	dangLai = true
 	GD.capNhatXe()
@@ -2778,6 +2808,7 @@ local function batDauLai()
 	end
 	GD.cam.tuDoiNgo = nguoiChoi:GetAttribute("CaiDat_TuDoiGocNgo") ~= false
 	GD.cam.BatDau(huong, { nv })
+	GD.xang.BatDau()
 	dieuKhienMacDinh(false)
 	hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	hum.Sit = true
@@ -2855,6 +2886,18 @@ end
 nutDongXuan.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(17) end)
 nutTrangTien.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(11) end)
 nutCayXang.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(24) end) -- Cây xăng Phố 2 (đầu Hàng Cót)
+GD.nutTramSac.Activated:Connect(function()
+	menu.Visible = false
+	for _, d in DiemKhu1.diem do
+		if string.find(d[3], "^Trạm sạc") then
+			dichChuyenToiDiem(d[1])
+			return
+		end
+	end
+end)
+GD.nutXang5.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatXangThu", 5) end)
+GD.nutHetXang.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatXangThu", 0) end)
+GD.nutDayXang.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatXangThu", 100) end)
 -- thử nhanh lỗi ngược chiều: đưa xe tới phố Lê Thái Tổ (bờ tây Hồ Gươm, một chiều), cách chốt ≈ 39 m,
 -- đầu xe quay NGƯỢC chiều cho phép. Cứ thế chạy thẳng là gặp chốt và bị tuýt.
 nutThuNguoc.Activated:Connect(function()
@@ -2884,6 +2927,29 @@ nguoiChoi.CharacterAdded:Connect(function()
 end)
 
 -- Công cụ thử chỉ hiện trong Studio / tài khoản chủ game (#82)
-for _, b in { nutDonThu, nutDoiXe, nutDo, nutDongXuan, nutTrangTien, nutCayXang, nutThuNguoc } do
+for _, b in { nutDonThu, nutDoiXe, nutDo, nutDongXuan, nutTrangTien, nutCayXang, nutThuNguoc, GD.nutTramSac, GD.nutXang5, GD.nutHetXang, GD.nutDayXang } do
 	b.Visible = GD.dev
 end
+
+-- Xăng / pin (#85): giao diện + nút đổ xăng / sạc / cứu hộ / đẩy giúp
+GD.xang.KhoiTao({
+	gui = gui,
+	dongHo = dongHoKhung,
+	nutHanhDong = nutHanhDong,
+	GD = GD,
+	BDN = BDN,
+	remote = GD.remoteXe,
+	layTrangThai = function(): (Vector3, number, number)
+		return viTri, huong, vanToc
+	end,
+})
+
+-- Xe đỗ / tìm xe / dắt xe / cắm sạc khi đang đi bộ (#86)
+GD.xeDo.KhoiTao({
+	gui = gui,
+	nutLai = nutLai,
+	remote = GD.remoteXe,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})

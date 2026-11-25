@@ -7,7 +7,15 @@
 --   • Mỗi giây server tự đo quãng đường thật của nhân vật khi đang trên xe → cộng km vào bản ghi xe và tổng km
 --     (client KHÔNG gửi số km). Quãng đường vượt tốc độ tối đa của xe bị cắt bớt và ghi cảnh báo (chống hack, 3.13).
 --   • "DoiXeThu": đổi sang mẫu xe khác để thử — CHỈ Studio / tài khoản chủ game, không lưu vào hồ sơ.
--- Attribute trên Player cho client đọc: "DangLaiXe" (bool), "XeMau" (mã mẫu xe đang chạy).
+--   • Xăng / pin (bước 3.3, #85): server trừ xăng theo km thật; đổ xăng / sạc / gọi cứu hộ / đẩy giúp đều do
+--     server kiểm tra (đứng đúng làn, đủ tiền, khóa chống bấm 2 lần) rồi mới trừ tiền qua EconomyService.
+-- Attribute trên Player cho client đọc: "DangLaiXe" (bool), "XeMau" (mã mẫu xe đang chạy),
+--   "Xang" (% xăng / pin của xe đang dùng), "HetXang" (bool, đang lái và hết xăng → người khác "Đẩy giúp" được),
+--   "NguoiDay" (tên người đang đẩy giúp mình), "DangDay" (tên người mình đang đẩy), "CuuHoDen" (giờ server xăng cứu hộ tới),
+--   "XeDoCF" (CFrame chỗ xe đang đỗ, nil = xe ở gara), "XeSacDen" (giờ server sạc xong).
+--   • Xuống xe & lên đúng xe (bước 3.4, #86): xuống xe → xe đứng lại trên chân chống (Workspace/XeDo, không va chạm,
+--     chỉ chủ xe lên được, server kiểm tra khoảng cách). "TimXe": bíp bíp + nháy đèn. "DatXeLaiGan": xe xa > 60 m thì
+--     đặt xe lên đường cạnh chủ (60 giây / lần). Rời xe 10 phút (trừ lúc đang sạc) hoặc thoát game → xe về gara.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -17,13 +25,34 @@ local ServerModules = script.Parent
 local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi"))
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard"))
 local KhungXe = require(ServerModules:WaitForChild("KhungXe"))
+local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local ThongSoXe = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ThongSoXe"))
+local TramXang = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TramXang"))
 
 local XeService = {}
 
 local STUDS_MOI_KM = 1000 / 0.28 -- 1 stud = 0,28 m
 local DU_TOC_DO = 1.25 -- cho phép nhanh hơn tốc độ tối đa 25% (dốc, lệch thời gian mạng) trước khi coi là bất thường
 local CHU_KY_DO = 1 -- giây
+
+-- ===== Xăng / pin (#85) =====
+local TOC_DAT = 5 -- km/h: hết xăng thì chỉ còn dắt xe
+local TOC_DAY = 15 -- km/h: được người khác đẩy giúp (người đẩy cũng chỉ chạy tới mức này)
+local TOC_DAP_HET_PIN = 20 -- km/h: xe đạp điện hết pin thì vẫn đạp được như xe đạp thường
+local TG_SAC = 15 -- giây ngồi trên xe chờ sạc ở trạm (chủ dự án chốt 25/11; bước 3.4 đổi sang xuống xe cắm sạc)
+local CUU_HO = { giay = 20, km = 2, heSoGia = 2, choMienPhi = 180 } -- xăng cứu hộ: tới sau 20 giây, đủ ~2 km, giá gấp đôi;
+-- không đủ tiền thì cứu miễn phí, tối đa 1 lần / 3 phút (không bao giờ bị kẹt vì hết xăng + hết tiền)
+-- ===== Xe đỗ (#86) =====
+local XE_DO = {
+	ganLen = 18, -- studs: đứng cách xe ≤ 18 (≈ 5 m, có trừ hao độ trễ mạng) mới cho lên xe / cắm sạc
+	datLaiGan = 214, -- studs (≈ 60 m): xa hơn mới được "Dắt xe lại gần"
+	choDat = 60, -- giây giữa 2 lần dắt xe lại gần
+	veGara = 600, -- giây (10 phút) rời xe thì xe tự về gara
+	nghieng = 7, -- độ nghiêng khi đứng trên chân chống
+}
+local DAY = { banKinh = 16, xaToiDa = 25, giayXa = 3, quangThuong = 357, thuong = 2000, soLanMoiGio = 3 }
+-- đẩy giúp: đứng cách ≤ 16 studs mới bắt đầu; rời xa > 25 studs quá 3 giây thì thôi; đẩy được ≥ 100 m (357 studs)
+-- thì người đẩy được thưởng 2.000đ, tối đa 3 lần mỗi giờ (chống 2 người "đẩy qua đẩy lại" để kiếm tiền)
 
 -- Âm còi theo khung xe (#84): âm hiệu ứng có sẵn trên Roblox của Pro Sound Effects (đối tác cấp phép của Roblox,
 -- dùng tự do trong game). Xe máy: còi điện "bíp" kiểu xe máy / xe nhỏ châu Âu; xe đạp: chuông "kính coong".
@@ -40,9 +69,42 @@ type DangLai = {
 	mau: string, -- mã mẫu xe đang chạy (có thể khác bản ghi khi thử trong Studio)
 	viTriCu: Vector3?,
 	lanCoi: number,
+	tocDo: number, -- studs/giây đo ở chu kỳ vừa rồi (để kiểm tra "đã dừng trong làn đổ xăng")
 }
 local dangLai: { [Player]: DangLai } = {}
 local mauThu: { [Player]: string } = {} -- chỉ Studio: mẫu xe đang thử
+local dangSac: { [Player]: number } = {} -- phiên sạc đang chờ (mã phiên)
+type XeDo = { mo: Model, cf: CFrame, maXe: string, mau: string, tgDo: number }
+local xeDo: { [Player]: XeDo } = {} -- xe đang đỗ ngoài đường (mỗi người tối đa 1 xe ngoài đường: hoặc đang lái, hoặc đang đỗ)
+local lanDat: { [Player]: number } = {}
+local lanTim: { [Player]: number } = {}
+local thuMucXeDo = Instance.new("Folder")
+thuMucXeDo.Name = "XeDo"
+thuMucXeDo.Parent = workspace
+local cuuHo: { [Player]: boolean } = {} -- đang chờ xăng cứu hộ
+local lanCuuMienPhi: { [Player]: number } = {}
+type PhienDay = { nguoi: Player, quang: number, tgXa: number }
+local duocDay: { [Player]: PhienDay } = {} -- người hết xăng → phiên đẩy
+local dangDay: { [Player]: Player } = {} -- người đẩy → người được đẩy
+local lanThuongDay: { [Player]: { number } } = {}
+
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local thongBao = Remotes:FindFirstChild("XeThongBao") :: RemoteEvent?
+if not thongBao then
+	local moi = Instance.new("RemoteEvent")
+	moi.Name = "XeThongBao" -- server → client: kết quả đổ xăng, sạc, cứu hộ, đẩy giúp (client chỉ hiển thị)
+	moi.Parent = Remotes
+	thongBao = moi
+end
+local function bao(player: Player, loai: string, duLieu: { [string]: any }?)
+	if player.Parent == Players then
+		(thongBao :: RemoteEvent):FireClient(player, loai, duLieu or {})
+	end
+end
+
+local function lamTron100(x: number): number
+	return math.ceil(x / 100 - 1e-6) * 100
+end
 
 -- Thông số mẫu xe người chơi đang chạy
 local function thongSo(player: Player): ThongSoXe.MauXe?
@@ -62,8 +124,97 @@ local function catXe(player: Player)
 	end
 	if player.Parent == Players then
 		player:SetAttribute("DangLaiXe", false)
+		player:SetAttribute("HetXang", false)
+	end
+	XeService._ketThucDayCua(player, "Xuống xe")
+end
+
+local function huySac(player: Player, lyDo: string?)
+	if dangSac[player] then
+		dangSac[player] = nil
+		if player.Parent == Players then
+			player:SetAttribute("XeSacDen", nil)
+		end
+		bao(player, "HuySac", { lyDo = lyDo })
 	end
 end
+
+-- xe đang đỗ biến khỏi đường, coi như đã về gara (Gara thật làm ở bước 3.11)
+local function veGara(player: Player, lyDo: string?)
+	local x = xeDo[player]
+	if not x then
+		return
+	end
+	xeDo[player] = nil
+	huySac(player, "Xe về gara")
+	x.mo:Destroy()
+	if player.Parent == Players then
+		player:SetAttribute("XeDoCF", nil)
+		if lyDo then
+			bao(player, "VeGara", { lyDo = lyDo })
+		end
+	end
+end
+XeService.VeGara = veGara
+
+-- đặt mô hình xe đỗ: cf = gốc xe trên mặt đất (không nghiêng); xe nghiêng nhẹ trên chân chống
+local function datMoHinhDo(mo: Model, cf: CFrame)
+	mo:PivotTo(cf * CFrame.Angles(0, 0, math.rad(XE_DO.nghieng)))
+end
+
+-- xuống xe: xe đứng lại trên chân chống ngay chỗ đang đứng (#86)
+-- goiY: chỗ đỗ do máy người lái gửi (đúng chỗ xe trên màn hình người lái); chỉ dùng nếu gần vị trí server thấy
+local function dungChanChong(player: Player, goiY: any?)
+	local d = dangLai[player]
+	if not d then
+		return
+	end
+	dangLai[player] = nil
+	XeService._ketThucDayCua(player, "Xuống xe")
+	local mo = d.mo
+	-- gốc xe hiện tại (đang hàn dưới người lái): bỏ phần nghiêng, chỉ giữ hướng ngang
+	local goc = mo:GetPivot()
+	if typeof(goiY) == "CFrame" and (goiY.Position - goc.Position).Magnitude < 12 then
+		goc = goiY
+	end
+	local nhin = Vector3.new(goc.LookVector.X, 0, goc.LookVector.Z)
+	nhin = if nhin.Magnitude > 0.01 then nhin.Unit else Vector3.new(0, 0, -1)
+	local cf = CFrame.lookAt(goc.Position, goc.Position + nhin)
+	for _, p in mo:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = true
+		elseif p:IsA("Weld") or p:IsA("WeldConstraint") then
+			p:Destroy()
+		end
+	end
+	-- chân chống (khối mảnh bên trái, chạm đất)
+	local chan = Instance.new("Part")
+	chan.Name = "ChanChong"
+	chan.Size = Vector3.new(0.18, 1.4, 0.18)
+	chan.Color = Color3.fromRGB(60, 60, 64)
+	chan.Material = Enum.Material.Metal
+	chan.Anchored = true
+	chan.CanCollide, chan.CanQuery, chan.CanTouch = false, false, false
+	chan.CastShadow = false
+	chan.CFrame = CFrame.new(-0.45, 0.6, 0.6) * CFrame.Angles(0, 0, math.rad(-25))
+	chan.CFrame = mo:GetPivot() * chan.CFrame
+	chan.Parent = mo
+	mo.Name = "Xe_" .. player.UserId
+	mo:SetAttribute("ChuXe", player.UserId)
+	mo.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer -- chủ xe ở xa vẫn thấy xe (để "Tìm xe")
+	datMoHinhDo(mo, cf)
+	mo.Parent = thuMucXeDo
+	pcall(function()
+		mo:AddPersistentPlayer(player)
+	end)
+	xeDo[player] = { mo = mo, cf = cf, maXe = d.maXe, mau = d.mau, tgDo = os.clock() }
+	if player.Parent == Players then
+		player:SetAttribute("DangLaiXe", false)
+		player:SetAttribute("HetXang", false)
+		player:SetAttribute("XeDoCF", cf)
+	end
+end
+XeService.DungChanChong = dungChanChong
 
 local function lenXe(player: Player)
 	local du = DuLieuNguoiChoi.LayHoSo(player)
@@ -81,6 +232,18 @@ local function lenXe(player: Player)
 	local ts = ThongSoXe.Lay(maMau) or ThongSoXe.Lay(ThongSoXe.XE_KHOI_DAU)
 	if not ts then
 		return
+	end
+	-- xe đang đỗ ngoài đường: phải đứng cạnh đúng xe của mình mới lên được (#86)
+	local x = xeDo[player]
+	if x then
+		if (Vector3.new(hrp.Position.X, 0, hrp.Position.Z) - Vector3.new(x.cf.X, 0, x.cf.Z)).Magnitude > XE_DO.ganLen then
+			bao(player, "XaXe")
+			return
+		end
+		huySac(player, "Rút sạc để đi")
+		xeDo[player] = nil
+		x.mo:Destroy()
+		player:SetAttribute("XeDoCF", nil)
 	end
 	catXe(player) -- đang có xe cũ thì cất trước
 
@@ -116,9 +279,10 @@ local function lenXe(player: Player)
 	coi.Parent = den
 	mo.Parent = nv -- nằm trong nhân vật: máy người lái điều khiển, mọi người thấy
 
-	dangLai[player] = { mo = mo, maXe = du.XeDangDung, mau = ts.ma, viTriCu = hrp.Position, lanCoi = 0 }
+	dangLai[player] = { mo = mo, maXe = du.XeDangDung, mau = ts.ma, viTriCu = hrp.Position, lanCoi = 0, tocDo = 0 }
 	player:SetAttribute("XeMau", ts.ma)
 	player:SetAttribute("DangLaiXe", true)
+	XeService._capNhatXang(player)
 end
 
 local function boiCoi(player: Player)
@@ -157,7 +321,9 @@ task.spawn(function()
 				if d.viTriCu then
 					local doi = p - d.viTriCu
 					local quang = Vector3.new(doi.X, 0, doi.Z).Magnitude
-					local toiDa = ts.maxKmh / 1.008 * DU_TOC_DO * CHU_KY_DO -- studs đi được tối đa trong 1 chu kỳ
+					d.tocDo = quang / CHU_KY_DO
+					local tocKmh = XeService._tocDoChoPhep(player, d, ts)
+					local toiDa = tocKmh / 1.008 * DU_TOC_DO * CHU_KY_DO -- studs đi được tối đa trong 1 chu kỳ
 					if quang > toiDa then
 						if quang > toiDa * 3 and not RunService:IsStudio() then
 							warn(string.format("[XeService] %s di chuyển bất thường: %.0f studs / %ds (tối đa %.0f)", player.Name, quang, CHU_KY_DO, toiDa))
@@ -169,10 +335,19 @@ task.spawn(function()
 						local banGhi = du.Xe[d.maXe]
 						if banGhi then
 							banGhi.Km += km
+							-- trừ xăng / pin theo km thật (hết xăng đang dắt / được đẩy thì không trừ nữa)
+							local nl = ThongSoXe.NhienLieu(ts)
+							if nl.coTon and banGhi.Xang > 0 then
+								banGhi.Xang = math.max(0, banGhi.Xang - km / nl.binhKm * 100)
+							end
 						end
 						du.TongKm += km
 						player:SetAttribute("TongKm", du.TongKm)
+						if duocDay[player] then
+							duocDay[player].quang += quang
+						end
 					end
+					XeService._capNhatXang(player)
 				end
 				d.viTriCu = p
 			end
@@ -180,13 +355,483 @@ task.spawn(function()
 	end
 end)
 
+-- ========== XĂNG / PIN (#85) ==========
+local function hoSoXe(player: Player): (any, any, ThongSoXe.MauXe?, ThongSoXe.NhienLieu?)
+	local d: { maXe: string, mau: string }? = dangLai[player] or xeDo[player]
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	if not (d and du) then
+		return nil, nil, nil, nil
+	end
+	local ts = ThongSoXe.Lay(d.mau)
+	return du, du.Xe[d.maXe], ts, if ts then ThongSoXe.NhienLieu(ts) else nil
+end
+
+local function laHetXang(ts: ThongSoXe.MauXe, nl: ThongSoXe.NhienLieu, banGhi: any): boolean
+	-- xe đạp điện hết pin vẫn đạp được → không tính là "hết xăng phải dắt"
+	return nl.coTon and banGhi.Xang <= 0 and not (nl.dien and ts.khung == "XeDap")
+end
+
+-- tốc độ tối đa server chấp nhận (km/h) — khớp với giới hạn bên client
+function XeService._tocDoChoPhep(player: Player, d: DangLai, ts: ThongSoXe.MauXe): number
+	local toc = ts.maxKmh
+	local _, banGhi, _, nl = hoSoXe(player)
+	if banGhi and nl and nl.coTon and banGhi.Xang <= 0 then
+		toc = if nl.dien and ts.khung == "XeDap" then math.min(toc, TOC_DAP_HET_PIN)
+			elseif duocDay[player] then TOC_DAY
+			else TOC_DAT
+	end
+	if dangDay[player] then
+		toc = math.min(toc, TOC_DAY)
+	end
+	return toc
+end
+
+-- chép mức xăng ra Attribute cho client
+function XeService._capNhatXang(player: Player)
+	local _, banGhi, ts, nl = hoSoXe(player)
+	if not (banGhi and ts and nl) or player.Parent ~= Players then
+		return
+	end
+	player:SetAttribute("Xang", math.floor(banGhi.Xang * 10 + 0.5) / 10)
+	local het = dangLai[player] ~= nil and laHetXang(ts, nl, banGhi) -- chỉ "hết xăng" khi đang lái (để người khác đẩy giúp)
+	if player:GetAttribute("HetXang") ~= het then
+		player:SetAttribute("HetXang", het)
+	end
+	if not het and duocDay[player] then
+		XeService._ketThucDay(player, "Đã có xăng")
+	end
+end
+
+-- kết thúc phiên đẩy của người được đẩy `mucTieu`; đủ quãng thì thưởng người đẩy
+function XeService._ketThucDay(mucTieu: Player, lyDo: string)
+	local phien = duocDay[mucTieu]
+	if not phien then
+		return
+	end
+	duocDay[mucTieu] = nil
+	local nguoi = phien.nguoi
+	dangDay[nguoi] = nil
+	if mucTieu.Parent == Players then
+		mucTieu:SetAttribute("NguoiDay", nil)
+		bao(mucTieu, "KetThucDay", { vaiTro = "DuocDay", lyDo = lyDo, ten = nguoi.DisplayName })
+	end
+	if nguoi.Parent ~= Players then
+		return
+	end
+	nguoi:SetAttribute("DangDay", nil)
+	local tien = 0
+	if phien.quang >= DAY.quangThuong then
+		local ds = lanThuongDay[nguoi] or {}
+		local bayGio = os.clock()
+		for i = #ds, 1, -1 do
+			if bayGio - ds[i] > 3600 then
+				table.remove(ds, i)
+			end
+		end
+		if #ds < DAY.soLanMoiGio and EconomyService.CongTien(nguoi, DAY.thuong, "DayGiup") then
+			table.insert(ds, bayGio)
+			tien = DAY.thuong
+		end
+		lanThuongDay[nguoi] = ds
+	end
+	bao(nguoi, "KetThucDay", { vaiTro = "NguoiDay", lyDo = lyDo, ten = mucTieu.DisplayName, tien = tien, quang = phien.quang })
+end
+
+-- người này rời xe / rời game: kết thúc mọi phiên đẩy có dính tới họ
+function XeService._ketThucDayCua(player: Player, lyDo: string)
+	if duocDay[player] then
+		XeService._ketThucDay(player, lyDo)
+	end
+	local mucTieu = dangDay[player]
+	if mucTieu then
+		XeService._ketThucDay(mucTieu, lyDo)
+	end
+end
+
+-- tính tiền đổ đầy (hoặc theo số tiền đang có) rồi trừ tiền + đổ xăng. Trả về (tiền, % đã thêm) hoặc nil
+local function muaNhienLieu(player: Player, banGhi: any, nl: ThongSoXe.NhienLieu, lyDo: string): (number?, number?)
+	local thieu = 100 - banGhi.Xang
+	if thieu < 0.5 then
+		bao(player, "DayRoi")
+		return nil, nil
+	end
+	local tienDay = lamTron100(nl.giaDay * thieu / 100)
+	local soDu = EconomyService.LaySoDu(player)
+	local tien = math.min(tienDay, math.floor(soDu / 100) * 100)
+	if tien < 100 then
+		bao(player, "KhongDuTien", { can = tienDay })
+		return nil, nil
+	end
+	if not EconomyService.TruTien(player, tien, lyDo) then
+		return nil, nil
+	end
+	local them = if tien >= tienDay then thieu else tien / nl.giaDay * 100
+	banGhi.Xang = math.min(100, banGhi.Xang + them)
+	XeService._capNhatXang(player)
+	return tien, them
+end
+
+local function doXang(player: Player)
+	local d = dangLai[player]
+	local _, banGhi, _, nl = hoSoXe(player)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not (d and banGhi and nl and nl.coTon and not nl.dien and hrp and hrp:IsA("BasePart")) then
+		return
+	end
+	if not TramXang.TrongLan(hrp.Position, "Xang") then
+		bao(player, "SaiCho")
+		return
+	end
+	if d.tocDo > 6 then
+		bao(player, "DungLaiDa")
+		return
+	end
+	local tien, them = muaNhienLieu(player, banGhi, nl, "DoXang")
+	if tien and them then
+		bao(player, "DoXang", { tien = tien, lit = them / 100 * nl.binhLit, xang = banGhi.Xang })
+	end
+end
+
+-- Sạc ở trạm (#86): xe ĐỖ trong làn trạm sạc, chủ xe đứng cạnh bấm "Cắm sạc" → 15 giây sau đầy pin.
+-- Trong lúc sạc chủ xe đi lại tự do; lên xe / dắt xe / xe về gara thì rút sạc, không mất tiền.
+local function batDauSac(player: Player)
+	local x = xeDo[player]
+	local _, banGhi, _, nl = hoSoXe(player)
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not (x and banGhi and nl and nl.dien and hrp and hrp:IsA("BasePart")) or dangSac[player] then
+		return
+	end
+	if not TramXang.TrongLan(x.cf.Position, "Sac") then
+		bao(player, "SaiCho")
+		return
+	end
+	if (hrp.Position - x.cf.Position).Magnitude > XE_DO.ganLen then
+		bao(player, "XaXe")
+		return
+	end
+	if banGhi.Xang >= 99.5 then
+		bao(player, "DayRoi")
+		return
+	end
+	local phien = os.clock()
+	dangSac[player] = phien
+	player:SetAttribute("XeSacDen", workspace:GetServerTimeNow() + TG_SAC)
+	bao(player, "BatDauSac", { giay = TG_SAC })
+	task.delay(TG_SAC, function()
+		if dangSac[player] ~= phien then
+			return -- đã rút sạc
+		end
+		dangSac[player] = nil
+		if player.Parent ~= Players then
+			return
+		end
+		player:SetAttribute("XeSacDen", nil)
+		local _, bg2, _, nl2 = hoSoXe(player)
+		if xeDo[player] ~= x or not (bg2 and nl2) then
+			bao(player, "HuySac")
+			return
+		end
+		local tien = muaNhienLieu(player, bg2, nl2, "SacPin")
+		if tien then
+			bao(player, "XongSac", { tien = tien, xang = bg2.Xang })
+		end
+	end)
+end
+
+-- ========== XE ĐỖ: TÌM XE, DẮT XE LẠI GẦN, TỰ VỀ GARA (#86) ==========
+local function timXe(player: Player)
+	local x = xeDo[player]
+	if not x or os.clock() - (lanTim[player] or 0) < 3 then
+		return
+	end
+	lanTim[player] = os.clock()
+	local coi = x.mo:FindFirstChild("Coi", true)
+	local den: { BasePart } = {}
+	for _, ten in { "DenPha", "DenHau" } do
+		local p = x.mo:FindFirstChild(ten)
+		if p and p:IsA("BasePart") then
+			table.insert(den, p)
+		end
+	end
+	task.spawn(function()
+		for i = 1, 6 do -- nháy đèn 3 lần, bíp 2 tiếng
+			for _, p in den do
+				p.Transparency = if i % 2 == 1 then 0.85 else 0
+			end
+			if coi and coi:IsA("Sound") and (i == 1 or i == 3) then
+				coi.TimePosition = 0
+				coi:Play()
+			end
+			task.wait(0.25)
+		end
+		for _, p in den do
+			p.Transparency = 0
+		end
+	end)
+end
+
+-- Mạng lưới đường để tìm điểm trên đường gần người chơi nhất (dắt xe lại gần)
+local BanDo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BanDoKhu1")) :: any
+local function diemDuongGanNhat(p: Vector3): (Vector2, Vector2)
+	local q0 = Vector2.new(p.X, p.Z)
+	local tot, huong, kcTot = q0, Vector2.new(0, -1), math.huge
+	for _, d in BanDo.doan do
+		local diem = { BanDo.nut[d[1]][1], BanDo.nut[d[1]][2] }
+		for _, v in d[9] or {} do
+			table.insert(diem, v)
+		end
+		table.insert(diem, BanDo.nut[d[2]][1])
+		table.insert(diem, BanDo.nut[d[2]][2])
+		for i = 1, #diem - 3, 2 do
+			local a, b = Vector2.new(diem[i], diem[i + 1]), Vector2.new(diem[i + 2], diem[i + 3])
+			local ab = b - a
+			local L2 = ab:Dot(ab)
+			local t = if L2 > 0 then math.clamp((q0 - a):Dot(ab) / L2, 0, 1) else 0
+			local q = a + ab * t
+			local kc = (q0 - q).Magnitude
+			if kc < kcTot and L2 > 0 then
+				tot, huong, kcTot = q, ab.Unit, kc
+			end
+		end
+	end
+	-- lệch từ tim đường về phía người chơi một chút (sát lề), tối đa 6 studs
+	local veNguoi = q0 - tot
+	if veNguoi.Magnitude > 0.1 then
+		tot += veNguoi.Unit * math.min(6, veNguoi.Magnitude)
+	end
+	return tot, huong
+end
+
+local function datXeLaiGan(player: Player)
+	local x = xeDo[player]
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not (x and hrp and hrp:IsA("BasePart")) then
+		return
+	end
+	if (hrp.Position - x.cf.Position).Magnitude <= XE_DO.datLaiGan then
+		bao(player, "XeDaGan")
+		return
+	end
+	local con = XE_DO.choDat - (os.clock() - (lanDat[player] or -1e9))
+	if con > 0 then
+		bao(player, "ChoDatXe", { giay = math.ceil(con) })
+		return
+	end
+	lanDat[player] = os.clock()
+	local q, h = diemDuongGanNhat(hrp.Position)
+	local thamSo = RaycastParams.new()
+	thamSo.FilterType = Enum.RaycastFilterType.Exclude
+	thamSo.FilterDescendantsInstances = { thuMucXeDo, player.Character :: Model }
+	thamSo.RespectCanCollide = true
+	local kq = workspace:Raycast(Vector3.new(q.X, hrp.Position.Y + 20, q.Y), Vector3.new(0, -60, 0), thamSo)
+	local y = if kq then kq.Position.Y else hrp.Position.Y - 3
+	local viTri = Vector3.new(q.X, y, q.Y)
+	local cf = CFrame.lookAt(viTri, viTri + Vector3.new(h.X, 0, h.Y))
+	huySac(player, "Dắt xe đi")
+	x.cf, x.tgDo = cf, os.clock()
+	datMoHinhDo(x.mo, cf)
+	player:SetAttribute("XeDoCF", cf)
+	bao(player, "DaDatXe")
+end
+
+-- rời xe quá 10 phút (trừ lúc đang sạc) → xe về gara
+task.spawn(function()
+	while true do
+		task.wait(5)
+		for player, x in xeDo do
+			if not dangSac[player] and os.clock() - x.tgDo > XE_DO.veGara then
+				veGara(player, "Rời xe lâu")
+			end
+		end
+	end
+end)
+
+local function goiCuuHo(player: Player)
+	local d = dangLai[player]
+	local du, banGhi, ts, nl = hoSoXe(player)
+	if not (d and du and banGhi and ts and nl) or cuuHo[player] or not laHetXang(ts, nl, banGhi) then
+		return
+	end
+	local km = math.min(CUU_HO.km, nl.binhKm)
+	local them = km / nl.binhKm * 100
+	local tien = lamTron100(CUU_HO.heSoGia * nl.giaDay * them / 100)
+	local mienPhi = EconomyService.LaySoDu(player) < tien
+	if mienPhi then
+		local con = CUU_HO.choMienPhi - (os.clock() - (lanCuuMienPhi[player] or -1e9))
+		if con > 0 then
+			bao(player, "CuuHoCho", { giay = math.ceil(con) })
+			return
+		end
+	end
+	cuuHo[player] = true
+	local maXe = d.maXe
+	player:SetAttribute("CuuHoDen", workspace:GetServerTimeNow() + CUU_HO.giay)
+	bao(player, "CuuHoToi", { giay = CUU_HO.giay, tien = if mienPhi then 0 else tien, dien = nl.dien })
+	task.delay(CUU_HO.giay, function()
+		cuuHo[player] = nil
+		if player.Parent ~= Players then
+			return
+		end
+		player:SetAttribute("CuuHoDen", nil)
+		local du2 = DuLieuNguoiChoi.LayHoSo(player)
+		local bg = du2 and du2.Xe[maXe]
+		if not bg or bg.Xang > 0 then
+			bao(player, "CuuHoHuy")
+			return -- đã tự đổ xăng / đổi xe trong lúc chờ: không thu tiền
+		end
+		local mien = mienPhi
+		if not mien and not EconomyService.TruTien(player, tien, "CuuHoXang") then
+			mien = true -- vừa tiêu hết tiền trong lúc chờ: vẫn cứu, tính là lần miễn phí
+		end
+		if mien then
+			lanCuuMienPhi[player] = os.clock()
+		end
+		bg.Xang = math.max(bg.Xang, them)
+		XeService._capNhatXang(player)
+		bao(player, "CuuHoXong", { tien = if mien then 0 else tien, km = km })
+	end)
+end
+
+local function batDauDay(nguoi: Player, maNguoi: any)
+	if typeof(maNguoi) ~= "number" or dangDay[nguoi] or duocDay[nguoi] then
+		return
+	end
+	local mucTieu = Players:GetPlayerByUserId(maNguoi)
+	local dN, dM = dangLai[nguoi], mucTieu and dangLai[mucTieu]
+	if not (mucTieu and mucTieu ~= nguoi and dN and dM) or duocDay[mucTieu] or dangDay[mucTieu] then
+		return
+	end
+	local _, bgN, tsN, nlN = hoSoXe(nguoi)
+	local _, bgM, tsM, nlM = hoSoXe(mucTieu)
+	if not (bgN and tsN and nlN and bgM and tsM and nlM) or laHetXang(tsN, nlN, bgN) or not laHetXang(tsM, nlM, bgM) then
+		return
+	end
+	local hN = nguoi.Character and nguoi.Character:FindFirstChild("HumanoidRootPart")
+	local hM = mucTieu.Character and mucTieu.Character:FindFirstChild("HumanoidRootPart")
+	if not (hN and hM and hN:IsA("BasePart") and hM:IsA("BasePart")) or (hN.Position - hM.Position).Magnitude > DAY.banKinh then
+		return
+	end
+	duocDay[mucTieu] = { nguoi = nguoi, quang = 0, tgXa = 0 }
+	dangDay[nguoi] = mucTieu
+	mucTieu:SetAttribute("NguoiDay", nguoi.DisplayName)
+	nguoi:SetAttribute("DangDay", mucTieu.DisplayName)
+	bao(mucTieu, "BatDauDay", { vaiTro = "DuocDay", ten = nguoi.DisplayName })
+	bao(nguoi, "BatDauDay", { vaiTro = "NguoiDay", ten = mucTieu.DisplayName })
+end
+
+-- mỗi giây: phiên đẩy nào 2 người rời xa nhau quá lâu thì thôi
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for mucTieu, phien in duocDay do
+			local hN = phien.nguoi.Character and phien.nguoi.Character:FindFirstChild("HumanoidRootPart")
+			local hM = mucTieu.Character and mucTieu.Character:FindFirstChild("HumanoidRootPart")
+			if not (hN and hM and hN:IsA("BasePart") and hM:IsA("BasePart")) then
+				XeService._ketThucDay(mucTieu, "Rời xe")
+			elseif (hN.Position - hM.Position).Magnitude > DAY.xaToiDa then
+				phien.tgXa += 1
+				if phien.tgXa >= DAY.giayXa then
+					XeService._ketThucDay(mucTieu, "Đi xa nhau quá")
+				end
+			else
+				phien.tgXa = 0
+			end
+		end
+	end
+end)
+
+-- ========== VẠCH LÀN ĐỔ XĂNG / TRẠM SẠC (khối thô, chỉ để nhìn) ==========
+-- Cây xăng đã có sẵn sân, đảo bơm, mái che (dựng ở bước 1.6, Khu1/DiemChucNang): chỉ kẻ thêm vạch làn + chữ "ĐỔ XĂNG".
+-- Trạm sạc: kẻ vạch làn ở mép đường + 1 trụ sạc trên vỉa hè. Không va chạm (xe đi xuyên được).
+-- Dựng lúc server chạy từ Shared/TramXang: sửa vị trí chỉ cần sửa dữ liệu, không chỉnh tay trong Studio.
+local function dungTram()
+	local cha = workspace:FindFirstChild("Khu1") or workspace
+	local cu = cha:FindFirstChild("TramXang")
+	if cu then
+		cu:Destroy()
+	end
+	local thuMuc = Instance.new("Folder")
+	thuMuc.Name = "TramXang"
+	local function khoi(m: Model, ten: string, kt: Vector3, cf: CFrame, mau: Color3, vl: Enum.Material?): Part
+		local p = Instance.new("Part")
+		p.Name = ten
+		p.Size = kt
+		p.CFrame = cf
+		p.Color = mau
+		p.Material = vl or Enum.Material.SmoothPlastic
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.CastShadow = false
+		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.Parent = m
+		return p
+	end
+	local function chu(p: BasePart, mat: Enum.NormalId, noiDung: string, mauChu: Color3)
+		local g = Instance.new("SurfaceGui")
+		g.Face = mat
+		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		g.PixelsPerStud = 40
+		g.LightInfluence = 0
+		g.MaxDistance = 120
+		local t = Instance.new("TextLabel")
+		t.Size = UDim2.fromScale(1, 1)
+		t.BackgroundTransparency = 1
+		t.Font = Enum.Font.GothamBlack
+		t.TextScaled = true
+		t.TextColor3 = mauChu
+		t.Text = noiDung
+		t.Parent = g
+		g.Parent = p
+	end
+	local thamSo = RaycastParams.new()
+	thamSo.FilterType = Enum.RaycastFilterType.Exclude
+	thamSo.RespectCanCollide = true -- bỏ qua biển, đồ trang trí không va chạm: chỉ lấy mặt đường / vỉa hè / sân
+	local function matDat(x: number, z: number): number
+		-- dò từ độ cao 18 (dưới mái che cây xăng ở ≈ 20,6) xuống
+		local kq = workspace:Raycast(Vector3.new(x, 18, z), Vector3.new(0, -40, 0), thamSo)
+		return if kq then kq.Position.Y else 4
+	end
+	for _, t in TramXang.DS do
+		local m = Instance.new("Model")
+		m.Name = t.ten
+		local laXang = t.loai == "Xang"
+		local y = matDat(t.tam.X, t.tam.Y)
+		local ra = Vector3.new(t.phap.X, 0, t.phap.Y) -- hướng ra đường
+		local doc = Vector2.new(-t.phap.Y, t.phap.X) -- dọc theo phố
+		local function cf(vt: Vector2, cao: number): CFrame
+			local p = Vector3.new(vt.X, cao, vt.Y)
+			return CFrame.lookAt(p, p + ra)
+		end
+		-- vạch làn: 2 vạch dọc phố + chữ trên mặt đường
+		local mauVach = if laXang then Color3.fromRGB(245, 200, 40) else Color3.fromRGB(60, 200, 120)
+		for _, lech in { -5.5, 5.5 } do
+			khoi(m, "VachLan", Vector3.new(22, 0.06, 0.4), cf(t.tam + t.phap * lech, y + 0.04), mauVach)
+		end
+		local nen = khoi(m, "ChuLan", Vector3.new(12, 0.05, 4), cf(t.tam, y + 0.03), Color3.new(0, 0, 0))
+		nen.Transparency = 1
+		chu(nen, Enum.NormalId.Top, if laXang then "⛽ ĐỔ XĂNG" else "🔌 SẠC XE ĐIỆN", mauVach)
+		if not laXang then
+			-- trụ sạc trên vỉa hè sát mép đường, lệch sang 1 bên cho khỏi vướng bàn ghế quán trà đá
+			local goc = t.tam - t.phap * 5 + doc * 7
+			local yHe = matDat(goc.X, goc.Y)
+			local than = khoi(m, "TruSac", Vector3.new(1.8, 4.4, 1.2), cf(goc, yHe + 2.2), Color3.fromRGB(40, 170, 110))
+			khoi(m, "Nap", Vector3.new(2, 0.4, 1.4), cf(goc, yHe + 4.6), Color3.fromRGB(245, 245, 245))
+			local manHinh = khoi(m, "ManHinh", Vector3.new(1.2, 0.8, 0.1), cf(goc + t.phap * 0.65, yHe + 3.4), Color3.fromRGB(120, 255, 160), Enum.Material.Neon)
+			manHinh.Transparency = 0.1
+			chu(than, Enum.NormalId.Front, "SẠC", Color3.new(1, 1, 1))
+		end
+		m.Parent = thuMuc
+	end
+	thuMuc.Parent = cha
+end
+task.defer(dungTram)
+
 -- Công cụ thử: chỉ trong Studio hoặc tài khoản chủ game (#82)
 local function laCongCuThu(player: Player): boolean
 	return RunService:IsStudio() or (game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId)
 end
 
 -- ========== REMOTE ==========
-local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local remote = Remotes:FindFirstChild("XeYeuCau") :: RemoteEvent?
 if not remote then
 	local moi = Instance.new("RemoteEvent")
@@ -196,12 +841,43 @@ if not remote then
 end
 
 RemoteGuard.KetNoi(remote :: RemoteEvent, { ten = "XeYeuCau", soLan = 12, trongGiay = 4 }, function(player: Player, lenh: any, thamSo: any)
-	if lenh == "LenXe" then
+	if lenh == "DoXang" then
+		RemoteGuard.ChayCoKhoa(player, "Xang", function()
+			doXang(player)
+		end)
+	elseif lenh == "Sac" then
+		RemoteGuard.ChayCoKhoa(player, "Xang", function()
+			batDauSac(player)
+		end)
+	elseif lenh == "HuySac" then
+		huySac(player, "Đã rút sạc")
+	elseif lenh == "TimXe" then
+		timXe(player)
+	elseif lenh == "DatXeLaiGan" then
+		RemoteGuard.ChayCoKhoa(player, "Xe", function()
+			datXeLaiGan(player)
+		end)
+	elseif lenh == "CuuHo" then
+		RemoteGuard.ChayCoKhoa(player, "Xang", function()
+			goiCuuHo(player)
+		end)
+	elseif lenh == "DayGiup" then
+		batDauDay(player, thamSo)
+	elseif lenh == "ThoiDay" then
+		XeService._ketThucDayCua(player, "Thôi đẩy")
+	elseif lenh == "DatXangThu" and laCongCuThu(player) then
+		-- công cụ thử: đặt mức xăng (0–100) cho xe đang dùng
+		local _, banGhi = hoSoXe(player)
+		if banGhi and typeof(thamSo) == "number" and thamSo == thamSo then
+			banGhi.Xang = math.clamp(thamSo, 0, 100)
+			XeService._capNhatXang(player)
+		end
+	elseif lenh == "LenXe" then
 		RemoteGuard.ChayCoKhoa(player, "Xe", function()
 			lenXe(player)
 		end)
 	elseif lenh == "XuongXe" then
-		catXe(player)
+		dungChanChong(player, thamSo)
 	elseif lenh == "Coi" then
 		boiCoi(player)
 	elseif lenh == "DoiXeThu" and laCongCuThu(player) then
@@ -219,6 +895,7 @@ RemoteGuard.KetNoi(remote :: RemoteEvent, { ten = "XeYeuCau", soLan = 12, trongG
 		end
 		mauThu[player] = ke or ThongSoXe.XE_KHOI_DAU
 		player:SetAttribute("XeMau", mauThu[player])
+		veGara(player) -- xe thử đang đỗ thì cất đi; "Lấy xe" sẽ ra mẫu mới
 		if dangLai[player] then
 			RemoteGuard.ChayCoKhoa(player, "Xe", function()
 				lenXe(player)
@@ -230,7 +907,7 @@ end)
 -- ========== DỌN DẸP ==========
 local function ganNhanVat(player: Player)
 	player.CharacterRemoving:Connect(function()
-		catXe(player)
+		dungChanChong(player) -- ngã / hồi sinh: xe đứng lại chỗ cũ, không mất xe
 	end)
 end
 for _, player in Players:GetPlayers() do
@@ -239,7 +916,15 @@ end
 Players.PlayerAdded:Connect(ganNhanVat)
 Players.PlayerRemoving:Connect(function(player: Player)
 	catXe(player)
+	veGara(player)
+	lanDat[player] = nil
+	lanTim[player] = nil
+	XeService._ketThucDayCua(player, "Rời game")
 	mauThu[player] = nil
+	dangSac[player] = nil
+	cuuHo[player] = nil
+	lanCuuMienPhi[player] = nil
+	lanThuongDay[player] = nil
 end)
 
 -- Cất xe từ module khác (vd bị CSGT tạm giữ xe, bản 1.3)
