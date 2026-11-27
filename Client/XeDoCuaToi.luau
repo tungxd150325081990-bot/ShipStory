@@ -95,8 +95,9 @@ end
 
 local function taoGiaoDien()
 	local c = nc :: NgCanh
-	ui.timXe = nutNho("NutTimXe", "🔍 Tìm xe", UDim2.new(1, -12, 0, 12), UDim2.fromOffset(170, 44), Color3.fromRGB(25, 113, 194))
-	ui.datXe = nutNho("NutDatXe", "🛵 Dắt xe lại gần", UDim2.new(1, -12, 0, 62), UDim2.fromOffset(170, 40), Color3.fromRGB(70, 72, 82))
+	-- bên trái nút 📱 (góc phải trên), đúng chỗ nút "Lên xe"
+	ui.timXe = nutNho("NutTimXe", "🔍 Tìm xe", UDim2.new(1, -72, 0, 12), UDim2.fromOffset(170, 44), Color3.fromRGB(25, 113, 194))
+	ui.datXe = nutNho("NutDatXe", "🛵 Dắt xe lại gần", UDim2.new(1, -72, 0, 62), UDim2.fromOffset(170, 40), Color3.fromRGB(70, 72, 82))
 	-- nút to giữa dưới (cắm / rút sạc), giữ 0,5 giây khi phải trả tiền
 	local nut = Instance.new("TextButton")
 	nut.Name = "NutXeDo"

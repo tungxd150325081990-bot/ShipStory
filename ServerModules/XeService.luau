@@ -208,6 +208,14 @@ local function dungChanChong(player: Player, goiY: any?)
 		mo:AddPersistentPlayer(player)
 	end)
 	xeDo[player] = { mo = mo, cf = cf, maXe = d.maXe, mau = d.mau, tgDo = os.clock() }
+	-- ghi lại vị trí 1 lần nữa sau khi xe đã thôi thuộc quyền máy người lái, để máy nào cũng thấy xe và chân chống
+	-- đúng chỗ (lệch 0,002 studs để chắc chắn có thay đổi được gửi đi; mắt thường không thấy)
+	task.delay(0.4, function()
+		local x = xeDo[player]
+		if x and x.mo == mo and mo.Parent then
+			datMoHinhDo(mo, cf * CFrame.new(0, 0.002, 0))
+		end
+	end)
 	if player.Parent == Players then
 		player:SetAttribute("DangLaiXe", false)
 		player:SetAttribute("HetXang", false)

@@ -1,0 +1,562 @@
+Điểm nghe trung bình 82% (99 câu nghe lại)
+
+== cau: 23 câu, dài 35.5s ==
+  1. 0.84s  Bắt đầu chỉ đường.  → máy nghe: bắt đầu chỉ đường  [100%]
+  2. 1.20s  Còn năm mươi mét nữa,  → máy nghe: còn năm mươi mét nữa  [100%]
+  3. 1.15s  Còn một trăm mét nữa,  → máy nghe: còn một trăm mét nữa  [100%]
+  4. 1.16s  Còn hai trăm mét nữa,  → máy nghe: còn hai trăm mét nữa  [100%]
+  5. 0.47s  Rẽ trái.  → máy nghe: dễ cháy  [0%]  ⚠
+  6. 0.41s  Rẽ phải.  → máy nghe: dẽ phải  [100%]
+  7. 0.94s  Rẽ nhẹ sang trái.  → máy nghe: rẽ sang trái  [75%]
+  8. 0.80s  Rẽ nhẹ sang phải.  → máy nghe: dẫy nghe sang phải  [50%]  ⚠
+  9. 0.58s  Quay đầu xe.  → máy nghe: quay đầu xe  [100%]
+ 10. 0.58s  Sau đó,  → máy nghe: sau đó  [100%]
+ 11. 2.17s  Còn năm mươi mét nữa, quán ở bên trái.  → máy nghe: còn năm mươi mét nữa quán ở bên trái  [100%]
+ 12. 2.15s  Còn năm mươi mét nữa, quán ở bên phải.  → máy nghe: còn năm mươi mét nữa quán ở bên phải  [100%]
+ 13. 2.34s  Còn năm mươi mét nữa, nơi giao ở bên trái.  → máy nghe: còn năm mươi mét nữa nơi giao ở bên trái  [100%]
+ 14. 2.33s  Còn năm mươi mét nữa, nơi giao ở bên phải.  → máy nghe: còn năm mươi mét nữa nơi giao ở bên phải  [100%]
+ 15. 2.10s  Còn một trăm mét nữa, quán ở bên trái.  → máy nghe: còn một trăm mét nữa quán ở bên trái  [100%]
+ 16. 1.98s  Còn một trăm mét nữa, quán ở bên phải.  → máy nghe: còn một trăm mét nữa quán ở bên phải  [100%]
+ 17. 2.23s  Còn một trăm mét nữa, nơi giao ở bên trái.  → máy nghe: còn một trăm mét nữa nơi giao ở bên trái  [100%]
+ 18. 2.30s  Còn một trăm mét nữa, nơi giao ở bên phải.  → máy nghe: còn một trăm mét nữa nơi giao ở bên phải  [100%]
+ 19. 0.78s  Hãy quay đầu xe.  → máy nghe: hãy quay đầu xe  [100%]
+ 20. 0.79s  Đang tìm đường khác.  → máy nghe: tao tìm đường khác  [75%]
+ 21. 1.94s  Đã đến quán, dừng xe lấy hàng nhé.  → máy nghe: đã đến quán dừng xe lấy hàng nhé  [100%]
+ 22. 1.97s  Đã đến nơi giao, dừng xe giao hàng nhé.  → máy nghe: đã đến nơi giao dừng xe giao hàng nhé  [100%]
+ 23. 0.78s  Bạn đã đến nơi.  → máy nghe: bạn đã đến nơi  [100%]
+== re_trai: 133 câu, dài 179.3s ==
+  1. 1.11s  Rẽ trái vào Mã Mây.  → máy nghe: rẽ trái vào mã mây  [100%]
+  2. 1.05s  Rẽ trái vào Hàng Cót.
+  3. 1.18s  Rẽ trái vào Tràng Tiền.
+  4. 1.14s  Rẽ trái vào Hàng Mắm.
+  5. 1.15s  Rẽ trái vào Lãn Ông.
+  6. 1.12s  Rẽ trái vào Hàng Thiếc.
+  7. 1.10s  Rẽ trái vào Nhà Hỏa.
+  8. 1.09s  Rẽ trái vào Hàng Ngang.  → máy nghe: rẽ trái vào hàng  [80%]
+  9. 1.15s  Rẽ trái vào Hàng Đường.
+ 10. 1.83s  Rẽ trái vào vòng xoay cầu Chương Dương.
+ 11. 1.40s  Rẽ trái vào Trần Quang Khải.
+ 12. 1.67s  Rẽ trái theo hướng cầu Chương Dương.
+ 13. 1.05s  Rẽ trái vào Hà Trung.
+ 14. 1.33s  Rẽ trái vào Trần Nguyên Hãn.
+ 15. 1.02s  Rẽ trái vào Tông Đản.  → máy nghe: rẽ trái vào tung đàn  [60%]  ⚠
+ 16. 1.30s  Rẽ trái vào Lý Đạo Thành.
+ 17. 1.08s  Rẽ trái vào Nhà Chung.
+ 18. 1.12s  Rẽ trái vào Chân Cầm.
+ 19. 1.19s  Rẽ trái vào Đường Thành.
+ 20. 1.25s  Rẽ trái vào Nguyễn Quang Bích.
+ 21. 1.20s  Rẽ trái vào Lương Văn Can.
+ 22. 1.34s  Rẽ trái vào Lý Thái Tổ.  → máy nghe: rẽ trái vào lý thái tổ  [100%]
+ 23. 1.05s  Rẽ trái vào Lò Sũ.
+ 24. 1.10s  Rẽ trái vào Tràng Thi.
+ 25. 1.22s  Rẽ trái vào Nguyễn Thiện Thuật.
+ 26. 1.33s  Rẽ trái vào Đào Duy Từ.
+ 27. 1.16s  Rẽ trái vào Bát Sứ.
+ 28. 1.11s  Rẽ trái vào Hàng Phèn.
+ 29. 1.14s  Rẽ trái vào Hàng Khay.  → máy nghe: rẽ trái vào hàng cây  [80%]
+ 30. 1.22s  Rẽ trái vào Hàng Trống.
+ 31. 1.28s  Rẽ trái vào Lý Quốc Sư.
+ 32. 1.15s  Rẽ trái vào Hàng Mành.
+ 33. 1.14s  Rẽ trái vào Hàng Gai.
+ 34. 1.19s  Rẽ trái vào Hàng Dầu.
+ 35. 1.35s  Rẽ trái vào Nguyễn Hữu Huân.
+ 36. 1.11s  Rẽ trái vào Hàng Buồm.  → máy nghe: rẽ trái vào hang buồn  [60%]  ⚠
+ 37. 1.10s  Rẽ trái vào Đồng Xuân.
+ 38. 1.10s  Rẽ trái vào Hàng Than.
+ 39. 1.09s  Rẽ trái vào Hàng Cân.
+ 40. 1.25s  Rẽ trái vào Chả Cá.
+ 41. 1.08s  Rẽ trái vào Hàng Lược.
+ 42. 1.09s  Rẽ trái vào Hàng Mã.
+ 43. 1.14s  Rẽ trái vào Hàng Điếu.  → máy nghe: rẽ trái vào hàng điếu  [100%]
+ 44. 1.14s  Rẽ trái vào Hàng Gà.
+ 45. 1.05s  Rẽ trái vào ngõ Gạch.
+ 46. 1.06s  Rẽ trái vào Hàng Bồ.
+ 47. 1.04s  Rẽ trái vào Hàng Quạt.
+ 48. 1.06s  Rẽ trái vào Thuốc Bắc.
+ 49. 1.09s  Rẽ trái vào Hàng Vải.
+ 50. 1.20s  Rẽ trái vào Cao Thắng.  → máy nghe: rẽ trái vào cao thắng  [100%]
+ 51. 0.97s  Rẽ trái vào Lê Thạch.
+ 52. 1.05s  Rẽ trái vào Đinh Lễ.
+ 53. 1.03s  Rẽ trái vào Lê Lai.
+ 54. 1.26s  Rẽ trái vào Lê Phụng Hiểu.
+ 55. 1.27s  Rẽ trái vào Nguyễn Văn Tố.
+ 56. 1.15s  Rẽ trái vào Hàng Hòm.
+ 57. 1.27s  Rẽ trái vào ngõ Yên Thái.  → máy nghe: rẽ trái vào ngõ yên thái  [100%]
+ 58. 1.10s  Rẽ trái vào Hàng Da.
+ 59. 1.08s  Rẽ trái vào ngõ Trạm.
+ 60. 1.17s  Rẽ trái vào Hàng Giầy.
+ 61. 0.99s  Rẽ trái vào Gia Ngư.
+ 62. 1.15s  Rẽ trái vào Hàng Nón.
+ 63. 1.17s  Rẽ trái vào Nguyễn Xí.
+ 64. 1.43s  Rẽ trái vào ngõ Cầu Gỗ.  → máy nghe: rẽ trái vào ngõ cầu gỗ  [100%]
+ 65. 1.30s  Rẽ trái vào ngõ Hội Vũ.
+ 66. 1.04s  Rẽ trái vào Nguyễn Thiếp.
+ 67. 1.14s  Rẽ trái vào Hàng Khoai.
+ 68. 1.24s  Rẽ trái vào Ô Quan Chưởng.
+ 69. 1.24s  Rẽ trái vào Hàng Chiếu.
+ 70. 1.10s  Rẽ trái vào Chợ Gạo.
+ 71. 1.11s  Rẽ trái vào Đông Thái.  → máy nghe: rẽ trái vào động thái  [80%]
+ 72. 1.08s  Rẽ trái vào Cổ Tân.
+ 73. 1.61s  Rẽ trái vào ngõ Đào Duy Từ.
+ 74. 1.04s  Rẽ trái vào ngõ Huyện.
+ 75. 1.09s  Rẽ trái vào Ấu Triệu.
+ 76. 1.45s  Rẽ trái vào ngõ Thọ Xương.
+ 77. 1.15s  Rẽ trái vào Hàng Muối.
+ 78. 1.02s  Rẽ trái vào Hàng Đậu.  → máy nghe: rẽ trái vào hang động  [60%]  ⚠
+ 79. 1.27s  Rẽ trái vào Lê Thái Tổ.
+ 80. 1.10s  Rẽ trái vào Phùng Hưng.
+ 81. 1.15s  Rẽ trái vào Cầu Đông.
+ 82. 1.14s  Rẽ trái vào Hàng Vôi.
+ 83. 0.98s  Rẽ trái vào Hàng Tre.
+ 84. 1.23s  Rẽ trái vào Hàng Chĩnh.
+ 85. 1.15s  Rẽ trái vào Nguyễn Siêu.  → máy nghe: rẽ trái vào nguyễn siêu  [100%]
+ 86. 1.14s  Rẽ trái vào Thanh Hà.
+ 87. 1.25s  Rẽ trái vào Trần Nhật Duật.
+ 88. 1.35s  Rẽ trái vào Lương Ngọc Quyến.
+ 89. 0.94s  Rẽ trái vào Ngô Quyền.
+ 90. 1.10s  Rẽ trái vào Hàng Bông.
+ 91. 1.08s  Rẽ trái vào Hàng Bút.
+ 92. 1.26s  Rẽ trái vào Gầm Cầu.  → máy nghe: rẽ trái vào gầm cầu  [100%]
+ 93. 1.22s  Rẽ trái vào Hàng Cá.
+ 94. 1.10s  Rẽ trái vào Lò Rèn.
+ 95. 1.04s  Rẽ trái vào Hàng Đào.
+ 96. 0.98s  Rẽ trái vào Đinh Liệt.
+ 97. 1.33s  Rẽ trái vào ngõ Trung Yên.
+ 98. 1.02s  Rẽ trái vào Hàng Bè.
+ 99. 1.16s  Rẽ trái vào Hàng Đồng.  → máy nghe: rẽ trái vào hàng đồng  [100%]
+100. 1.16s  Rẽ trái vào Hàng Rươi.
+101. 1.10s  Rẽ trái vào Hàng Chai.
+102. 1.20s  Rẽ trái vào Báo Khánh.
+103. 0.95s  Rẽ trái vào Tô Tịch.
+104. 1.15s  Rẽ trái vào Nhà Thờ.
+105. 1.18s  Rẽ trái vào Cửa Đông.
+106. 1.56s  Rẽ trái vào ngõ Nguyễn Hữu Huân.  → máy nghe: rẽ trái vào ngõ nguyễn hữu  [86%]
+107. 1.41s  Rẽ trái vào Đinh Tiên Hoàng.
+108. 1.03s  Rẽ trái vào Tạ Hiện.
+109. 1.18s  Rẽ trái vào Quán Sứ.
+110. 1.31s  Rẽ trái vào ngõ Phất Lộc.
+111. 1.34s  Rẽ trái vào ngõ Hài Tượng.
+112. 1.10s  Rẽ trái vào Cổng Đục.
+113. 1.44s  Rẽ trái vào ngõ Phủ Doãn.  → máy nghe: rẽ trái vào ngõ phủ  [83%]
+114. 1.66s  Rẽ trái vào ngõ hai mươi hai Hàng Vôi.
+115. 1.30s  Rẽ trái vào ngõ Đồng Xuân.
+116. 1.48s  Rẽ trái vào ngõ Hàng Khoai một.
+117. 1.56s  Rẽ trái vào ngõ Hàng Khoai hai.
+118. 1.28s  Rẽ trái vào ngõ Hàng Đậu.
+119. 1.32s  Rẽ trái vào ngõ Tạm Thương.
+120. 1.11s  Rẽ trái vào Thợ Nhuộm.  → máy nghe: rẽ trái vào thợ nhuộm  [100%]
+121. 1.15s  Rẽ trái vào Bát Đàn.
+122. 1.16s  Rẽ trái vào Phủ Doãn.
+123. 1.22s  Rẽ trái vào Hàng Giấy.
+124. 1.39s  Rẽ trái vào ngõ Hàng Hành.
+125. 0.99s  Rẽ trái vào Hàng Bạc.
+126. 1.17s  Rẽ trái vào Quang Trung.
+127. 1.59s  Rẽ trái vào phố Hồ Hoàn Kiếm.  → máy nghe: rẽ trái vào phố hồ hoàn kiếm  [100%]
+128. 1.08s  Rẽ trái vào Hồng Phúc.
+129. 1.98s  Rẽ trái vào ngõ mười bốn Lê Phụng Hiểu.
+130. 1.15s  Rẽ trái vào Hàng Thùng.
+131. 1.11s  Rẽ trái vào Cầu Gỗ.
+132. 1.53s  Rẽ trái vào vòng xoay Đường Thành.
+133. 1.35s  Rẽ trái vào Phạm Ngũ Lão.
+== re_phai: 133 câu, dài 162.9s ==
+  1. 1.01s  Rẽ phải vào Mã Mây.  → máy nghe: dễ phải vào mã mây  [80%]
+  2. 0.99s  Rẽ phải vào Hàng Cót.
+  3. 1.05s  Rẽ phải vào Tràng Tiền.
+  4. 1.05s  Rẽ phải vào Hàng Mắm.
+  5. 1.01s  Rẽ phải vào Lãn Ông.
+  6. 0.96s  Rẽ phải vào Hàng Thiếc.
+  7. 0.96s  Rẽ phải vào Nhà Hỏa.
+  8. 0.97s  Rẽ phải vào Hàng Ngang.  → máy nghe: dễ phải vào hàng nắng  [60%]  ⚠
+  9. 1.05s  Rẽ phải vào Hàng Đường.
+ 10. 1.70s  Rẽ phải vào vòng xoay cầu Chương Dương.
+ 11. 1.23s  Rẽ phải vào Trần Quang Khải.
+ 12. 1.63s  Rẽ phải theo hướng cầu Chương Dương.
+ 13. 0.98s  Rẽ phải vào Hà Trung.
+ 14. 1.23s  Rẽ phải vào Trần Nguyên Hãn.
+ 15. 0.90s  Rẽ phải vào Tông Đản.  → máy nghe: sẽ phải vào tông đàn  [60%]  ⚠
+ 16. 1.16s  Rẽ phải vào Lý Đạo Thành.
+ 17. 0.94s  Rẽ phải vào Nhà Chung.
+ 18. 1.01s  Rẽ phải vào Chân Cầm.
+ 19. 1.04s  Rẽ phải vào Đường Thành.
+ 20. 1.14s  Rẽ phải vào Nguyễn Quang Bích.
+ 21. 1.19s  Rẽ phải vào Lương Văn Can.
+ 22. 1.24s  Rẽ phải vào Lý Thái Tổ.  → máy nghe: sẽ phải vào lý thái tổ  [83%]
+ 23. 0.96s  Rẽ phải vào Lò Sũ.
+ 24. 0.99s  Rẽ phải vào Tràng Thi.
+ 25. 1.16s  Rẽ phải vào Nguyễn Thiện Thuật.
+ 26. 1.11s  Rẽ phải vào Đào Duy Từ.
+ 27. 1.02s  Rẽ phải vào Bát Sứ.
+ 28. 1.01s  Rẽ phải vào Hàng Phèn.
+ 29. 1.01s  Rẽ phải vào Hàng Khay.  → máy nghe: rễ phải vào hàng khẩy  [60%]  ⚠
+ 30. 1.12s  Rẽ phải vào Hàng Trống.
+ 31. 1.10s  Rẽ phải vào Lý Quốc Sư.
+ 32. 0.94s  Rẽ phải vào Hàng Mành.
+ 33. 0.96s  Rẽ phải vào Hàng Gai.
+ 34. 1.06s  Rẽ phải vào Hàng Dầu.
+ 35. 1.26s  Rẽ phải vào Nguyễn Hữu Huân.
+ 36. 0.97s  Rẽ phải vào Hàng Buồm.  → máy nghe: sẽ phải vào hang buồn  [40%]  ⚠
+ 37. 0.99s  Rẽ phải vào Đồng Xuân.
+ 38. 1.01s  Rẽ phải vào Hàng Than.
+ 39. 0.97s  Rẽ phải vào Hàng Cân.
+ 40. 1.10s  Rẽ phải vào Chả Cá.
+ 41. 0.97s  Rẽ phải vào Hàng Lược.
+ 42. 1.01s  Rẽ phải vào Hàng Mã.
+ 43. 1.06s  Rẽ phải vào Hàng Điếu.  → máy nghe: sẽ phải vào hàng điếu  [80%]
+ 44. 0.99s  Rẽ phải vào Hàng Gà.
+ 45. 0.96s  Rẽ phải vào ngõ Gạch.
+ 46. 0.93s  Rẽ phải vào Hàng Bồ.
+ 47. 0.98s  Rẽ phải vào Hàng Quạt.
+ 48. 0.91s  Rẽ phải vào Thuốc Bắc.
+ 49. 0.98s  Rẽ phải vào Hàng Vải.
+ 50. 1.04s  Rẽ phải vào Cao Thắng.  → máy nghe: sẽ phải vào cao thắng  [80%]
+ 51. 0.89s  Rẽ phải vào Lê Thạch.
+ 52. 0.95s  Rẽ phải vào Đinh Lễ.
+ 53. 0.91s  Rẽ phải vào Lê Lai.
+ 54. 1.11s  Rẽ phải vào Lê Phụng Hiểu.
+ 55. 1.19s  Rẽ phải vào Nguyễn Văn Tố.
+ 56. 0.99s  Rẽ phải vào Hàng Hòm.
+ 57. 1.24s  Rẽ phải vào ngõ Yên Thái.  → máy nghe: sẽ phải vào ngõ yên thái  [83%]
+ 58. 0.99s  Rẽ phải vào Hàng Da.
+ 59. 0.99s  Rẽ phải vào ngõ Trạm.
+ 60. 1.01s  Rẽ phải vào Hàng Giầy.
+ 61. 0.87s  Rẽ phải vào Gia Ngư.
+ 62. 1.06s  Rẽ phải vào Hàng Nón.
+ 63. 1.03s  Rẽ phải vào Nguyễn Xí.
+ 64. 1.27s  Rẽ phải vào ngõ Cầu Gỗ.  → máy nghe: sẽ phải vào ngõ cầu gỗ  [83%]
+ 65. 1.16s  Rẽ phải vào ngõ Hội Vũ.
+ 66. 0.96s  Rẽ phải vào Nguyễn Thiếp.
+ 67. 1.01s  Rẽ phải vào Hàng Khoai.
+ 68. 1.16s  Rẽ phải vào Ô Quan Chưởng.
+ 69. 1.09s  Rẽ phải vào Hàng Chiếu.
+ 70. 0.95s  Rẽ phải vào Chợ Gạo.
+ 71. 1.01s  Rẽ phải vào Đông Thái.  → máy nghe: sẽ phải vào động thái  [60%]  ⚠
+ 72. 1.01s  Rẽ phải vào Cổ Tân.
+ 73. 1.30s  Rẽ phải vào ngõ Đào Duy Từ.
+ 74. 0.97s  Rẽ phải vào ngõ Huyện.
+ 75. 0.97s  Rẽ phải vào Ấu Triệu.
+ 76. 1.24s  Rẽ phải vào ngõ Thọ Xương.
+ 77. 0.98s  Rẽ phải vào Hàng Muối.
+ 78. 0.91s  Rẽ phải vào Hàng Đậu.  → máy nghe: sẽ phải vào hàng đầu  [60%]  ⚠
+ 79. 1.25s  Rẽ phải vào Lê Thái Tổ.
+ 80. 0.94s  Rẽ phải vào Phùng Hưng.
+ 81. 1.04s  Rẽ phải vào Cầu Đông.
+ 82. 0.93s  Rẽ phải vào Hàng Vôi.
+ 83. 0.98s  Rẽ phải vào Hàng Tre.
+ 84. 1.06s  Rẽ phải vào Hàng Chĩnh.
+ 85. 0.99s  Rẽ phải vào Nguyễn Siêu.  → máy nghe: sẽ phải vào nguyễn diều  [60%]  ⚠
+ 86. 0.97s  Rẽ phải vào Thanh Hà.
+ 87. 1.17s  Rẽ phải vào Trần Nhật Duật.
+ 88. 1.20s  Rẽ phải vào Lương Ngọc Quyến.
+ 89. 0.89s  Rẽ phải vào Ngô Quyền.
+ 90. 0.94s  Rẽ phải vào Hàng Bông.
+ 91. 0.96s  Rẽ phải vào Hàng Bút.
+ 92. 0.99s  Rẽ phải vào Gầm Cầu.  → máy nghe: dễ phải vào gầm cầu  [80%]
+ 93. 1.15s  Rẽ phải vào Hàng Cá.
+ 94. 0.94s  Rẽ phải vào Lò Rèn.
+ 95. 0.95s  Rẽ phải vào Hàng Đào.
+ 96. 0.84s  Rẽ phải vào Đinh Liệt.
+ 97. 1.20s  Rẽ phải vào ngõ Trung Yên.
+ 98. 1.03s  Rẽ phải vào Hàng Bè.
+ 99. 1.01s  Rẽ phải vào Hàng Đồng.  → máy nghe: sẽ phải vào hàng đồng  [80%]
+100. 1.05s  Rẽ phải vào Hàng Rươi.
+101. 1.02s  Rẽ phải vào Hàng Chai.
+102. 1.05s  Rẽ phải vào Báo Khánh.
+103. 0.95s  Rẽ phải vào Tô Tịch.
+104. 1.02s  Rẽ phải vào Nhà Thờ.
+105. 1.04s  Rẽ phải vào Cửa Đông.
+106. 1.46s  Rẽ phải vào ngõ Nguyễn Hữu Huân.  → máy nghe: sẽ phải vào ngõ nguyễn hữu  [71%]  ⚠
+107. 1.18s  Rẽ phải vào Đinh Tiên Hoàng.
+108. 0.93s  Rẽ phải vào Tạ Hiện.
+109. 1.09s  Rẽ phải vào Quán Sứ.
+110. 1.18s  Rẽ phải vào ngõ Phất Lộc.
+111. 1.16s  Rẽ phải vào ngõ Hài Tượng.
+112. 0.94s  Rẽ phải vào Cổng Đục.
+113. 1.26s  Rẽ phải vào ngõ Phủ Doãn.  → máy nghe: sẽ phải vào ngõ phủ sẵn  [67%]  ⚠
+114. 1.69s  Rẽ phải vào ngõ hai mươi hai Hàng Vôi.
+115. 1.18s  Rẽ phải vào ngõ Đồng Xuân.
+116. 1.32s  Rẽ phải vào ngõ Hàng Khoai một.
+117. 1.39s  Rẽ phải vào ngõ Hàng Khoai hai.
+118. 1.18s  Rẽ phải vào ngõ Hàng Đậu.
+119. 1.26s  Rẽ phải vào ngõ Tạm Thương.
+120. 0.99s  Rẽ phải vào Thợ Nhuộm.  → máy nghe: sẽ phải vào thợ nhuộm  [80%]
+121. 0.96s  Rẽ phải vào Bát Đàn.
+122. 1.02s  Rẽ phải vào Phủ Doãn.
+123. 1.03s  Rẽ phải vào Hàng Giấy.
+124. 1.22s  Rẽ phải vào ngõ Hàng Hành.
+125. 0.91s  Rẽ phải vào Hàng Bạc.
+126. 1.03s  Rẽ phải vào Quang Trung.
+127. 1.43s  Rẽ phải vào phố Hồ Hoàn Kiếm.  → máy nghe: sẽ phải vào phố hồ hoàn kiếm  [86%]
+128. 0.88s  Rẽ phải vào Hồng Phúc.
+129. 1.82s  Rẽ phải vào ngõ mười bốn Lê Phụng Hiểu.
+130. 0.97s  Rẽ phải vào Hàng Thùng.
+131. 0.97s  Rẽ phải vào Cầu Gỗ.
+132. 1.40s  Rẽ phải vào vòng xoay Đường Thành.
+133. 1.18s  Rẽ phải vào Phạm Ngũ Lão.
+== cheo_trai: 133 câu, dài 244.8s ==
+  1. 1.58s  Rẽ nhẹ sang trái vào Mã Mây.  → máy nghe: vẽ nhẹ sang trái vào mã mây  [86%]
+  2. 1.61s  Rẽ nhẹ sang trái vào Hàng Cót.
+  3. 1.60s  Rẽ nhẹ sang trái vào Tràng Tiền.
+  4. 1.63s  Rẽ nhẹ sang trái vào Hàng Mắm.
+  5. 1.63s  Rẽ nhẹ sang trái vào Lãn Ông.
+  6. 1.63s  Rẽ nhẹ sang trái vào Hàng Thiếc.
+  7. 1.68s  Rẽ nhẹ sang trái vào Nhà Hỏa.
+  8. 1.48s  Rẽ nhẹ sang trái vào Hàng Ngang.  → máy nghe: rẽ sang trái vào hàng ngàn  [71%]  ⚠
+  9. 1.61s  Rẽ nhẹ sang trái vào Hàng Đường.
+ 10. 2.34s  Rẽ nhẹ sang trái vào vòng xoay cầu Chương Dương.
+ 11. 1.83s  Rẽ nhẹ sang trái vào Trần Quang Khải.
+ 12. 2.23s  Rẽ nhẹ sang trái theo hướng cầu Chương Dương.
+ 13. 1.62s  Rẽ nhẹ sang trái vào Hà Trung.
+ 14. 1.90s  Rẽ nhẹ sang trái vào Trần Nguyên Hãn.
+ 15. 1.46s  Rẽ nhẹ sang trái vào Tông Đản.  → máy nghe: vẽ nhẹ sang trái vào tung đàn  [57%]  ⚠
+ 16. 1.83s  Rẽ nhẹ sang trái vào Lý Đạo Thành.
+ 17. 1.58s  Rẽ nhẹ sang trái vào Nhà Chung.
+ 18. 1.63s  Rẽ nhẹ sang trái vào Chân Cầm.
+ 19. 1.69s  Rẽ nhẹ sang trái vào Đường Thành.
+ 20. 1.73s  Rẽ nhẹ sang trái vào Nguyễn Quang Bích.
+ 21. 1.75s  Rẽ nhẹ sang trái vào Lương Văn Can.
+ 22. 1.84s  Rẽ nhẹ sang trái vào Lý Thái Tổ.  → máy nghe: vẽ nhẹ sang trái vào lý thái tổ  [88%]
+ 23. 1.55s  Rẽ nhẹ sang trái vào Lò Sũ.
+ 24. 1.62s  Rẽ nhẹ sang trái vào Tràng Thi.
+ 25. 1.67s  Rẽ nhẹ sang trái vào Nguyễn Thiện Thuật.
+ 26. 1.83s  Rẽ nhẹ sang trái vào Đào Duy Từ.
+ 27. 1.60s  Rẽ nhẹ sang trái vào Bát Sứ.
+ 28. 1.58s  Rẽ nhẹ sang trái vào Hàng Phèn.
+ 29. 1.63s  Rẽ nhẹ sang trái vào Hàng Khay.  → máy nghe: rẽ sang trái vào hàng cây  [71%]  ⚠
+ 30. 1.70s  Rẽ nhẹ sang trái vào Hàng Trống.
+ 31. 1.75s  Rẽ nhẹ sang trái vào Lý Quốc Sư.
+ 32. 1.56s  Rẽ nhẹ sang trái vào Hàng Mành.
+ 33. 1.65s  Rẽ nhẹ sang trái vào Hàng Gai.
+ 34. 1.68s  Rẽ nhẹ sang trái vào Hàng Dầu.
+ 35. 1.92s  Rẽ nhẹ sang trái vào Nguyễn Hữu Huân.
+ 36. 1.68s  Rẽ nhẹ sang trái vào Hàng Buồm.  → máy nghe: rẽ sang trái vào hang buồn  [57%]  ⚠
+ 37. 1.60s  Rẽ nhẹ sang trái vào Đồng Xuân.
+ 38. 1.56s  Rẽ nhẹ sang trái vào Hàng Than.
+ 39. 1.55s  Rẽ nhẹ sang trái vào Hàng Cân.
+ 40. 1.67s  Rẽ nhẹ sang trái vào Chả Cá.
+ 41. 1.60s  Rẽ nhẹ sang trái vào Hàng Lược.
+ 42. 1.58s  Rẽ nhẹ sang trái vào Hàng Mã.
+ 43. 1.67s  Rẽ nhẹ sang trái vào Hàng Điếu.  → máy nghe: rẽ sang trái vào hàng điếu  [86%]
+ 44. 1.63s  Rẽ nhẹ sang trái vào Hàng Gà.
+ 45. 1.58s  Rẽ nhẹ sang trái vào ngõ Gạch.
+ 46. 1.62s  Rẽ nhẹ sang trái vào Hàng Bồ.
+ 47. 1.51s  Rẽ nhẹ sang trái vào Hàng Quạt.
+ 48. 1.53s  Rẽ nhẹ sang trái vào Thuốc Bắc.
+ 49. 1.56s  Rẽ nhẹ sang trái vào Hàng Vải.
+ 50. 1.73s  Rẽ nhẹ sang trái vào Cao Thắng.  → máy nghe: vẽ nhẹ sang trái vào cao thắm  [71%]  ⚠
+ 51. 1.45s  Rẽ nhẹ sang trái vào Lê Thạch.
+ 52. 1.58s  Rẽ nhẹ sang trái vào Đinh Lễ.
+ 53. 1.58s  Rẽ nhẹ sang trái vào Lê Lai.
+ 54. 1.84s  Rẽ nhẹ sang trái vào Lê Phụng Hiểu.
+ 55. 1.78s  Rẽ nhẹ sang trái vào Nguyễn Văn Tố.
+ 56. 1.55s  Rẽ nhẹ sang trái vào Hàng Hòm.
+ 57. 1.68s  Rẽ nhẹ sang trái vào ngõ Yên Thái.  → máy nghe: rẽ sang trái vào ngõ yên thái  [88%]
+ 58. 1.61s  Rẽ nhẹ sang trái vào Hàng Da.
+ 59. 1.53s  Rẽ nhẹ sang trái vào ngõ Trạm.
+ 60. 1.62s  Rẽ nhẹ sang trái vào Hàng Giầy.
+ 61. 1.55s  Rẽ nhẹ sang trái vào Gia Ngư.
+ 62. 1.54s  Rẽ nhẹ sang trái vào Hàng Nón.
+ 63. 1.63s  Rẽ nhẹ sang trái vào Nguyễn Xí.
+ 64. 1.94s  Rẽ nhẹ sang trái vào ngõ Cầu Gỗ.  → máy nghe: rẽ sang trái vào ngõ cầu gỗ  [88%]
+ 65. 1.76s  Rẽ nhẹ sang trái vào ngõ Hội Vũ.
+ 66. 1.63s  Rẽ nhẹ sang trái vào Nguyễn Thiếp.
+ 67. 1.54s  Rẽ nhẹ sang trái vào Hàng Khoai.
+ 68. 1.69s  Rẽ nhẹ sang trái vào Ô Quan Chưởng.
+ 69. 1.74s  Rẽ nhẹ sang trái vào Hàng Chiếu.
+ 70. 1.52s  Rẽ nhẹ sang trái vào Chợ Gạo.
+ 71. 1.59s  Rẽ nhẹ sang trái vào Đông Thái.  → máy nghe: vẽ nhẹ sáng trái vào động thái  [57%]  ⚠
+ 72. 1.58s  Rẽ nhẹ sang trái vào Cổ Tân.
+ 73. 2.03s  Rẽ nhẹ sang trái vào ngõ Đào Duy Từ.
+ 74. 1.60s  Rẽ nhẹ sang trái vào ngõ Huyện.
+ 75. 1.69s  Rẽ nhẹ sang trái vào Ấu Triệu.
+ 76. 1.82s  Rẽ nhẹ sang trái vào ngõ Thọ Xương.
+ 77. 1.67s  Rẽ nhẹ sang trái vào Hàng Muối.
+ 78. 1.46s  Rẽ nhẹ sang trái vào Hàng Đậu.  → máy nghe: rẽ sang trái vào hang động  [57%]  ⚠
+ 79. 1.82s  Rẽ nhẹ sang trái vào Lê Thái Tổ.
+ 80. 1.63s  Rẽ nhẹ sang trái vào Phùng Hưng.
+ 81. 1.65s  Rẽ nhẹ sang trái vào Cầu Đông.
+ 82. 1.55s  Rẽ nhẹ sang trái vào Hàng Vôi.
+ 83. 1.52s  Rẽ nhẹ sang trái vào Hàng Tre.
+ 84. 1.73s  Rẽ nhẹ sang trái vào Hàng Chĩnh.
+ 85. 1.72s  Rẽ nhẹ sang trái vào Nguyễn Siêu.  → máy nghe: rẽ sang trái vào nguyễn siêu  [86%]
+ 86. 1.60s  Rẽ nhẹ sang trái vào Thanh Hà.
+ 87. 1.77s  Rẽ nhẹ sang trái vào Trần Nhật Duật.
+ 88. 1.83s  Rẽ nhẹ sang trái vào Lương Ngọc Quyến.
+ 89. 1.51s  Rẽ nhẹ sang trái vào Ngô Quyền.
+ 90. 1.60s  Rẽ nhẹ sang trái vào Hàng Bông.
+ 91. 1.67s  Rẽ nhẹ sang trái vào Hàng Bút.
+ 92. 1.73s  Rẽ nhẹ sang trái vào Gầm Cầu.  → máy nghe: rẽ sang trái vào gầm cầu  [86%]
+ 93. 1.67s  Rẽ nhẹ sang trái vào Hàng Cá.
+ 94. 1.55s  Rẽ nhẹ sang trái vào Lò Rèn.
+ 95. 1.54s  Rẽ nhẹ sang trái vào Hàng Đào.
+ 96. 1.48s  Rẽ nhẹ sang trái vào Đinh Liệt.
+ 97. 1.78s  Rẽ nhẹ sang trái vào ngõ Trung Yên.
+ 98. 1.56s  Rẽ nhẹ sang trái vào Hàng Bè.
+ 99. 1.55s  Rẽ nhẹ sang trái vào Hàng Đồng.  → máy nghe: rẽ sang trái vào hàng đồng  [86%]
+100. 1.62s  Rẽ nhẹ sang trái vào Hàng Rươi.
+101. 1.59s  Rẽ nhẹ sang trái vào Hàng Chai.
+102. 1.73s  Rẽ nhẹ sang trái vào Báo Khánh.
+103. 1.44s  Rẽ nhẹ sang trái vào Tô Tịch.
+104. 1.63s  Rẽ nhẹ sang trái vào Nhà Thờ.
+105. 1.60s  Rẽ nhẹ sang trái vào Cửa Đông.
+106. 2.16s  Rẽ nhẹ sang trái vào ngõ Nguyễn Hữu Huân.  → máy nghe: rẽ sang trái vào ngõ nguyễn hữu  [78%]
+107. 1.82s  Rẽ nhẹ sang trái vào Đinh Tiên Hoàng.
+108. 1.53s  Rẽ nhẹ sang trái vào Tạ Hiện.
+109. 1.74s  Rẽ nhẹ sang trái vào Quán Sứ.
+110. 1.82s  Rẽ nhẹ sang trái vào ngõ Phất Lộc.
+111. 1.82s  Rẽ nhẹ sang trái vào ngõ Hài Tượng.
+112. 1.55s  Rẽ nhẹ sang trái vào Cổng Đục.
+113. 1.96s  Rẽ nhẹ sang trái vào ngõ Phủ Doãn.  → máy nghe: rẽ sang trái vào ngõ phủ  [75%]
+114. 2.21s  Rẽ nhẹ sang trái vào ngõ hai mươi hai Hàng Vôi.
+115. 1.81s  Rẽ nhẹ sang trái vào ngõ Đồng Xuân.
+116. 1.92s  Rẽ nhẹ sang trái vào ngõ Hàng Khoai một.
+117. 2.02s  Rẽ nhẹ sang trái vào ngõ Hàng Khoai hai.
+118. 1.78s  Rẽ nhẹ sang trái vào ngõ Hàng Đậu.
+119. 1.90s  Rẽ nhẹ sang trái vào ngõ Tạm Thương.
+120. 1.62s  Rẽ nhẹ sang trái vào Thợ Nhuộm.  → máy nghe: vẽ nhẹ sáng trái vào thợ nhuộm  [71%]  ⚠
+121. 1.60s  Rẽ nhẹ sang trái vào Bát Đàn.
+122. 1.69s  Rẽ nhẹ sang trái vào Phủ Doãn.
+123. 1.61s  Rẽ nhẹ sang trái vào Hàng Giấy.
+124. 1.89s  Rẽ nhẹ sang trái vào ngõ Hàng Hành.
+125. 1.53s  Rẽ nhẹ sang trái vào Hàng Bạc.
+126. 1.61s  Rẽ nhẹ sang trái vào Quang Trung.
+127. 2.05s  Rẽ nhẹ sang trái vào phố Hồ Hoàn Kiếm.  → máy nghe: rẽ sang trái vào phố hồ hoàn kiếm  [89%]
+128. 1.52s  Rẽ nhẹ sang trái vào Hồng Phúc.
+129. 2.52s  Rẽ nhẹ sang trái vào ngõ mười bốn Lê Phụng Hiểu.
+130. 1.66s  Rẽ nhẹ sang trái vào Hàng Thùng.
+131. 1.66s  Rẽ nhẹ sang trái vào Cầu Gỗ.
+132. 2.02s  Rẽ nhẹ sang trái vào vòng xoay Đường Thành.
+133. 1.80s  Rẽ nhẹ sang trái vào Phạm Ngũ Lão.
+== cheo_phai: 133 câu, dài 221.6s ==
+  1. 1.43s  Rẽ nhẹ sang phải vào Mã Mây.  → máy nghe: dễ nhẹ sang phải vào mã mấy  [71%]  ⚠
+  2. 1.40s  Rẽ nhẹ sang phải vào Hàng Cót.
+  3. 1.47s  Rẽ nhẹ sang phải vào Tràng Tiền.
+  4. 1.40s  Rẽ nhẹ sang phải vào Hàng Mắm.
+  5. 1.45s  Rẽ nhẹ sang phải vào Lãn Ông.
+  6. 1.41s  Rẽ nhẹ sang phải vào Hàng Thiếc.
+  7. 1.44s  Rẽ nhẹ sang phải vào Nhà Hỏa.
+  8. 1.43s  Rẽ nhẹ sang phải vào Hàng Ngang.  → máy nghe: dẫy nhẹ sang phải vào hàng nắng  [71%]  ⚠
+  9. 1.41s  Rẽ nhẹ sang phải vào Hàng Đường.
+ 10. 2.27s  Rẽ nhẹ sang phải vào vòng xoay cầu Chương Dương.
+ 11. 1.63s  Rẽ nhẹ sang phải vào Trần Quang Khải.
+ 12. 2.18s  Rẽ nhẹ sang phải theo hướng cầu Chương Dương.
+ 13. 1.45s  Rẽ nhẹ sang phải vào Hà Trung.
+ 14. 1.66s  Rẽ nhẹ sang phải vào Trần Nguyên Hãn.
+ 15. 1.35s  Rẽ nhẹ sang phải vào Tông Đản.  → máy nghe: rẽ sang phải vào tung đàn  [57%]  ⚠
+ 16. 1.66s  Rẽ nhẹ sang phải vào Lý Đạo Thành.
+ 17. 1.40s  Rẽ nhẹ sang phải vào Nhà Chung.
+ 18. 1.46s  Rẽ nhẹ sang phải vào Chân Cầm.
+ 19. 1.51s  Rẽ nhẹ sang phải vào Đường Thành.
+ 20. 1.63s  Rẽ nhẹ sang phải vào Nguyễn Quang Bích.
+ 21. 1.63s  Rẽ nhẹ sang phải vào Lương Văn Can.
+ 22. 1.68s  Rẽ nhẹ sang phải vào Lý Thái Tổ.  → máy nghe: rẽ sang phải vào lý thái tổ  [88%]
+ 23. 1.44s  Rẽ nhẹ sang phải vào Lò Sũ.
+ 24. 1.44s  Rẽ nhẹ sang phải vào Tràng Thi.
+ 25. 1.60s  Rẽ nhẹ sang phải vào Nguyễn Thiện Thuật.
+ 26. 1.54s  Rẽ nhẹ sang phải vào Đào Duy Từ.
+ 27. 1.47s  Rẽ nhẹ sang phải vào Bát Sứ.
+ 28. 1.45s  Rẽ nhẹ sang phải vào Hàng Phèn.
+ 29. 1.40s  Rẽ nhẹ sang phải vào Hàng Khay.  → máy nghe: rẽ sang phải vào hàng ngày  [71%]  ⚠
+ 30. 1.52s  Rẽ nhẹ sang phải vào Hàng Trống.
+ 31. 1.55s  Rẽ nhẹ sang phải vào Lý Quốc Sư.
+ 32. 1.38s  Rẽ nhẹ sang phải vào Hàng Mành.
+ 33. 1.37s  Rẽ nhẹ sang phải vào Hàng Gai.
+ 34. 1.52s  Rẽ nhẹ sang phải vào Hàng Dầu.
+ 35. 1.69s  Rẽ nhẹ sang phải vào Nguyễn Hữu Huân.
+ 36. 1.51s  Rẽ nhẹ sang phải vào Hàng Buồm.  → máy nghe: rẽ sang phải vào hàng buồn  [71%]  ⚠
+ 37. 1.47s  Rẽ nhẹ sang phải vào Đồng Xuân.
+ 38. 1.40s  Rẽ nhẹ sang phải vào Hàng Than.
+ 39. 1.43s  Rẽ nhẹ sang phải vào Hàng Cân.
+ 40. 1.55s  Rẽ nhẹ sang phải vào Chả Cá.
+ 41. 1.43s  Rẽ nhẹ sang phải vào Hàng Lược.
+ 42. 1.39s  Rẽ nhẹ sang phải vào Hàng Mã.
+ 43. 1.46s  Rẽ nhẹ sang phải vào Hàng Điếu.  → máy nghe: rẽ sang phải vào hàng điếu  [86%]
+ 44. 1.44s  Rẽ nhẹ sang phải vào Hàng Gà.
+ 45. 1.44s  Rẽ nhẹ sang phải vào ngõ Gạch.
+ 46. 1.37s  Rẽ nhẹ sang phải vào Hàng Bồ.
+ 47. 1.39s  Rẽ nhẹ sang phải vào Hàng Quạt.
+ 48. 1.37s  Rẽ nhẹ sang phải vào Thuốc Bắc.
+ 49. 1.38s  Rẽ nhẹ sang phải vào Hàng Vải.
+ 50. 1.48s  Rẽ nhẹ sang phải vào Cao Thắng.  → máy nghe: rẽ sang phải vào cao thắng  [86%]
+ 51. 1.31s  Rẽ nhẹ sang phải vào Lê Thạch.
+ 52. 1.35s  Rẽ nhẹ sang phải vào Đinh Lễ.
+ 53. 1.31s  Rẽ nhẹ sang phải vào Lê Lai.
+ 54. 1.59s  Rẽ nhẹ sang phải vào Lê Phụng Hiểu.
+ 55. 1.69s  Rẽ nhẹ sang phải vào Nguyễn Văn Tố.
+ 56. 1.40s  Rẽ nhẹ sang phải vào Hàng Hòm.
+ 57. 1.62s  Rẽ nhẹ sang phải vào ngõ Yên Thái.  → máy nghe: rẽ sang phải vào ngõ yên thái  [88%]
+ 58. 1.43s  Rẽ nhẹ sang phải vào Hàng Da.
+ 59. 1.47s  Rẽ nhẹ sang phải vào ngõ Trạm.
+ 60. 1.48s  Rẽ nhẹ sang phải vào Hàng Giầy.
+ 61. 1.28s  Rẽ nhẹ sang phải vào Gia Ngư.
+ 62. 1.49s  Rẽ nhẹ sang phải vào Hàng Nón.
+ 63. 1.48s  Rẽ nhẹ sang phải vào Nguyễn Xí.
+ 64. 1.68s  Rẽ nhẹ sang phải vào ngõ Cầu Gỗ.  → máy nghe: vẽ nhẹ sang phải vào ngõ cầu gỗ  [88%]
+ 65. 1.60s  Rẽ nhẹ sang phải vào ngõ Hội Vũ.
+ 66. 1.46s  Rẽ nhẹ sang phải vào Nguyễn Thiếp.
+ 67. 1.34s  Rẽ nhẹ sang phải vào Hàng Khoai.
+ 68. 1.56s  Rẽ nhẹ sang phải vào Ô Quan Chưởng.
+ 69. 1.56s  Rẽ nhẹ sang phải vào Hàng Chiếu.
+ 70. 1.35s  Rẽ nhẹ sang phải vào Chợ Gạo.
+ 71. 1.45s  Rẽ nhẹ sang phải vào Đông Thái.  → máy nghe: vẽ nhẹ sang phải vào đông thái  [86%]
+ 72. 1.43s  Rẽ nhẹ sang phải vào Cổ Tân.
+ 73. 1.85s  Rẽ nhẹ sang phải vào ngõ Đào Duy Từ.
+ 74. 1.43s  Rẽ nhẹ sang phải vào ngõ Huyện.
+ 75. 1.47s  Rẽ nhẹ sang phải vào Ấu Triệu.
+ 76. 1.66s  Rẽ nhẹ sang phải vào ngõ Thọ Xương.
+ 77. 1.55s  Rẽ nhẹ sang phải vào Hàng Muối.
+ 78. 1.35s  Rẽ nhẹ sang phải vào Hàng Đậu.  → máy nghe: rẽ sang phải vào hàng đậu  [86%]
+ 79. 1.59s  Rẽ nhẹ sang phải vào Lê Thái Tổ.
+ 80. 1.43s  Rẽ nhẹ sang phải vào Phùng Hưng.
+ 81. 1.51s  Rẽ nhẹ sang phải vào Cầu Đông.
+ 82. 1.38s  Rẽ nhẹ sang phải vào Hàng Vôi.
+ 83. 1.37s  Rẽ nhẹ sang phải vào Hàng Tre.
+ 84. 1.46s  Rẽ nhẹ sang phải vào Hàng Chĩnh.
+ 85. 1.46s  Rẽ nhẹ sang phải vào Nguyễn Siêu.  → máy nghe: rẽ sang phải vào nguyễn diều  [71%]  ⚠
+ 86. 1.35s  Rẽ nhẹ sang phải vào Thanh Hà.
+ 87. 1.61s  Rẽ nhẹ sang phải vào Trần Nhật Duật.
+ 88. 1.72s  Rẽ nhẹ sang phải vào Lương Ngọc Quyến.
+ 89. 1.31s  Rẽ nhẹ sang phải vào Ngô Quyền.
+ 90. 1.40s  Rẽ nhẹ sang phải vào Hàng Bông.
+ 91. 1.52s  Rẽ nhẹ sang phải vào Hàng Bút.
+ 92. 1.52s  Rẽ nhẹ sang phải vào Gầm Cầu.  → máy nghe: rẽ sang phải vào gầm cầu  [86%]
+ 93. 1.51s  Rẽ nhẹ sang phải vào Hàng Cá.
+ 94. 1.45s  Rẽ nhẹ sang phải vào Lò Rèn.
+ 95. 1.35s  Rẽ nhẹ sang phải vào Hàng Đào.
+ 96. 1.32s  Rẽ nhẹ sang phải vào Đinh Liệt.
+ 97. 1.65s  Rẽ nhẹ sang phải vào ngõ Trung Yên.
+ 98. 1.43s  Rẽ nhẹ sang phải vào Hàng Bè.
+ 99. 1.39s  Rẽ nhẹ sang phải vào Hàng Đồng.  → máy nghe: rẽ sang phải vào hàng đồng  [86%]
+100. 1.48s  Rẽ nhẹ sang phải vào Hàng Rươi.
+101. 1.39s  Rẽ nhẹ sang phải vào Hàng Chai.
+102. 1.54s  Rẽ nhẹ sang phải vào Báo Khánh.
+103. 1.31s  Rẽ nhẹ sang phải vào Tô Tịch.
+104. 1.44s  Rẽ nhẹ sang phải vào Nhà Thờ.
+105. 1.45s  Rẽ nhẹ sang phải vào Cửa Đông.
+106. 1.99s  Rẽ nhẹ sang phải vào ngõ Nguyễn Hữu Huân.  → máy nghe: rẽ sang phải vào ngõ nguyễn hữu un  [78%]
+107. 1.63s  Rẽ nhẹ sang phải vào Đinh Tiên Hoàng.
+108. 1.32s  Rẽ nhẹ sang phải vào Tạ Hiện.
+109. 1.55s  Rẽ nhẹ sang phải vào Quán Sứ.
+110. 1.65s  Rẽ nhẹ sang phải vào ngõ Phất Lộc.
+111. 1.59s  Rẽ nhẹ sang phải vào ngõ Hài Tượng.
+112. 1.43s  Rẽ nhẹ sang phải vào Cổng Đục.
+113. 1.62s  Rẽ nhẹ sang phải vào ngõ Phủ Doãn.  → máy nghe: dẫy nhẹ sang phải vào ngõ phủ  [75%]
+114. 2.12s  Rẽ nhẹ sang phải vào ngõ hai mươi hai Hàng Vôi.
+115. 1.69s  Rẽ nhẹ sang phải vào ngõ Đồng Xuân.
+116. 1.78s  Rẽ nhẹ sang phải vào ngõ Hàng Khoai một.
+117. 1.72s  Rẽ nhẹ sang phải vào ngõ Hàng Khoai hai.
+118. 1.59s  Rẽ nhẹ sang phải vào ngõ Hàng Đậu.
+119. 1.68s  Rẽ nhẹ sang phải vào ngõ Tạm Thương.
+120. 1.41s  Rẽ nhẹ sang phải vào Thợ Nhuộm.  → máy nghe: rẽ sang phải vào thợ nhuộm  [86%]
+121. 1.44s  Rẽ nhẹ sang phải vào Bát Đàn.
+122. 1.38s  Rẽ nhẹ sang phải vào Phủ Doãn.
+123. 1.52s  Rẽ nhẹ sang phải vào Hàng Giấy.
+124. 1.66s  Rẽ nhẹ sang phải vào ngõ Hàng Hành.
+125. 1.32s  Rẽ nhẹ sang phải vào Hàng Bạc.
+126. 1.45s  Rẽ nhẹ sang phải vào Quang Trung.
+127. 1.80s  Rẽ nhẹ sang phải vào phố Hồ Hoàn Kiếm.  → máy nghe: rẽ sang phải vào phố hồ hoàn kiếm  [89%]
+128. 1.34s  Rẽ nhẹ sang phải vào Hồng Phúc.
+129. 2.30s  Rẽ nhẹ sang phải vào ngõ mười bốn Lê Phụng Hiểu.
+130. 1.43s  Rẽ nhẹ sang phải vào Hàng Thùng.
+131. 1.46s  Rẽ nhẹ sang phải vào Cầu Gỗ.
+132. 1.91s  Rẽ nhẹ sang phải vào vòng xoay Đường Thành.
+133. 1.59s  Rẽ nhẹ sang phải vào Phạm Ngũ Lão.

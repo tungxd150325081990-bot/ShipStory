@@ -1,0 +1,90 @@
+--!strict
+-- CauHinhDon (ModuleScript, ServerStorage/ServerModules) — CHỈ SERVER đọc (bước 3.6, #93)
+-- MỌI CON SỐ của đơn hàng nằm ở đây: muốn chỉnh tiền công, thời gian, tỉ lệ… chỉ sửa file này.
+-- Nguồn: LỘ TRÌNH mục D5 (công thức tiền công), #78 (thời gian cho phép), #91 (nổ đơn), #92 (chuỗi nhận đơn),
+-- "TÍNH NĂNG 100 MÓN HÀNG SHIP.md" (đặc tính, độ hiếm), "TÍNH NĂNG BOM HÀNG.md" (sao khách, COD).
+
+local C = {}
+
+-- ===== Tiền công (D5.1) =====
+C.PHI_CO_BAN = 7500 -- đ
+C.DON_GIA_KM = 32000 -- đ / km
+C.HE_SO_LOAI = { A = 1.0, B = 1.4, C = 1.8 } -- đồ ăn / tạp hóa / hàng giá trị (D5.3)
+C.XE_TOI_THIEU = { A = 1, B = 2, C = 3 } -- cấp xe tối thiểu: xe đạp / xe số / xe ga tầm trung
+C.PHU_PHI_COD = 1.05 -- đơn thu hộ +5% (D5.6)
+C.TI_LE_COD = 0.4 -- khoảng 40% đơn là thu hộ
+C.THUONG_DAC_BIET = { H = 1.2, song = 1.1 } -- món hiếm +20%, hàng sống +10% (không cộng dồn, lấy mức cao nhất)
+C.TI_LE_BO = 0.1 -- 10% đơn được khách bo
+C.KHACH_BO = 1.1 -- bo thêm 10% tiền công
+C.TRAN_THOI_DIEM = 1.4 -- trần cộng dồn hệ số thời điểm (D5.5)
+
+-- ===== 4 dải quãng đường giao (D5.2, km) + thưởng đường xa =====
+C.DAI = {
+	{ ten = "Gần", tu = 0.0, den = 0.2, xa = 1.0 },
+	{ ten = "Trung bình", tu = 0.2, den = 0.5, xa = 1.0 },
+	{ ten = "Xa", tu = 0.5, den = 1.0, xa = 1.1 },
+	{ ten = "Liên khu", tu = 1.0, den = 1.7, xa = 1.2 },
+}
+-- tỉ lệ chọn dải theo cấp xe (xe đạp chỉ Gần / Trung bình; xe số thêm Xa; xe ga thêm Liên khu)
+C.DAI_THEO_CAP = {
+	[1] = { 0.5, 0.5, 0, 0 },
+	[2] = { 0.2, 0.45, 0.35, 0 },
+	[3] = { 0.1, 0.35, 0.35, 0.2 },
+}
+-- tỉ lệ chọn loại hàng theo cấp xe (xe số chạy cả đồ ăn, xe ga chạy cả 3 loại — D5.9)
+C.LOAI_THEO_CAP = {
+	[1] = { A = 1 },
+	[2] = { A = 0.4, B = 0.6 },
+	[3] = { A = 0.2, B = 0.4, C = 0.4 },
+}
+
+-- ===== Độ hiếm ("TÍNH NĂNG 100 MÓN HÀNG SHIP.md", mục 1) =====
+C.TI_LE_HIEM = 1 / 50 -- món H
+C.TI_LE_IT_GAP = 1 / 15 -- món I
+
+-- ===== Sao khách (TÍNH NĂNG BOM HÀNG: khách 5★ … 1★) =====
+C.TI_LE_SAO = { [5] = 0.4, [4] = 0.3, [3] = 0.18, [2] = 0.08, [1] = 0.04 }
+C.SAO_TOI_THIEU_HANG_GIA_TRI = 3
+
+-- ===== Chọn quán (D5.1: ưu tiên quán cách người chơi 80–170 m) =====
+C.QUAN_GAN_TU = 286 -- studs ≈ 80 m
+C.QUAN_GAN_DEN = 607 -- studs ≈ 170 m
+C.QUAN_XA_NHAT = 900 -- studs ≈ 250 m: món nào không có quán trong tầm này thì tạm không ra đơn món đó
+C.QUAN_GAN_NHAT = 60 -- studs: không ra đơn ở quán ngay dưới chân
+
+-- ===== Thời gian cho phép (#78): Σ đoạn ÷ min(tốc độ xe, giới hạn phố) × 1,4 + 30 giây =====
+C.HE_SO_THOI_GIAN = 1.4
+C.CONG_THEM_GIAY = 30
+C.DUNG_GIO = { -- (tỉ lệ thời gian đã dùng ≤ …, hệ số, tên) — D5.4
+	{ 0.75, 1.15, "Giao nhanh" },
+	{ 1.0, 1.0, "Đúng giờ" },
+	{ 1.5, 0.8, "Trễ" },
+	{ math.huge, 0.5, "Trễ nhiều" },
+}
+C.HE_SO_TOI_THIEU = 0.5 -- tổng hệ số giờ × đặc tính không bao giờ dưới ×0,5
+
+-- ===== Đặc tính hàng =====
+C.NGUYEN_VEN = 1.05 -- 💥💧🐔 còn vạch / 🔥🧊 giao đúng giờ: +5%
+C.HANG_HU = 0.85 -- 💥💧🐔 mất hết vạch: −15%
+C.SO_VACH = 3
+C.VACH_GIAM_TOC = 38 -- studs/s²: giảm tốc mạnh hơn mức này (phanh gấp, đâm) thì mất 1 vạch…
+C.VACH_TOC_DO_TU = 20 -- …khi đang chạy nhanh hơn ~20 km/h
+C.VACH_NAY = 14 -- studs/s: vận tốc dọc đổi đột ngột (leo vỉa hè, ổ gà, rơi) — chỉ tính với 💧 dễ đổ
+C.VACH_NGHI = 1.5 -- giây: mất 1 vạch rồi thì chờ chừng này mới tính tiếp
+
+-- ===== Nổ đơn (#91) & chuỗi (#92) =====
+C.CHO_NO_TU, C.CHO_NO_DEN = 6, 12 -- giây đủ điều kiện liên tục rồi mới nổ 1 đơn
+C.HET_HAN_NO = 15 -- giây để nhận
+C.KHOA_SAU_HUY = 60 -- hủy đơn đã nhận: 60 giây không có đơn mới
+C.CHUOI_DU = 5 -- nhận liên tiếp 5 đơn…
+C.THUONG_CHUOI = 1.1 -- …đơn thứ 5 được +10%
+
+-- ===== Kiểm tra lấy / giao (chống hack, D5.12) =====
+C.KC_TOI_CUA = 80 -- studs ≈ 22 m: phải đứng trong tầm này quanh cửa quán / nhà khách (#64 đỗ gần cửa ≤ 21 m)
+C.KC_TOI_DUONG = 35 -- hoặc trong tầm này quanh điểm trên đường trước cửa
+C.NHANH_TOI_DA = 1.25 -- không thể đi nhanh hơn tốc độ tối đa của xe × 1,25 (trừ hao)
+
+C.TEN_KHACH = { "Chị Lan", "Anh Tuấn", "Cô Mai", "Bác Hùng", "Em Linh", "Anh Minh", "Chị Hoa", "Chú Bình", "Bạn Nam", "Cô Thảo",
+	"Anh Dũng", "Chị Ngọc", "Bác Hưng", "Em Vy", "Cô Hằng", "Chú Tâm" }
+
+return C

@@ -199,7 +199,7 @@ local function taoChu(ten: string, cha: Instance, kt: UDim2, coChu: number, dam:
 end
 
 -- nút lên xe (chỉ hiện khi đang đi bộ)
-local nutLai = taoNut("NutLaiThu", "🛵 Lên xe", UDim2.new(1, -12, 0, 12), UDim2.fromOffset(150, 46), Color3.fromRGB(25, 113, 194), gui, Vector2.new(1, 0))
+local nutLai = taoNut("NutLaiThu", "🛵 Lên xe", UDim2.new(1, -72, 0, 12), UDim2.fromOffset(150, 46), Color3.fromRGB(25, 113, 194), gui, Vector2.new(1, 0))
 
 -- Giao diện lái gọn (#74): mỗi góc 1 thứ, mỗi thứ 1 dòng, chi tiết chỉ hiện khi cần.
 -- GD gom các biến giao diện mới vào 1 bảng (file gần chạm giới hạn 200 biến local cấp ngoài cùng).
@@ -267,6 +267,9 @@ GD.cam = require(script.Parent:WaitForChild("CameraXe") :: ModuleScript) :: any
 GD.xang = require(script.Parent:WaitForChild("XangXe") :: ModuleScript) :: any
 -- Xe đỗ trên chân chống, lên đúng xe, tìm xe, dắt xe lại gần, cắm sạc (bước 3.4, #86)
 GD.xeDo = require(script.Parent:WaitForChild("XeDoCuaToi") :: ModuleScript) :: any
+-- App Ship Phố trên điện thoại + giọng đọc chỉ đường (bước 3.5, #87)
+GD.ship = require(script.Parent:WaitForChild("ShipPho") :: ModuleScript) :: any
+GD.giong = require(script.Parent:WaitForChild("GiongDoc") :: ModuleScript) :: any
 GD.loaiDuong = 0
 GD.theDonGon.Activated:Connect(function()
 	GD.moRong = true
@@ -296,7 +299,7 @@ end
 local oDo = Instance.new("Frame")
 oDo.Name = "DangDo"
 oDo.AnchorPoint = Vector2.new(1, 0)
-oDo.Position = UDim2.new(1, -92, 0, 14)
+oDo.Position = UDim2.new(1, -122, 0, 14)
 oDo.Size = UDim2.fromOffset(24, 30)
 oDo.AutomaticSize = Enum.AutomaticSize.X
 oDo.BackgroundColor3 = Color3.fromRGB(200, 60, 50)
@@ -510,12 +513,13 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 end)
 
 -- nút Menu (góc phải trên) mở menu lái thử
-local nutMenu = taoNut("NutMenu", "Menu", UDim2.new(1, -12, 0, 12), UDim2.fromOffset(72, 34), TOI, gui, Vector2.new(1, 0))
-bo(nutMenu, 17)
+-- Menu chỉ còn công cụ thử (Studio / chủ game), nút nhỏ 🛠 bên trái nút 📱 của app Ship Phố (#87)
+local nutMenu = taoNut("NutMenu", "🛠", UDim2.new(1, -70, 0, 12), UDim2.fromOffset(44, 40), TOI, gui, Vector2.new(1, 0))
+bo(nutMenu, 12)
 local menu = Instance.new("Frame")
 menu.Name = "Menu"
 menu.AnchorPoint = Vector2.new(1, 0)
-menu.Position = UDim2.new(1, -12, 0, 54)
+menu.Position = UDim2.new(1, -12, 0, 58)
 menu.Size = UDim2.fromOffset(250, 0)
 menu.AutomaticSize = Enum.AutomaticSize.Y
 menu.BackgroundColor3 = TOI
@@ -1067,8 +1071,9 @@ local function batTatBanDoLon(mo: boolean?)
 		task.defer(veBanDoLon) -- chờ 1 khung để biết kích thước thật rồi mới vẽ
 	end
 end
-nutMoBanDo.Activated:Connect(function() batTatBanDoLon() end)
-nhanBanDo.Activated:Connect(function() batTatBanDoLon() end)
+-- bấm vào bản đồ nhỏ / nút 🗺️ → mở app Ship Phố, tab Bản đồ (#87). Bản đồ lớn cũ của công cụ thử không dùng nữa.
+nutMoBanDo.Activated:Connect(function() GD.ship.Mo("BanDo") end)
+nhanBanDo.Activated:Connect(function() GD.ship.Mo("BanDo") end)
 nutDongBanDo.Activated:Connect(function() batTatBanDoLon(false) end)
 khungLon:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 	if manLon.Visible then
@@ -1092,85 +1097,9 @@ end
 -- Bấm 1 chỗ trên bản đồ lớn để đặt điểm đến → tìm đường ngắn nhất theo đường thật (Dijkstra trên BanDoKhu1,
 -- tôn trọng phố một chiều) → tô xanh trên 2 bản đồ + biển hướng dẫn "Còn 120 m · Rẽ trái vào Hàng Gai".
 -- Đi lệch khỏi tuyến > 35 studs thì tự tìm lại đường. Tới gần điểm đến (< 25 studs) thì báo "Đã đến nơi".
-type Canh = { toi: number, dai: number, doan: number }
-local keNut: { [number]: { Canh } } = {}
-local diemDoan: { [number]: { Vector2 } } = {} -- polyline mỗi đoạn theo chiều a → b
-local tichLuyDoan: { [number]: { number } } = {} -- độ dài cộng dồn tới từng điểm
-do
-	local nut = BanDo.nut
-	for i, d in BanDo.doan do
-		local ds = { Vector2.new(nut[d[1]][1], nut[d[1]][2]) }
-		local dv = d[9] or {}
-		for k = 1, #dv - 1, 2 do
-			table.insert(ds, Vector2.new(dv[k], dv[k + 1]))
-		end
-		table.insert(ds, Vector2.new(nut[d[2]][1], nut[d[2]][2]))
-		local tl = { 0 }
-		for k = 2, #ds do
-			tl[k] = tl[k - 1] + (ds[k] - ds[k - 1]).Magnitude
-		end
-		diemDoan[i], tichLuyDoan[i] = ds, tl
-		local L = tl[#tl]
-		keNut[d[1]] = keNut[d[1]] or {}
-		keNut[d[2]] = keNut[d[2]] or {}
-		if d[5] ~= -1 then -- được đi a → b
-			table.insert(keNut[d[1]], { toi = d[2], dai = L, doan = i })
-		end
-		if d[5] ~= 1 then -- được đi b → a
-			table.insert(keNut[d[2]], { toi = d[1], dai = L, doan = i })
-		end
-	end
-end
-
--- chiếu một điểm lên mạng đường: trả về (chỉ số đoạn, quãng đường từ đầu a, điểm chiếu)
-local function chieuLenDuong(p: Vector2): (number, number, Vector2)
-	local totDoan, totS, totP, totK = 1, 0, p, math.huge
-	for i, ds in diemDoan do
-		local tl = tichLuyDoan[i]
-		for k = 1, #ds - 1 do
-			local a, b = ds[k], ds[k + 1]
-			local ab = b - a
-			local L2 = ab:Dot(ab)
-			local t = if L2 > 0 then math.clamp((p - a):Dot(ab) / L2, 0, 1) else 0
-			local q = a + ab * t
-			local kc = (p - q).Magnitude
-			if kc < totK then
-				totK, totDoan, totS, totP = kc, i, tl[k] + math.sqrt(L2) * t, q
-			end
-		end
-	end
-	return totDoan, totS, totP
-end
-
--- lấy phần polyline của đoạn i từ quãng s1 tới s2 (s1 > s2 nghĩa là đi ngược b → a)
-local function phanDoan(i: number, s1: number, s2: number): { Vector2 }
-	local ds, tl = diemDoan[i], tichLuyDoan[i]
-	local function diemTai(s: number): Vector2
-		for k = 1, #ds - 1 do
-			if s <= tl[k + 1] then
-				local L = tl[k + 1] - tl[k]
-				return if L > 0 then ds[k]:Lerp(ds[k + 1], (s - tl[k]) / L) else ds[k]
-			end
-		end
-		return ds[#ds]
-	end
-	local kq = { diemTai(s1) }
-	if s1 <= s2 then
-		for k = 1, #ds do
-			if tl[k] > s1 and tl[k] < s2 then
-				table.insert(kq, ds[k])
-			end
-		end
-	else
-		for k = #ds, 1, -1 do
-			if tl[k] < s1 and tl[k] > s2 then
-				table.insert(kq, ds[k])
-			end
-		end
-	end
-	table.insert(kq, diemTai(s2))
-	return kq
-end
+-- Thuật toán tìm đường nằm ở Shared/TimDuong (dùng chung với server, bước 3.5 #87)
+local TD = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
+local chieuLenDuong = TD.ChieuLenDuong
 
 type DiemTuyen = { p: Vector2, ten: string }
 local tuyen: { DiemTuyen } = {} -- tuyến hiện tại (rỗng = không chỉ đường)
@@ -1181,181 +1110,26 @@ local daDen = false
 local conLaiTuyen = math.huge -- quãng đường còn lại theo tuyến (studs), cập nhật mỗi khung
 local kyHieuDich = "📍" -- 📍 điểm đến tự chọn · 📦 quán lấy hàng · 🏠 nhà khách
 local tuXuLyDen = false -- true: đơn thử tự xử lý lúc tới nơi (không tự hủy chỉ đường)
-
--- Tìm đường TỐI ƯU CHO TÀI XẾ (theo THỜI GIAN, không chỉ quãng đường):
---   • mỗi đoạn tính theo tốc độ đi được (giới hạn của phố, ngõ chậm hơn) → ưu tiên đường lớn chạy nhanh;
---   • phạt thời gian khi rẽ: đi thẳng 0 · rẽ nhẹ 2 giây · rẽ phải 4 · rẽ trái 7 (cắt dòng xe) · quay đầu 25;
---   • phạt 12 giây nếu phải quay đầu ngay từ chỗ đang đứng (đường đi nằm sau lưng xe);
---   • tôn trọng phố một chiều (đi đúng luật).
--- Dijkstra theo "cạnh có hướng" (khoảng 1.200 cạnh) để biết góc rẽ ở mỗi ngã tư.
-type CanhHuong = { tu: number, toi: number, doan: number, xuoi: boolean, dai: number, giay: number, dauRa: Vector2, cuoiVao: Vector2 }
-local dsCanh: { CanhHuong } = {}
-local canhRa: { [number]: { number } } = {}
-local function tocDoDoan(i: number): number
-	local d = BanDo.doan[i]
-	local v = DonVi.KmhSangStudsGiay(math.min(d[6] or 30, 60)) * 0.8 -- chạy trung bình ~80% giới hạn
-	if (d[4] or 3) >= 4 then
-		v *= 0.8 -- ngõ hẹp, đông người: chậm hơn
-	end
-	return math.max(v, 4)
-end
-for i, d in BanDo.doan do
-	local ds = diemDoan[i]
-	local L = tichLuyDoan[i][#tichLuyDoan[i]]
-	local n = #ds
-	local giay = L / tocDoDoan(i)
-	local function huong(a: Vector2, b: Vector2): Vector2
-		local v = b - a
-		return if v.Magnitude > 0.01 then v.Unit else Vector2.new(1, 0)
-	end
-	if d[5] ~= -1 then
-		table.insert(dsCanh, { tu = d[1], toi = d[2], doan = i, xuoi = true, dai = L, giay = giay, dauRa = huong(ds[1], ds[2]), cuoiVao = huong(ds[n - 1], ds[n]) })
-		canhRa[d[1]] = canhRa[d[1]] or {}
-		table.insert(canhRa[d[1]], #dsCanh)
-	end
-	if d[5] ~= 1 then
-		table.insert(dsCanh, { tu = d[2], toi = d[1], doan = i, xuoi = false, dai = L, giay = giay, dauRa = huong(ds[n], ds[n - 1]), cuoiVao = huong(ds[2], ds[1]) })
-		canhRa[d[2]] = canhRa[d[2]] or {}
-		table.insert(canhRa[d[2]], #dsCanh)
-	end
-end
-
-local function phatRe(vao: Vector2, ra: Vector2): number
-	local goc = math.deg(math.atan2(vao.X * ra.Y - vao.Y * ra.X, vao:Dot(ra))) -- dương = rẽ phải
-	local g = math.abs(goc)
-	if g < 30 then return 0
-	elseif g > 150 then return 25
-	elseif g < 60 then return 2
-	elseif goc > 0 then return 4
-	else return 7 end
-end
-
--- hướng của đoạn i tại quãng s (theo chiều a → b)
-local function huongTai(i: number, s: number): Vector2
-	local ds, tl = diemDoan[i], tichLuyDoan[i]
-	for k = 1, #ds - 1 do
-		if s <= tl[k + 1] or k == #ds - 1 then
-			local v = ds[k + 1] - ds[k]
-			return if v.Magnitude > 0.01 then v.Unit else Vector2.new(1, 0)
-		end
-	end
-	return Vector2.new(1, 0)
-end
-
 local tgTuyen = 0 -- thời gian dự kiến của tuyến (giây, chưa tính tắc)
 
 local function timDuong(tu: Vector2, den: Vector2, huongXe: Vector2?): boolean
-	local dA, sA = chieuLenDuong(tu)
-	local dB, sB, pB = chieuLenDuong(den)
-	local doanA, doanB = BanDo.doan[dA], BanDo.doan[dB]
-	local LA, LB = tichLuyDoan[dA][#tichLuyDoan[dA]], tichLuyDoan[dB][#tichLuyDoan[dB]]
-	local vA, vB = tocDoDoan(dA), tocDoDoan(dB)
-	local hA = huongTai(dA, sA)
-	local function phatQuayDau(h: Vector2): number
-		return if huongXe and huongXe:Dot(h) < -0.3 then 12 else 0
-	end
-	-- trạng thái = cạnh có hướng đã đi hết (tới nút cuối). 2 cạnh ảo đầu tiên: từ chỗ đứng đi về b / về a
-	local chiPhi: { [number]: number } = {}
-	local truoc: { [number]: number } = {} -- trạng thái trước (0 = bắt đầu)
-	local vaoCuoi: { [number]: Vector2 } = {}
-	local nutCuoi: { [number]: number } = {}
-	local xong: { [number]: boolean } = {}
-	local AO_B, AO_A = -1, -2
-	if doanA[5] ~= -1 then
-		chiPhi[AO_B] = (LA - sA) / vA + phatQuayDau(hA); truoc[AO_B] = 0; nutCuoi[AO_B] = doanA[2]
-		vaoCuoi[AO_B] = huongTai(dA, LA)
-	end
-	if doanA[5] ~= 1 then
-		chiPhi[AO_A] = sA / vA + phatQuayDau(-hA); truoc[AO_A] = 0; nutCuoi[AO_A] = doanA[1]
-		vaoCuoi[AO_A] = -huongTai(dA, 0)
-	end
-	-- trạng thái kết thúc tốt nhất
-	local tot, totTu = math.huge, nil :: number?
-	-- đi thẳng trong cùng một đoạn
-	local thang = dA == dB and ((sB >= sA and doanA[5] ~= -1) or (sB < sA and doanA[5] ~= 1))
-	if thang then
-		local h = if sB >= sA then hA else -hA
-		tot, totTu = math.abs(sB - sA) / vA + phatQuayDau(h), 0
-	end
-	while true do
-		local u, best = nil :: number?, math.huge
-		for k, v in chiPhi do
-			if not xong[k] and v < best then u, best = k, v end
-		end
-		if not u or best >= tot then break end
-		xong[u] = true
-		local n = nutCuoi[u]
-		local vao = vaoCuoi[u]
-		-- thử kết thúc: từ nút n đi vào đoạn đích tới điểm đến
-		if n == doanB[1] and doanB[5] ~= -1 then
-			local c = best + phatRe(vao, huongTai(dB, 0)) + sB / vB
-			if c < tot then tot, totTu = c, u end
-		end
-		if n == doanB[2] and doanB[5] ~= 1 then
-			local c = best + phatRe(vao, -huongTai(dB, LB)) + (LB - sB) / vB
-			if c < tot then tot, totTu = c, u end
-		end
-		for _, id in canhRa[n] or {} do
-			local e = dsCanh[id]
-			local c = best + phatRe(vao, e.dauRa) + e.giay
-			if not chiPhi[id] or c < chiPhi[id] then
-				chiPhi[id] = c
-				truoc[id] = u
-				nutCuoi[id] = e.toi
-				vaoCuoi[id] = e.cuoiVao
-			end
-		end
-	end
-	if not totTu then
+	local kq = TD.Tim(tu, den, huongXe)
+	if not kq then
 		return false
 	end
-	-- dựng lại tuyến
-	local moi: { DiemTuyen } = {}
-	local function them(ds: { Vector2 }, ten: string)
-		for _, p in ds do
-			if #moi == 0 or (moi[#moi].p - p).Magnitude > 0.5 then
-				table.insert(moi, { p = p, ten = ten })
-			end
-		end
-	end
-	local function tenDoan(i: number): string
-		local t = BanDo.ten[BanDo.doan[i][3]]
-		return if t and t ~= "" then t else "đường không tên"
-	end
-	if totTu == 0 then
-		them(phanDoan(dA, sA, sB), tenDoan(dA))
-	else
-		local chuoi: { number } = {}
-		local k: number? = totTu
-		while k and k ~= 0 do
-			table.insert(chuoi, 1, k)
-			k = truoc[k]
-		end
-		for _, id in chuoi do
-			if id == AO_B then
-				them(phanDoan(dA, sA, LA), tenDoan(dA))
-			elseif id == AO_A then
-				them(phanDoan(dA, sA, 0), tenDoan(dA))
-			else
-				local e = dsCanh[id]
-				local L = e.dai
-				them(if e.xuoi then phanDoan(e.doan, 0, L) else phanDoan(e.doan, L, 0), tenDoan(e.doan))
-			end
-		end
-		local nCuoi = nutCuoi[totTu]
-		them(phanDoan(dB, if nCuoi == doanB[1] then 0 else LB, sB), tenDoan(dB))
-	end
-	table.insert(moi, 1, { p = tu, ten = moi[1] and moi[1].ten or "" })
-	tuyen = moi
+	tuyen = kq.diem
 	tichLuyTuyen = { 0 }
 	for k = 2, #tuyen do
 		tichLuyTuyen[k] = tichLuyTuyen[k - 1] + (tuyen[k].p - tuyen[k - 1].p).Magnitude
 	end
 	daiTuyen = tichLuyTuyen[#tichLuyTuyen]
-	tgTuyen = tot
-	diemDen = pB
+	tgTuyen = kq.giay
+	diemDen = kq.diemDen
 	daDen = false
 	conLaiTuyen = daiTuyen
+	GD.daBaoToi = false
+	GD.daBaoRe = {} -- tuyến mới: các chỗ rẽ chưa đọc
+	GD.tuyenDoi = (GD.tuyenDoi or 0) + 1 -- báo cho app Ship Phố vẽ lại tuyến
 	return true
 end
 
@@ -1391,10 +1165,14 @@ local function choReTiepTheo(s: number): (number?, string, string)
 				end
 				if math.abs(goc) > 150 then
 					return tichLuyTuyen[k], "quay", tuyen[k + 1].ten
-				elseif goc > 35 then
+				elseif goc > 60 then
 					return tichLuyTuyen[k], "phai", tuyen[k + 1].ten
-				elseif goc < -35 then
+				elseif goc < -60 then
 					return tichLuyTuyen[k], "trai", tuyen[k + 1].ten
+				elseif goc > 35 then
+					return tichLuyTuyen[k], "cheo_phai", tuyen[k + 1].ten -- rẽ nhẹ: "chếch sang phải"
+				elseif goc < -35 then
+					return tichLuyTuyen[k], "cheo_trai", tuyen[k + 1].ten
 				elseif doiPho then
 					return tichLuyTuyen[k], "thang", tuyen[k + 1].ten
 				end
@@ -1520,6 +1298,59 @@ end
 
 -- (bỏ chạm bản đồ lớn để tự đặt điểm đến: chỉ đường chỉ có khi nhận đơn, #64)
 
+-- ----- giọng đọc chỉ đường kiểu GPS (#88, giọng máy #89, bớt nói #90) -----
+-- Chỉ đọc KHI SẮP SANG PHỐ MỚI: mỗi chỗ rẽ đọc đúng 1 lần, khoảng 8 giây trước khi tới (hoặc còn ≤ 60 m),
+-- vd "Còn một trăm mét nữa, rẽ phải vào Hàng Bạc." Đang chạy trên cùng 1 phố thì im; đi thẳng sang phố khác tên
+-- (phố cổ đổi tên liên tục) cũng không đọc. 2 chỗ rẽ sát nhau (≤ 60 m) thì đọc gộp "…, sau đó rẽ trái vào …".
+-- Gần tới quán / nhà khách mà không còn chỗ rẽ: "Còn một trăm mét nữa, quán ở bên phải." Mã câu: CongCu/GiongDoc/danh_sach.py.
+local GIONG_HUONG: { [string]: string } = {
+	trai = "re_trai", phai = "re_phai", cheo_trai = "cheo_trai", cheo_phai = "cheo_phai", quay = "quay_dau",
+}
+local function giongRe(s: number, sRe: number, kieu: string, pho: string)
+	local huongDoc = GIONG_HUONG[kieu]
+	if not huongDoc then
+		return -- đi thẳng sang phố khác: không đọc
+	end
+	local maRe = math.floor(sRe)
+	GD.daBaoRe = GD.daBaoRe or {}
+	if GD.daBaoRe[maRe] then
+		return
+	end
+	local m = (sRe - s) * DonVi.MET_MOI_STUD -- mét tới chỗ rẽ
+	local giay = (sRe - s) / math.max(math.abs(vanToc), 1)
+	if m > 220 or (giay > 8 and m > 60) then
+		return -- còn xa: chưa đọc
+	end
+	GD.daBaoRe[maRe] = true
+	local cau: { string } = {}
+	if m >= 40 then
+		table.insert(cau, if m >= 150 then "sau_200" elseif m >= 75 then "sau_100" else "sau_50")
+	end
+	table.insert(cau, GD.giong.Re(huongDoc, pho))
+	local sRe2, kieu2, pho2 = choReTiepTheo(sRe + 1)
+	local huong2 = if sRe2 then GIONG_HUONG[kieu2] else nil
+	if sRe2 and huong2 and (sRe2 - sRe) * DonVi.MET_MOI_STUD <= 60 then
+		table.insert(cau, "sau_do")
+		table.insert(cau, GD.giong.Re(huong2, pho2))
+		GD.daBaoRe[math.floor(sRe2)] = true -- chỗ rẽ sau đã đọc rồi
+	end
+	GD.giong.Noi(cau, "re" .. maRe)
+end
+-- quán / nhà khách ở bên nào so với hướng xe đang chạy
+local function benCua(p: Vector2): string?
+	local cua = GD.cuaDich :: Vector2?
+	if not cua then
+		return nil
+	end
+	local truoc = Vector2.new(-math.sin(huong), -math.cos(huong))
+	local toi = cua - p
+	local cheo = truoc.X * toi.Y - truoc.Y * toi.X -- dương = bên phải (trục Z hướng Nam, như choReTiepTheo)
+	if math.abs(cheo) < 0.5 then
+		return nil
+	end
+	return if cheo > 0 then "phai" else "trai"
+end
+
 local ganCuaDiBo: number? = nil -- đang đỗ gần cửa quán / nhà khách, đi bộ vào được (số studs tới cửa), nil = chưa
 local tgTimLai = 0
 local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
@@ -1535,6 +1366,7 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 		if timDuong(p, den, Vector2.new(-math.sin(huong), -math.cos(huong))) then
 			veTuyenLon()
 			s, lech = viTriTrenTuyen(p)
+			GD.giong.Noi("tim_lai")
 		end
 	end
 	local conLai = math.max(0, daiTuyen - s)
@@ -1555,6 +1387,7 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 		end
 	end
 	if diemDen and not tuXuLyDen and ((diemDen - p).Magnitude < 25 or conLai < 15) then
+		GD.giong.Noi("toi_noi")
 		muiTenRe.Text = "🏁"
 		chuKhoangCach.Text = "Đã đến nơi"
 		chuHuongDan.Text = ""
@@ -1569,20 +1402,38 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 	local sRe, kieu, phoMoi = choReTiepTheo(s)
 	local thuNho = false -- còn xa chỗ rẽ: biển thu nhỏ chỉ còn mũi tên + số mét
 	if tuXuLyDen and (conLai < 30 or ganCuaDiBo) then
+		if not GD.daBaoToi then
+			GD.daBaoToi = true
+			GD.giong.Noi(if kyHieuDich == "📦" then "toi_quan" else "toi_nha")
+		end
 		muiTenRe.Text = kyHieuDich
 		chuKhoangCach.Text = if kyHieuDich == "📦" then "Đã tới quán" else "Đã tới nơi giao"
 		chuHuongDan.Text = if ganCuaDiBo and conLai >= 30 then "Cửa cách " .. DonVi.DinhDangKhoangCach(ganCuaDiBo) .. " · đi bộ vào"
 			else "Dừng xe để " .. (if kyHieuDich == "📦" then "lấy hàng" else "giao hàng")
 	elseif quayDau then
+		GD.giong.Noi("quay_dau_ngay")
 		muiTenRe.Text = "↩"
 		chuKhoangCach.Text = "Quay đầu xe"
 		chuHuongDan.Text = ""
 	elseif sRe and sRe - s <= 1070 then -- 1.070 studs ≈ 300 m
-		muiTenRe.Text = ({ trai = "⬅", phai = "➡", thang = "⬆", quay = "↩" } :: { [string]: string })[kieu] or "⬆"
+		giongRe(s, sRe, kieu, phoMoi)
+		muiTenRe.Text = ({ trai = "⬅", phai = "➡", cheo_trai = "↖", cheo_phai = "↗", thang = "⬆", quay = "↩" } :: { [string]: string })[kieu] or "⬆"
 		chuKhoangCach.Text = DonVi.DinhDangKhoangCach(sRe - s)
 		chuHuongDan.Text = (if kieu == "quay" then "Quay đầu · " else "") .. phoMoi
 	else
 		-- đi thẳng còn xa: chỉ hiện quãng tới chỗ rẽ tiếp theo (hoặc tới nơi)
+		if sRe then
+			giongRe(s, sRe, kieu, phoMoi)
+		elseif tuXuLyDen then
+			local m = conLai * DonVi.MET_MOI_STUD
+			if m <= 110 and m >= 40 and GD.benDaBao ~= GD.tuyenDoi then
+				local ben = benCua(p)
+				if ben then
+					GD.benDaBao = GD.tuyenDoi
+					GD.giong.Noi((if m >= 75 then "sau_100." else "sau_50.") .. (if kyHieuDich == "📦" then "quan_" else "nha_") .. ben)
+				end
+			end
+		end
 		thuNho = true
 		muiTenRe.Text = "⬆"
 		chuKhoangCach.Text = DonVi.DinhDangKhoangCach(if sRe then sRe - s else conLai)
@@ -1656,53 +1507,25 @@ end
 
 veTuyenLonSau = veTuyenLon
 
--- ===================== ĐƠN THỬ (xem trước vòng ship — bản đầy đủ làm ở Giai đoạn 3) =====================
--- Menu → "📦 Đơn thử": thẻ đơn nổ (15 giây để nhận) → chỉ đường tới quán (📦) → dừng xe ở quán ~1 giây là lấy hàng
--- → chỉ đường tới nhà khách (🏠) → dừng xe ở cửa ~1 giây là giao xong → biên nhận tính theo công thức LỘ TRÌNH D5.
--- CHỈ HIỂN THỊ, KHÔNG CỘNG TIỀN: tiền thật do server tính ở OrderService (bước 3.6).
-local Nha = require(Shared:WaitForChild("NhaKhu1") :: ModuleScript) :: any
-local TOC_DO_TB = { 22, 38, 45, 52, 60 } -- km/h trung bình thực tế theo cấp xe 1–5 (D5.8)
-local LOAI_HANG: { [string]: { ten: string, heSo: number } } = {
-	["Quán lấy hàng – đồ ăn"] = { ten = "Đồ ăn", heSo = 1.0 },
-	["Quán lấy hàng – tạp hóa"] = { ten = "Tạp hóa", heSo = 1.4 },
-	["Quán lấy hàng – hàng giá trị"] = { ten = "Hàng giá trị", heSo = 1.8 },
-}
-local TEN_KHACH = { "Chị Lan", "Anh Tuấn", "Cô Mai", "Bác Hùng", "Em Linh", "Anh Minh", "Chị Hoa", "Chú Bình", "Bạn Nam", "Cô Thảo" }
+-- ===================== ĐƠN HÀNG THẬT (bước 3.6, #93) =====================
+-- SERVER (ServerModules/OrderService) tạo đơn, nổ đơn, kiểm tra lấy / giao và trả tiền. Máy người chơi chỉ HIỂN THỊ:
+-- thẻ đơn nổ (15 giây) → bấm Nhận → chỉ đường tới quán (📦) → dừng xe gần quán ~0,6 giây (hoặc bấm nút) → xin server
+-- "lấy hàng" → chỉ đường tới nơi giao (🏠) → dừng xe → xin server "giao hàng" → server cộng tiền, gửi biên nhận.
+-- Đơn nổ khi đang lái + chấm xanh ở 📱 (#91); Studio / chủ game bấm O (hoặc 🛠 → 📦 Đơn thử) để nổ ngay.
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local donYeuCau = Remotes:WaitForChild("DonYeuCau") :: RemoteEvent
+local donThongBao = Remotes:WaitForChild("DonThongBao") :: RemoteEvent
 
 type Don = {
-	tenQuan: string, loaiHang: string, heSo: number, quan: Vector2, quanRa: Vector2,
-	nhaKhach: Vector2, nhaRa: Vector2, diaChi: string, khach: string, sao: number,
-	quangToiQuan: number, quangGiao: number, tgChoPhep: number, tienCongGoc: number,
-	trangThai: string, tgBatDau: number, tgDung: number, tgLay: number,
+	id: string, tenMon: string, tenQuan: string, quan: Vector2, quanRa: Vector2, nhaKhach: Vector2, nhaRa: Vector2,
+	diaChi: string, khach: string, coVach: boolean, vach: number, soVach: number,
+	quangToiQuan: number, quangGiao: number, tgChoPhep: number, tienCong: number,
+	trangThai: string, tgBatDau: number, tgDung: number, choServer: number, xacNhanHuy: number,
 }
 local don: Don? = nil
 
--- tiền công theo D5: (7.500đ + 32.000đ/km × quãng giao) × hệ số loại hàng × thưởng đường xa
-local function tienCongGoc(quangGiaoStuds: number, heSo: number): number
-	local km = DonVi.StudsSangKm(quangGiaoStuds)
-	local xa = if km >= 1 then 1.2 elseif km >= 0.5 then 1.1 else 1.0
-	return (7500 + 32000 * km) * heSo * xa
-end
 local function lamTron100(x: number): number
 	return math.floor(x / 100 + 0.5) * 100
-end
-
--- mặt tiền nhà + điểm đứng trước cửa (cách tường 6 studs)
-local function matTienNha(h: { any }): (Vector2, Vector2)
-	local g = h[5]
-	local s, c = math.sin(g), math.cos(g)
-	local u: Vector2, d: number
-	if h[10] == 3 then
-		u, d = Vector2.new(s, c), h[4] / 2
-	elseif h[10] == 4 then
-		u, d = Vector2.new(-s, -c), h[4] / 2
-	elseif h[10] == 1 then
-		u, d = Vector2.new(c, -s), h[3] / 2
-	else
-		u, d = Vector2.new(-c, s), h[3] / 2
-	end
-	local mat = Vector2.new(h[1], h[2]) + u * d
-	return mat, mat + u * 6
 end
 
 -- giao diện: thẻ đơn (góc phải, dưới nút Menu)
@@ -1768,111 +1591,131 @@ nutHanhDong.Activated:Connect(function()
 	bamHanhDong = true
 end)
 
+-- nút "Hủy đơn" trong thẻ đầy đủ khi đang chạy đơn: bấm 2 lần để chắc chắn (hủy = mất chuỗi + 60 giây không có đơn, #92)
+local nutHuy = taoNut("HuyDon", "Hủy đơn", UDim2.new(), UDim2.new(1, 0, 0, 30), Color3.fromRGB(170, 60, 50), theDon)
+nutHuy.LayoutOrder = 6
+nutHuy.BackgroundTransparency = 0
+nutHuy.Visible = false
+
 local function anDon()
 	don = nil
 	theDon.Visible = false
 	GD.theDonGon.Visible = false
 	GD.moRong, GD.moDen, GD.daBaoTre = false, 0, false
 	nutHanhDong.Visible = false
+	nutHuy.Visible = false
 	bamHanhDong = false
 	kyHieuDich = "📍"
 	tuXuLyDen = false
 	huyChiDuong()
 end
 
-local function taoDonThu(): Don?
-	local p = Vector2.new(viTri.X, viTri.Z)
-	-- quán: một trong các điểm "Quán lấy hàng", cách xe 150–1.500 studs (≈ 40–420 m) cho đỡ phải chạy xa tới quán
-	local dsQuan = {}
-	for _, d in DiemKhu1.diem do
-		if LOAI_HANG[d[2]] then
-			local q = Vector2.new(d[6], d[7])
-			local kc = (q - p).Magnitude
-			if kc > 150 and kc < 1500 then
-				table.insert(dsQuan, d)
-			end
-		end
+local function sao(n: number): string
+	return string.rep("⭐", n)
+end
+local function vachChu(d: Don): string
+	if not d.coVach then
+		return ""
 	end
-	if #dsQuan == 0 then
-		for _, d in DiemKhu1.diem do
-			if LOAI_HANG[d[2]] then table.insert(dsQuan, d) end
-		end
-	end
-	local q = dsQuan[math.random(1, #dsQuan)]
-	local viTriQuan = Vector2.new(q[6], q[7])
-	local quanRa = viTriQuan + Vector2.new(q[8], q[9]) * 8
-	-- nhà khách: nhà có số nhà, cách quán 700–3.500 studs đường chim bay (≈ 0,2–1 km)
-	local dsNha = {}
-	for _, h in Nha.nha do
-		if h[8] ~= "" and h[9] ~= 0 and h[10] ~= 0 and h[7] <= 2 then
-			local kc = (Vector2.new(h[1], h[2]) - viTriQuan).Magnitude
-			if kc > 700 and kc < 3500 then
-				table.insert(dsNha, h)
-			end
-		end
-	end
-	if #dsNha == 0 then
-		return nil
-	end
-	local h = dsNha[math.random(1, #dsNha)]
-	local mat, nhaRa = matTienNha(h)
-	local loai = LOAI_HANG[q[2]]
-	return {
-		tenQuan = (q[3]:match("^(.-)%s*%(") or q[3]), loaiHang = loai.ten, heSo = loai.heSo,
-		quan = viTriQuan, quanRa = quanRa, nhaKhach = mat, nhaRa = nhaRa,
-		diaChi = string.format("Số %s %s", h[8], BanDo.ten[h[9]] or ""),
-		khach = TEN_KHACH[math.random(1, #TEN_KHACH)], sao = math.random(3, 5),
-		quangToiQuan = 0, quangGiao = 0, tgChoPhep = 0, tienCongGoc = 0,
-		trangThai = "cho", tgBatDau = 0, tgDung = 0, tgLay = 0,
-	}
+	return "  🛡 " .. string.rep("▮", math.max(d.vach, 0)) .. string.rep("▯", math.max(d.soVach - d.vach, 0))
 end
 
--- thẻ đơn nổ: tính sẵn quãng đường thật (tìm đường quán → nhà khách) để hiện tiền công & thời gian
-local function noDon()
+-- đơn nổ (server gửi): hiện thẻ đầy đủ với nút Nhận / Bỏ qua
+local function hienDonNo(t: { [string]: any })
 	if don and don.trangThai ~= "cho" then
-		return -- đang chạy đơn thì không nổ đơn mới
+		return -- đang chạy đơn (không xảy ra vì server không nổ khi đang chạy đơn)
 	end
-	local d = taoDonThu()
-	if not d then
-		return
-	end
-	local p = Vector2.new(viTri.X, viTri.Z)
-	if not timDuong(p, d.quanRa, Vector2.new(-math.sin(huong), -math.cos(huong))) then return end
-	d.quangToiQuan = daiTuyen
-	if not timDuong(d.quanRa, d.nhaRa) then return end
-	d.quangGiao = daiTuyen
-	huyChiDuong()
-	local tbKmh = TOC_DO_TB[capChon]
-	d.tgChoPhep = DonVi.StudsSangKm(d.quangToiQuan + d.quangGiao) / tbKmh * 3600 * 1.4 + 30
-	d.tienCongGoc = tienCongGoc(d.quangGiao, d.heSo)
-	d.tgBatDau = os.clock()
+	local d: Don = {
+		id = t.id, tenMon = t.icon .. " " .. t.ten, tenQuan = t.tenQuan,
+		quan = Vector2.new(t.qx, t.qz), quanRa = Vector2.new(t.qrx, t.qrz),
+		nhaKhach = Vector2.new(t.nx, t.nz), nhaRa = Vector2.new(t.nrx, t.nrz),
+		diaChi = if t.tenNoiNhan ~= "" then t.tenNoiNhan .. ", " .. t.diaChi else t.diaChi,
+		khach = t.nguoiNhan, coVach = t.coVach, vach = t.soVach, soVach = t.soVach,
+		quangToiQuan = t.quangToiQuan, quangGiao = t.quangGiao, tgChoPhep = t.tgChoPhep, tienCong = t.tienCong,
+		trangThai = "cho", tgBatDau = os.clock(), tgDung = 0, choServer = 0, xacNhanHuy = 0,
+	}
 	don = d
 	menu.Visible = false
 	theDon.Visible = true
 	GD.theDonGon.Visible = false
 	hangNut.Visible = true
 	nutThuGon.Visible = false
+	nutHuy.Visible = false
 	nutThuGon.Text = "Thu gọn"
-	chuTieuDe.Text = string.format("📦 %s · %s", d.loaiHang, DonVi.DinhDangTien(lamTron100(d.tienCongGoc)))
-	chuNoiDung.Text = string.format("📤 <b>Lấy:</b> %s\n📥 <b>Giao:</b> %s, %s %s\n🛣 Giao %s · ⏱ %s",
-		d.tenQuan, d.khach, string.rep("⭐", d.sao), d.diaChi, DonVi.DinhDangKhoangCach(d.quangGiao), DonVi.DinhDangThoiGian(d.tgChoPhep))
+	local phu = {}
+	if t.tenTD ~= "" then table.insert(phu, "🕔 " .. t.tenTD .. " ×" .. string.format("%.2f", t.heSoTD):gsub("0$", ""):gsub("%.", ",")) end
+	if t.tenDacBiet then table.insert(phu, t.tenDacBiet) end
+	if t.thuongChuoi then table.insert(phu, "🔥 Đơn thứ 5: +10%") elseif t.chuoi > 1 then table.insert(phu, "🔥 Chuỗi " .. t.chuoi) end
+	chuTieuDe.Text = string.format("%s · %s", d.tenMon, DonVi.DinhDangTien(t.tienCong))
+	chuNoiDung.Text = string.format(
+		"%s %s%s%s\n📤 <b>Lấy:</b> %s\n📥 <b>Giao:</b> %s %s · %s\n%s · 🛣 %s · ⏱ %s\n<i>\"%s\"</i>%s",
+		t.loaiIcon, t.loai, if t.dacTinh ~= "" then " · " .. t.dacTinh else "", if t.dacSan then " · 📍 Đặc sản " .. t.dacSan else "",
+		t.tenQuan .. (if t.diaChiQuan ~= "" then " (" .. t.diaChiQuan .. ")" else ""),
+		t.nguoiNhan, sao(t.sao), d.diaChi,
+		if t.cod then "💵 Thu hộ " .. DonVi.DinhDangTien(t.giaTri) else "💳 Đã thanh toán",
+		DonVi.DinhDangKhoangCach(t.quangGiao), DonVi.DinhDangThoiGian(t.tgChoPhep), t.ghiChu,
+		if #phu > 0 then "\n" .. table.concat(phu, " · ") else "")
 	chuTrangThai.Text = "Còn 15 giây để nhận"
 end
 
-nutBoQua.Activated:Connect(anDon)
+local function boQuaDon()
+	local d = don
+	if d and d.trangThai == "cho" then
+		donYeuCau:FireServer("BoQua", d.id)
+		anDon()
+	end
+end
+nutBoQua.Activated:Connect(boQuaDon)
+
+-- bấm Nhận: xin server; server trả "DaNhan" mới bắt đầu chỉ đường
 local function nhanDon()
-	if not don or don.trangThai ~= "cho" then
+	local d = don
+	if not d or d.trangThai ~= "cho" or os.clock() < d.choServer then
 		return
 	end
-	don.trangThai = "toiQuan"
-	don.tgBatDau = os.clock()
+	d.choServer = os.clock() + 2
+	donYeuCau:FireServer("Nhan", d.id)
+end
+nutNhan.Activated:Connect(nhanDon)
+
+local function batDauChayDon(d: Don, chuoi: number)
+	d.trangThai = "toiQuan"
+	d.tgBatDau = os.clock()
+	d.choServer = 0
+	GD.boQuaLien = 0
 	hangNut.Visible = false
+	nutHuy.Visible = true
+	nutHuy.Text = "Hủy đơn"
 	kyHieuDich = "📦"
 	tuXuLyDen = true
 	GD.moRong, GD.moDen, GD.daBaoTre = false, os.clock() + 4, false -- mở đầy đủ 4 giây rồi tự thu gọn
-	datDiemDen(don.quanRa)
+	GD.cuaDich = d.quan -- cửa quán: để giọng đọc báo "quán ở bên trái / phải"
+	GD.giong.NapSan()
+	GD.giong.Noi("bat_dau")
+	datDiemDen(d.quanRa)
+	if chuoi >= 2 then
+		GD.ship.Nhac(if chuoi >= 5 then "🔥 Chuỗi 5 đơn: đơn này +10% tiền công!" else "🔥 Chuỗi " .. chuoi .. " đơn")
+	end
 end
-nutNhan.Activated:Connect(nhanDon)
+
+nutHuy.Activated:Connect(function()
+	local d = don
+	if not d or (d.trangThai ~= "toiQuan" and d.trangThai ~= "diGiao") then
+		return
+	end
+	if os.clock() > d.xacNhanHuy then
+		d.xacNhanHuy = os.clock() + 3
+		nutHuy.Text = "Chắc chắn hủy? Mất chuỗi + 60 giây không có đơn"
+		task.delay(3, function()
+			if don == d and os.clock() >= d.xacNhanHuy then
+				nutHuy.Text = "Hủy đơn"
+			end
+		end)
+		return
+	end
+	donYeuCau:FireServer("Huy", d.id)
+end)
+
 nutThuGon.Activated:Connect(function()
 	if don and don.trangThai == "xong" then
 		anDon() -- biên nhận: "Đóng"
@@ -1880,7 +1723,78 @@ nutThuGon.Activated:Connect(function()
 		GD.moRong, GD.moDen = false, 0
 	end
 end)
--- máy tính: phím O = gọi đơn thử, phím N = nhận đơn đang nổ
+
+-- tin từ server
+donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
+	local d = don
+	if loai == "No" then
+		hienDonNo(a)
+	elseif loai == "HetGio" or loai == "Rut" then
+		if d and d.id == a and d.trangThai == "cho" then
+			anDon()
+			if loai == "HetGio" then
+				-- bỏ qua 3 đơn liền: nhắc nhẹ cách nghỉ nhận đơn (không phạt gì, #91)
+				GD.boQuaLien = (GD.boQuaLien or 0) + 1
+				if GD.boQuaLien >= 3 then
+					GD.boQuaLien = 0
+					GD.ship.Nhac("Đang bận? Chạm chấm xanh ở 📱 để nghỉ nhận đơn")
+				end
+			end
+		end
+	elseif loai == "DaNhan" then
+		if d and d.id == a and d.trangThai == "cho" then
+			batDauChayDon(d, b)
+		end
+	elseif loai == "DaHuy" then
+		if d and d.id == a then
+			anDon()
+			GD.ship.Nhac("Đã hủy đơn · 60 giây nữa mới có đơn mới")
+		end
+	elseif loai == "DaLay" then
+		if d and d.id == a and d.trangThai == "toiQuan" then
+			d.trangThai = "diGiao"
+			d.choServer = 0
+			d.vach = if b >= 0 then b else d.soVach
+			ganCuaDiBo = nil
+			kyHieuDich = "🏠"
+			GD.moRong, GD.moDen = false, os.clock() + 4 -- đã lấy hàng: mở thẻ 4 giây cho thấy nơi giao
+			GD.cuaDich = d.nhaKhach
+			datDiemDen(d.nhaRa)
+		end
+	elseif loai == "Vach" then
+		if d and d.id == a then
+			d.vach = b
+			GD.ship.Nhac(if b <= 0 then "💔 Hàng bị hư rồi (−15%)" else "⚠️ Mạnh tay quá! Còn " .. b .. " vạch an toàn")
+		end
+	elseif loai == "DaGiao" then
+		if d and d.id == a then
+			d.trangThai = "xong"
+			nutHanhDong.Visible = false
+			nutHuy.Visible = false
+			theDon.Visible, GD.theDonGon.Visible = true, false -- biên nhận luôn hiện đầy đủ
+			hangNut.Visible = false
+			nutThuGon.Visible = true
+			nutThuGon.Text = "Đóng"
+			huyChiDuong()
+			tuXuLyDen = true
+			chuTieuDe.Text = "✅ Giao thành công · +" .. DonVi.DinhDangTien(b.tong)
+			chuNoiDung.Text = b.ten .. "\n" .. table.concat(b.dong, "\n")
+			chuTrangThai.Text = "Đã cộng vào ví · số dư " .. DonVi.DinhDangTien(nguoiChoi:GetAttribute("Tien") or 0)
+			task.delay(10, function()
+				if don == d then
+					anDon()
+				end
+			end)
+		end
+	elseif loai == "Loi" then
+		if d and (a == "" or d.id == a) then
+			d.choServer = 0
+			d.tgDung = 0
+		end
+		GD.ship.Nhac("⚠️ " .. tostring(b))
+	end
+end)
+
 -- máy tính: phím G = bật / tắt Ga giới hạn
 ContextActionService:BindAction("LaiThu_GaGioiHan", function(_, trangThai: Enum.UserInputState): Enum.ContextActionResult
 	if trangThai == Enum.UserInputState.Begin and dangLai then
@@ -1888,28 +1802,51 @@ ContextActionService:BindAction("LaiThu_GaGioiHan", function(_, trangThai: Enum.
 	end
 	return Enum.ContextActionResult.Pass
 end, false, Enum.KeyCode.G)
-ContextActionService:BindAction("LaiThu_DonThu", function(ten: string, trangThai: Enum.UserInputState): Enum.ContextActionResult
-	if trangThai == Enum.UserInputState.Begin and dangLai and GD.dev then
-		if ten == "LaiThu_DonThu" then
-			if not (don and don.trangThai ~= "cho") then noDon() end
-		end
+-- công cụ thử: nhắc ngắn khi bấm phím thử sai lúc (vd đang đi bộ)
+local function nhacThu(chu: string)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", { Title = "🛠 Đơn thử", Text = chu, Duration = 3 })
+	end)
+end
+-- xin server nổ đơn ngay (chỉ Studio / chủ game; server kiểm tra lại)
+local function goiDonThu()
+	if not dangLai then
+		nhacThu("Lên xe trước (phím L) rồi bấm O")
+		return
 	end
-	return Enum.ContextActionResult.Pass
-end, false, Enum.KeyCode.O)
+	if don and don.trangThai ~= "cho" and don.trangThai ~= "xong" then
+		nhacThu("Đang chạy đơn: giao xong hoặc Hủy đơn trước")
+		return
+	end
+	if don and don.trangThai == "xong" then
+		anDon()
+	end
+	donYeuCau:FireServer("GoiThu")
+end
+-- Phím O (Studio / chủ game): nghe thẳng bàn phím vì camera có sẵn của Roblox cũng giành phím O (thu nhỏ).
+GD.cam.boQuaPhimO = GD.dev
+UserInputService.InputBegan:Connect(function(input: InputObject)
+	if input.KeyCode ~= Enum.KeyCode.O or not GD.dev or UserInputService:GetFocusedTextBox() then
+		return
+	end
+	goiDonThu()
+end)
+-- Phím N: nhận đơn đang nổ (cho máy tính; điện thoại bấm nút "Nhận đơn")
 ContextActionService:BindAction("LaiThu_NhanDon", function(_, trangThai: Enum.UserInputState): Enum.ContextActionResult
-	if trangThai == Enum.UserInputState.Begin and dangLai and GD.dev then
-		nhanDon()
+	if trangThai == Enum.UserInputState.Begin then
+		if don and don.trangThai == "cho" then
+			nhanDon()
+		elseif GD.dev then
+			nhacThu("Chưa có đơn đang nổ")
+		end
 	end
 	return Enum.ContextActionResult.Pass
 end, false, Enum.KeyCode.N)
 
 local nutDonThu = nutMenuCon("NutDonThu", "📦 Đơn thử", 0, Color3.fromRGB(232, 89, 12))
 nutDonThu.Activated:Connect(function()
-	if don and don.trangThai ~= "cho" then
-		menu.Visible = false
-		return
-	end
-	noDon()
+	menu.Visible = false
+	goiDonThu()
 end)
 
 -- đỗ xe gần cửa, đi bộ vào được: cách cửa dưới ~21 m đường thẳng và không có nhà chắn giữa xe với cửa.
@@ -1940,7 +1877,7 @@ do
 	end
 end
 
--- mỗi khung: đếm giờ, kiểm tra tới quán / tới nhà khách (dừng xe gần điểm ~1 giây)
+-- mỗi khung: đếm giờ, kiểm tra tới quán / tới nơi giao (dừng xe gần điểm ~0,6 giây) rồi xin server xác nhận
 local function capNhatDonThu(dt: number)
 	ganCuaDiBo = nil
 	local d = don
@@ -1951,8 +1888,8 @@ local function capNhatDonThu(dt: number)
 	if d.trangThai == "cho" then
 		local con = 15 - (os.clock() - d.tgBatDau)
 		chuTrangThai.Text = string.format("Còn %d giây để nhận", math.max(0, math.ceil(con)))
-		if con <= 0 then
-			anDon() -- hết giờ: đơn tự bỏ qua, không bị trừ uy tín
+		if con <= -2 then
+			anDon() -- server đã báo hết giờ (phòng khi mất tin)
 		end
 		return
 	end
@@ -1966,7 +1903,8 @@ local function capNhatDonThu(dt: number)
 		local cua = if d.trangThai == "toiQuan" then d.quan else d.nhaKhach
 		ganCuaDiBo = khoangDiBo(p, cua, dich)
 		local gan = conLaiTuyen < 30 or math.min((p - dich).Magnitude, (p - dichDuong).Magnitude) < 25 or ganCuaDiBo ~= nil
-		nutHanhDong.Visible = gan
+		local dangCho = os.clock() < d.choServer
+		nutHanhDong.Visible = gan and not dangCho
 		nutHanhDong.Text = if d.trangThai == "toiQuan" then "📦 Lấy hàng" else "🏠 Giao hàng"
 		if gan and bamHanhDong then
 			d.tgDung = 99
@@ -1977,8 +1915,9 @@ local function capNhatDonThu(dt: number)
 		end
 		local mau = if daChay > d.tgChoPhep then "#C0392B" else "#107850"
 		local loi = if d.trangThai == "toiQuan" then "Tới quán lấy hàng" else "Đang giao tới " .. d.khach
-		chuTrangThai.Text = string.format('%s · <font color="%s">%s / %s</font>%s', loi, mau,
-			DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), if gan then "\nDừng xe để " .. (if d.trangThai == "toiQuan" then "lấy hàng" else "giao hàng") else "")
+		chuTrangThai.Text = string.format('%s · <font color="%s">%s / %s</font>%s%s', loi, mau,
+			DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), vachChu(d),
+			if gan then "\nDừng xe để " .. (if d.trangThai == "toiQuan" then "lấy hàng" else "giao hàng") else "")
 		-- thẻ thu gọn: 2 dòng (tới đâu · còn bao xa · còn bao lâu); trễ giờ lần đầu thì tự mở thẻ đầy đủ 4 giây
 		local conGio = d.tgChoPhep - daChay
 		if conGio < 0 and not GD.daBaoTre then
@@ -1992,55 +1931,16 @@ local function capNhatDonThu(dt: number)
 			local quang = if conLaiTuyen < math.huge then DonVi.DinhDangKhoangCach(conLaiTuyen) .. " · " else ""
 			local gio = if conGio >= 0 then '<font color="#107850">còn ' .. DonVi.DinhDangThoiGian(conGio) .. "</font>"
 				else '<font color="#C0392B">trễ ' .. DonVi.DinhDangThoiGian(-conGio) .. "</font>"
-			GD.chuGon.Text = dong1 .. "\n" .. quang .. gio .. "  ›"
+			GD.chuGon.Text = dong1 .. "\n" .. quang .. gio .. vachChu(d) .. "  ›"
 		end
 		bamHanhDong = false
-		if d.tgDung > 0.6 then
+		if d.tgDung > 0.6 and not dangCho then
 			d.tgDung = 0
-			nutHanhDong.Visible = false
-			if d.trangThai == "toiQuan" then
-				d.trangThai = "diGiao"
-				ganCuaDiBo = nil
-				d.tgLay = daChay
-				kyHieuDich = "🏠"
-				GD.moRong, GD.moDen = false, os.clock() + 4 -- đã lấy hàng: mở thẻ 4 giây cho thấy nơi giao
-				datDiemDen(d.nhaRa)
-			else
-				d.trangThai = "xong"
-				theDon.Visible, GD.theDonGon.Visible = true, false -- biên nhận luôn hiện đầy đủ
-				nutThuGon.Text = "Đóng"
-				huyChiDuong()
-				tuXuLyDen = true
-				-- biên nhận: từng dòng tiền công (D5) — chỉ để xem, không cộng vào ví
-				local tiLe = daChay / d.tgChoPhep
-				local heSoGio, tenGio = 1.0, "Đúng giờ ×1,00"
-				if tiLe <= 0.75 then heSoGio, tenGio = 1.15, "Giao nhanh ×1,15"
-				elseif tiLe <= 1 then heSoGio, tenGio = 1.0, "Đúng giờ ×1,00"
-				elseif tiLe <= 1.5 then heSoGio, tenGio = 0.8, "Trễ ×0,80"
-				else heSoGio, tenGio = 0.5, "Trễ nhiều ×0,50" end
-				local km = DonVi.StudsSangKm(d.quangGiao)
-				local xa = if km >= 1 then "×1,20" elseif km >= 0.5 then "×1,10" else "×1,00"
-				local tong = lamTron100(d.tienCongGoc * heSoGio)
-				local tbKmh = DonVi.StudsGiaySangKmh((d.quangToiQuan + d.quangGiao) / math.max(daChay, 1))
-				chuTieuDe.Text = "✅ Giao thành công · " .. DonVi.DinhDangTien(tong)
-				chuNoiDung.Text = string.format(
-					"Phí cơ bản 7.500đ + %s × 32.000đ/km\nLoại hàng %s ×%s · Đường xa %s · %s\n\nTới quán %s · Giao %s\nThời gian %s / cho phép %s · TB %d km/h",
-					DonVi.DinhDangKhoangCach(d.quangGiao), d.loaiHang, string.format("%.1f", d.heSo):gsub("%.", ","), xa, tenGio,
-					DonVi.DinhDangKhoangCach(d.quangToiQuan), DonVi.DinhDangKhoangCach(d.quangGiao),
-					DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), math.floor(tbKmh + 0.5))
-				chuTrangThai.Text = "(Đơn thử: chỉ để xem, không cộng tiền)"
-				print(string.format("[DonThu] %s → %s | giao %.2f km | %s / %s | %s", d.tenQuan, d.diaChi, km,
-					DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), DonVi.DinhDangTien(tong)))
-				task.delay(10, function()
-					if don == d then
-						anDon()
-					end
-				end)
-			end
+			d.choServer = os.clock() + 3 -- chờ server trả lời (DaLay / DaGiao / Loi)
+			donYeuCau:FireServer(if d.trangThai == "toiQuan" then "LayHang" else "GiaoHang", d.id)
 		end
 	end
 end
-
 
 -- ===================== CSGT THỬ: LỖI ĐI NGƯỢC CHIỀU (quyết định #63) =====================
 -- Chỉ để thử cảm giác ở bước 1.8, chạy ở máy người chơi. Bản thật (Giai đoạn 4): đội tuần tra do server điều khiển,
@@ -2336,8 +2236,10 @@ end
 local function hienDieuKhien(hien: boolean)
 	nutLai.Visible = not hien
 	GD.nutCoi.Visible, GD.nutXuongNhanh.Visible = hien, hien
-	nutMenu.Visible, oTenPho.Visible, dongHoKhung.Visible = hien, hien, hien
-	banDoNho.Visible, nhanBanDo.Visible = hien, hien
+	nutMenu.Visible, oTenPho.Visible, dongHoKhung.Visible = hien and GD.dev, hien, hien
+	-- bản đồ nhỏ hiện cả khi đi bộ (đi bộ vào cửa giao hàng, đi tìm xe) (#87)
+	banDoNho.Visible, nhanBanDo.Visible = true, true
+	banDoNho.BackgroundTransparency = if hien then 0.12 else 0.3
 	if not hien then
 		anDon()
 	end
@@ -2695,7 +2597,9 @@ local function capNhat(dt: number)
 	if gioiHan and not GD.gaGioiHan and kmh > gioiHan + 0.5 then
 		if not GD.daVuot then
 			GD.daVuot = true
-			tiengVuot:Play()
+			if nguoiChoi:GetAttribute("CaiDat_TiengVuot") ~= false then
+				tiengVuot:Play()
+			end
 		end
 	elseif not gioiHan or kmh <= gioiHan - 2 then
 		GD.daVuot = false
@@ -2757,8 +2661,17 @@ local function dungLai()
 		hum.Sit = false
 		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 		if hrpXuong and hum.Health > 0 then
-			-- bước xuống bên trái xe như ngoài đời (không đứng chồng lên xe)
-			hrpXuong.CFrame = hrpXuong.CFrame * CFrame.new(-3.5, 0, 0)
+			-- bước xuống bên trái xe như ngoài đời (không đứng chồng lên xe). Phải CHỜ server tháo xe khỏi người
+			-- (xe rời khỏi nhân vật) rồi mới bước: bước sớm thì máy mình kéo cả xe theo, xe và chân chống lệch nhau.
+			task.spawn(function()
+				local batDau = os.clock()
+				while nv and nv:FindFirstChild("XeCuaToi") and os.clock() - batDau < 1.5 do
+					task.wait()
+				end
+				if not dangLai and hrpXuong.Parent and hum.Health > 0 then
+					hrpXuong.CFrame = hrpXuong.CFrame * CFrame.new(-3.5, 0, 0)
+				end
+			end)
 		end
 	end
 	GD.xang.KetThuc()
@@ -2857,13 +2770,14 @@ nguoiChoi:GetAttributeChangedSignal("XeMau"):Connect(function()
 end)
 
 -- "Dựng lại xe": nhấc xe lên 4 studs, quay ngược 180° để thoát chỗ kẹt
-nutDung.Activated:Connect(function()
+function GD.dungLaiXe()
 	if dangLai then
 		vanToc = 0
 		huong += math.pi
 		viTri += Vector3.new(0, 4, 0)
 	end
-end)
+end
+nutDung.Activated:Connect(GD.dungLaiXe)
 
 -- dịch chuyển tới trước một điểm chức năng (số điểm trong Shared/DiemKhu1), đứng cách mặt tiền 12 studs
 local function dichChuyenToiDiem(soDiem: number)
@@ -2953,3 +2867,46 @@ GD.xeDo.KhoiTao({
 		return dangLai
 	end,
 })
+
+-- App Ship Phố (#87): điện thoại, bản đồ lớn, thu nhập, cài đặt nhanh
+GD.ship.KhoiTao({
+	gui = gui,
+	GD = GD,
+	ho = BDN.ho,
+	layViTri = function(): (Vector3, number)
+		if dangLai then
+			return viTri, huong
+		end
+		local nv = nguoiChoi.Character
+		local h = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not h then
+			return viTri, huong
+		end
+		local lv = h.CFrame.LookVector
+		return h.Position, math.atan2(-lv.X, -lv.Z)
+	end,
+	layTuyen = function(): ({ any }, Vector2?, string)
+		return tuyen, diemDen, kyHieuDich
+	end,
+	batTatGa = batTatGaGioiHan,
+	dungLaiXe = GD.dungLaiXe,
+	giongDoc = GD.giong,
+})
+
+-- Bản đồ nhỏ lúc đi bộ: vẽ theo vị trí nhân vật, xoay theo hướng camera (#87)
+RunService.Heartbeat:Connect(function(dt: number)
+	if dangLai or not banDoNho.Visible then
+		return
+	end
+	local nv = nguoiChoi.Character
+	local h = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local cam = workspace.CurrentCamera
+	if h and cam then
+		local lv = cam.CFrame.LookVector
+		capNhatBanDoNho(dt, h.Position.X, h.Position.Z, math.atan2(-lv.X, -lv.Z))
+	end
+end)
+
+-- ===== Nhận đơn / nghỉ (#91) =====
+-- Server (OrderService) tự nổ đơn khi đủ điều kiện; máy người chơi chỉ báo "đang nghỉ" khi chạm chấm xám ở 📱.
+GD.nghiDon = false -- mỗi lần vào game mặc định đang nhận đơn (không lưu)

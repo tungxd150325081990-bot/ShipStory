@@ -43,6 +43,7 @@ CameraXe.tuDoiNgo = true -- tự đổi sang góc ngõ (chỉ khi mức Tự đ�
 CameraXe.yaw = 0 -- góc camera đang dùng (đuổi theo hướng xe) — bản đồ nhỏ, chỉ đường dùng góc này
 CameraXe.goc = "Pho" -- góc đang dùng: "Pho" / "Ngo" / "Gan" / "Xa"
 CameraXe.zoom = 1
+CameraXe.boQuaPhimO = false -- true: phím O đang dùng việc khác (công cụ thử "đơn thử" trong Studio) → O không thu nhỏ
 CameraXe.boQuaChum = nil :: (() -> boolean)? -- trả true thì bỏ qua chụm 2 ngón (vd đang giữ cần lái)
 
 local hoatDong = false
@@ -148,6 +149,14 @@ function CameraXe.CapNhat(dt: number, viTriXe: Vector3, huong: number, tiLeTocDo
 	local cam = workspace.CurrentCamera
 	if not (cam and hoatDong) then
 		return
+	end
+	-- phím I / O giữ để phóng to / thu nhỏ (giống camera đi bộ của Roblox), khoảng 0,7× – 1,4×
+	if not UserInputService:GetFocusedTextBox() then
+		local vao = UserInputService:IsKeyDown(Enum.KeyCode.I)
+		local ra = UserInputService:IsKeyDown(Enum.KeyCode.O) and not CameraXe.boQuaPhimO
+		if vao ~= ra then
+			CameraXe.zoom = math.clamp(CameraXe.zoom * (1 + (if vao then -1.2 else 1.2) * dt), ZOOM_MIN, ZOOM_MAX)
+		end
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
 

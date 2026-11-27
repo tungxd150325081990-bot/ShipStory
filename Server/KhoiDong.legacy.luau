@@ -25,6 +25,10 @@ DuLieuNguoiChoi.BatDau()
 local XeService = require(ServerModules:WaitForChild("XeService"))
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe"))
 
+-- Giai đoạn 3 (bước 3.6, #93): đơn hàng thật — server phát đơn, kiểm tra lấy / giao, trả tiền
+local OrderService = require(ServerModules:WaitForChild("OrderService"))
+OrderService.BatDau()
+
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
 local function kiemTra(ten: string, dung: boolean)
@@ -65,6 +69,7 @@ local function kiemTraXe()
 	kiemTra("Mọi xe dùng 1 trong 3 khung", khungDung)
 	kiemTra("Xe tặng người mới là xe đạp 0đ", (ThongSoXe.Lay("ChienMaCuaBo") :: any).gia == 0)
 	kiemTra("XeService sẵn sàng", typeof(XeService.DangLai) == "function")
+	kiemTra("OrderService: có nhà khách để giao (" .. OrderService.SO_NHA .. ")", OrderService.SO_NHA > 1000)
 end
 
 local function kiemTraViTien(player: Player)
