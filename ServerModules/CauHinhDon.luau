@@ -55,6 +55,7 @@ C.QUAN_GAN_NHAT = 60 -- studs: không ra đơn ở quán ngay dưới chân
 -- ===== Thời gian cho phép (#78): Σ đoạn ÷ min(tốc độ xe, giới hạn phố) × 1,4 + 30 giây =====
 C.HE_SO_THOI_GIAN = 1.4
 C.CONG_THEM_GIAY = 30
+C.THEM_GIAY_DI_BO = 40 -- 3.8 (#98): xuống xe đi bộ tới cửa quán + cửa nhà khách (~20 giây mỗi đầu)
 C.DUNG_GIO = { -- (tỉ lệ thời gian đã dùng ≤ …, hệ số, tên) — D5.4
 	{ 0.75, 1.15, "Giao nhanh" },
 	{ 1.0, 1.0, "Đúng giờ" },
@@ -79,10 +80,25 @@ C.KHOA_SAU_HUY = 60 -- hủy đơn đã nhận: 60 giây không có đơn mới
 C.CHUOI_DU = 5 -- nhận liên tiếp 5 đơn…
 C.THUONG_CHUOI = 1.1 -- …đơn thứ 5 được +10%
 
+-- ===== Chợ đơn (#97): danh sách riêng từng người để tự chọn =====
+C.SO_DON_CHO = 5 -- số đơn trong chợ
+C.HET_HAN_CHO_TU, C.HET_HAN_CHO_DEN = 150, 210 -- mỗi đơn ở chợ khoảng 3 phút (lệch nhau để không hết hạn cùng lúc)
+C.CHO_LAM_MOI = 10 -- giây: bấm "Làm mới" tối đa 1 lần / 10 giây
+C.CHO_XEM_CACH = 2 -- giây: client xin danh sách tối đa 1 lần / 2 giây
+
 -- ===== Kiểm tra lấy / giao (chống hack, D5.12) =====
-C.KC_TOI_CUA = 80 -- studs ≈ 22 m: phải đứng trong tầm này quanh cửa quán / nhà khách (#64 đỗ gần cửa ≤ 21 m)
-C.KC_TOI_DUONG = 35 -- hoặc trong tầm này quanh điểm trên đường trước cửa
+C.KC_TOI_CUA = 80 -- (cũ, trước 3.8 — không dùng nữa) studs ≈ 22 m: phải đứng trong tầm này quanh cửa quán / nhà khách (#64 đỗ gần cửa ≤ 21 m)
+C.KC_TOI_DUONG = 35 -- (cũ, không dùng nữa) hoặc trong tầm này quanh điểm trên đường trước cửa
 C.NHANH_TOI_DA = 1.25 -- không thể đi nhanh hơn tốc độ tối đa của xe × 1,25 (trừ hao)
+-- 3.8 (#98): lấy / giao phải XUỐNG XE, đứng ở vòng sáng trước cửa
+C.KC_GOI_CUA = 14 -- studs ≈ 4 m quanh chỗ đứng trước cửa (client hiện nút khi ≤ 10 studs; trừ hao trễ mạng)
+C.DI_BO_NANG = 0.8 -- ôm hàng ⚖️ nặng / 📦 cồng kềnh: đi bộ chậm còn 80%
+-- 3.8 phần 2 (#100): giao tận tầng nhà tập thể
+C.TI_LE_LEN_TANG = 0.10 -- ~10% đơn giao lên phòng trên tầng (nếu có phòng hợp quãng đường)
+C.THEM_TIEN_MOI_TANG = 0.05 -- từ tầng 2: mỗi tầng +5% tiền công (tầng 3 = +10%)
+C.THEM_GIAY_MOI_TANG = 20 -- giây thêm vào thời gian cho phép cho mỗi tầng phải leo
+C.KC_GOI_CUA_PHONG = 6 -- studs ≈ 1,7 m quanh chỗ đứng trước cửa phòng (phòng cách nhau 11 studs)
+C.TANG_HRP_TU, C.TANG_HRP_DEN = 1, 5.5 -- studs: HumanoidRootPart cao hơn mặt sàn hành lang trong khoảng này = đang đứng đúng tầng (đứng thẳng ≈ 3)
 
 C.TEN_KHACH = { "Chị Lan", "Anh Tuấn", "Cô Mai", "Bác Hùng", "Em Linh", "Anh Minh", "Chị Hoa", "Chú Bình", "Bạn Nam", "Cô Thảo",
 	"Anh Dũng", "Chị Ngọc", "Bác Hưng", "Em Vy", "Cô Hằng", "Chú Tâm" }

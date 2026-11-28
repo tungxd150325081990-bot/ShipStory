@@ -18,7 +18,9 @@ SuaNha.bo = {
 
 -- Dời / xoay nhà: [mã nhà] = { dichX, dichZ, xoayDo }
 -- Ví dụ: SuaNha.doi = { [28847036] = { 5, 0, 0 } }  -- dời sang phía Đông 5 studs
-SuaNha.doi = {} :: { [number]: { number } }
+SuaNha.doi = {
+	[1234095154] = { -0.5, -8, 0 }, -- nhà số 7 Ngô Quyền lấn vào lồng cầu thang tập thể số 9 Ngô Quyền → dời dọc phố 8 studs (#101, 28/11)
+} :: { [number]: { number } }
 
 -- Đổi số nhà: [mã nhà] = "số mới"
 -- Ví dụ: SuaNha.soNha = { [28847036] = "12A" }

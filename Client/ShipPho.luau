@@ -1,7 +1,8 @@
 --!strict
 -- ShipPho (ModuleScript, StarterPlayerScripts/Client) — bước 3.5 (#87): app "Ship Phố" trên điện thoại của shipper
--- Khung điện thoại dọc ở bên phải màn hình (vẫn thấy phố), 4 tab:
---   🛵 Đơn      — khung chờ; đơn nổ 15 giây + Chợ đơn làm ở bước 3.6–3.7.
+-- Khung điện thoại dọc ở bên phải màn hình (vẫn thấy phố), 5 tab:
+--   🛵 Đơn      — thẻ đơn đầy đủ khi đang có đơn (#96), công tắc nhận đơn.
+--   🏪 Chợ đơn  — danh sách ~5 đơn riêng của mình để tự chọn (#97); server giữ danh sách, client chỉ gửi mã đơn.
 --   🗺️ Bản đồ   — bản đồ Khu 1: kéo để di chuyển, chụm 2 ngón / lăn chuột để phóng to; mũi tên vị trí, 🛵 chỗ xe đỗ,
 --                tuyến chỉ đường + ghim 📦 / 🏠; chạm biểu tượng để xem tên + địa chỉ (không đặt điểm đến, #64).
 --                Nền: 4 ô ảnh vẽ sẵn nếu đã có trong Shared/MaTaiNguyen (#42), chưa có thì vẽ bằng nét.
@@ -27,7 +28,7 @@ local nguoiChoi = Players.LocalPlayer
 type DiemTuyen = { p: Vector2, ten: string }
 type NgCanh = {
 	gui: ScreenGui,
-	GD: any, -- GD.gaGioiHan, GD.doiGocNhin(), GD.cam, GD.tuyenDoi
+	GD: any, -- GD.gaGioiHan, GD.doiGocNhin(), GD.cam, GD.tuyenDoi, GD.quangDaDi
 	ho: { number }, -- đường bờ Hồ Gươm (x1, z1, x2, z2…)
 	layViTri: () -> (Vector3, number), -- vị trí người / xe và hướng (radian, cùng quy ước xe: trước = (-sin, -cos))
 	layTuyen: () -> ({ DiemTuyen }, Vector2?, string), -- tuyến chỉ đường, điểm đến, ký hiệu 📦 / 🏠
@@ -116,6 +117,14 @@ local function net(cha: Instance, x1: number, y1: number, x2: number, y2: number
 	return f
 end
 
+-- đặt lại vị trí / độ dài 1 nét đã có (dùng khi cắt bớt đoạn tuyến đã đi)
+local function datNet(f: Frame, x1: number, y1: number, x2: number, y2: number, day: number)
+	local dx, dy = x2 - x1, y2 - y1
+	f.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
+	f.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + day * 0.6, day)
+	f.Rotation = math.deg(math.atan2(dy, dx))
+end
+
 -- ===================== BẢN ĐỒ =====================
 -- toạ độ thế giới (x, z) → px trên "tờ bản đồ" (trước khi phóng to): px = (x − minX) · TI_LE
 local TI_LE = 0.16 -- px / stud ở mức phóng 1 (Khu 1 rộng ≈ 6.250 studs → ≈ 1.000 px)
@@ -136,7 +145,20 @@ local BD = {
 	daVe = false,
 	tuyenDoi = -1,
 	soDiemTuyen = 0,
+	doanTuyen = {} :: { { vien: Frame, loi: Frame, a: Vector2, b: Vector2, s0: number, s1: number } },
+	sDaVe = -1, -- quãng đã đi lúc cắt tuyến lần trước
+	-- bản đồ xoay theo hướng nhìn, giống hệt bản đồ nhỏ (#95): phía trước luôn ở trên
+	goc = 0, -- radian, cùng quy ước bản đồ nhỏ (xoay theo chiều kim đồng hồ)
+	gocChu = 999, -- góc (độ) lúc lật tên phố lần trước
+	nhanPho = {} :: { { t: TextLabel, g0: number } },
+	diem = {} :: { { b: TextButton, x: number, z: number } },
 }
+
+-- xoay 1 véc-tơ trên màn hình theo góc bản đồ
+local function xoay(dx: number, dy: number): (number, number)
+	local c, sn = math.cos(BD.goc), math.sin(BD.goc)
+	return dx * c - dy * sn, dx * sn + dy * c
+end
 local ZOOM_MIN, ZOOM_MAX = 0.6, 4
 
 -- biểu tượng điểm chức năng theo tên / nhóm (DiemKhu1)
@@ -276,19 +298,19 @@ local function veNen(to: Frame)
 			t.TextStrokeTransparency = 0.3
 			t.ZIndex = 4
 			t.Parent = to
+			table.insert(BD.nhanPho, { t = t, g0 = goc })
 		end
 	end
 end
 
-local function veDiem(to: Frame)
+-- biểu tượng điểm nằm ở lớp riêng KHÔNG xoay (luôn đứng thẳng, chạm đúng chỗ); vị trí đặt lại khi bản đồ dịch / xoay
+local function veDiem(lop: Frame)
 	for _, d in DiemKhu1.diem do
 		local ky = kyHieuDiem(d)
 		if ky then
-			local x, y = px(d[6], d[7])
 			local b = Instance.new("TextButton")
 			b.Name = "Diem" .. d[1]
 			b.AnchorPoint = Vector2.new(0.5, 0.5)
-			b.Position = UDim2.fromOffset(x, y)
 			b.Size = UDim2.fromOffset(11, 11)
 			b.BackgroundColor3 = Color3.new(1, 1, 1)
 			b.BackgroundTransparency = 0.1
@@ -296,8 +318,9 @@ local function veDiem(to: Frame)
 			b.TextSize = 7
 			b.ZIndex = 5
 			b.AutoButtonColor = false
-			b.Parent = to
+			b.Parent = lop
 			bo(b, 6)
+			table.insert(BD.diem, { b = b, x = d[6], z = d[7] })
 			b.Activated:Connect(function()
 				ui.thongTin.Text = string.format("%s %s · %s", ky, tostring(d[3]), tostring(d[12] or ""))
 				ui.thongTin.Visible = true
@@ -321,11 +344,24 @@ local function veTuyen()
 	local noi = Instance.new("Folder")
 	noi.Name = "Tuyen"
 	noi.Parent = ui.to
+	-- nhớ từng đoạn + quãng tích lũy để ẩn phần đã đi (giống bản đồ nhỏ, #77)
+	table.clear(BD.doanTuyen)
+	BD.sDaVe = -1
+	local sTich = 0
 	for k = 1, #tuyen - 1 do
-		local x1, y1 = px(tuyen[k].p.X, tuyen[k].p.Y)
-		local x2, y2 = px(tuyen[k + 1].p.X, tuyen[k + 1].p.Y)
-		net(noi, x1, y1, x2, y2, 7, Color3.new(1, 1, 1), 6)
-		net(noi, x1, y1, x2, y2, 4.5, MAU.xanh, 7)
+		local a, b = tuyen[k].p, tuyen[k + 1].p
+		local x1, y1 = px(a.X, a.Y)
+		local x2, y2 = px(b.X, b.Y)
+		local dai = (b - a).Magnitude
+		table.insert(BD.doanTuyen, {
+			vien = net(noi, x1, y1, x2, y2, 7, Color3.new(1, 1, 1), 6),
+			loi = net(noi, x1, y1, x2, y2, 4.5, MAU.xanh, 7),
+			a = a,
+			b = b,
+			s0 = sTich,
+			s1 = sTich + dai,
+		})
+		sTich += dai
 	end
 	if diemDen then
 		ui.ghimDen.Text = kyHieu
@@ -335,26 +371,99 @@ local function veTuyen()
 	end
 end
 
--- đặt tờ bản đồ sao cho điểm `BD.tam` nằm giữa khung
-local daDat = { x = math.huge, y = math.huge, z = 0 }
-local function datViTriTo()
-	local tx, ty = px(BD.tam.X, BD.tam.Y)
-	-- chỉ đổi khi thật sự xê dịch (tờ bản đồ có vài nghìn nét, đặt lại mỗi khung hình thì tốn máy điện thoại)
-	if math.abs(tx - daDat.x) > 0.2 or math.abs(ty - daDat.y) > 0.2 or BD.zoom ~= daDat.z then
-		daDat.x, daDat.y, daDat.z = tx, ty, BD.zoom
-		ui.to.Position = UDim2.new(0.5, -tx * BD.zoom, 0.5, -ty * BD.zoom)
-		ui.scale.Scale = BD.zoom
+-- ẩn phần tuyến đã đi qua: chỉ còn đoạn từ chỗ xe tới điểm đến
+local function catTuyenDaDi(sDaDi: number)
+	if math.abs(sDaDi - BD.sDaVe) < 1 then
+		return -- xê dịch chưa tới 1 stud thì thôi, đỡ tốn máy
+	end
+	BD.sDaVe = sDaDi
+	for _, d in BD.doanTuyen do
+		if d.s1 <= sDaDi then
+			d.vien.Visible, d.loi.Visible = false, false
+		else
+			d.vien.Visible, d.loi.Visible = true, true
+			local a = d.a
+			if d.s0 < sDaDi and d.s1 > d.s0 then -- đoạn đang đi: bắt đầu từ chỗ xe
+				a = d.a + (d.b - d.a) * ((sDaDi - d.s0) / (d.s1 - d.s0))
+			end
+			local x1, y1 = px(a.X, a.Y)
+			local x2, y2 = px(d.b.X, d.b.Y)
+			datNet(d.vien, x1, y1, x2, y2, 7)
+			datNet(d.loi, x1, y1, x2, y2, 4.5)
+		end
 	end
 end
 
--- toạ độ thế giới → px trong khung (cho các dấu không phóng theo zoom: mũi tên, 🛵, ghim)
-local function lenKhung(x: number, z: number): UDim2
+-- đặt tờ bản đồ sao cho điểm `BD.tam` nằm giữa khung
+-- toạ độ thế giới → độ lệch (px) so với giữa khung, đã xoay theo bản đồ
+local function lechKhung(x: number, z: number): (number, number)
 	local ax, ay = px(x, z)
 	local tx, ty = px(BD.tam.X, BD.tam.Y)
-	return UDim2.new(0.5, (ax - tx) * BD.zoom, 0.5, (ay - ty) * BD.zoom)
+	return xoay((ax - tx) * BD.zoom, (ay - ty) * BD.zoom)
 end
 
+-- toạ độ thế giới → vị trí trong khung (cho các dấu không xoay: mũi tên, 🛵, ghim, điểm)
+local function lenKhung(x: number, z: number): UDim2
+	local dx, dy = lechKhung(x, z)
+	return UDim2.new(0.5, dx, 0.5, dy)
+end
+
+-- tên phố: lật 180° khi bản đồ xoay làm chữ bị ngược
+local function latTenPho()
+	local gd = math.deg(BD.goc)
+	local lech = (gd - BD.gocChu + 180) % 360 - 180
+	if math.abs(lech) < 4 then
+		return
+	end
+	BD.gocChu = gd
+	for _, n in BD.nhanPho do
+		local r = (n.g0 + gd + 180) % 360 - 180
+		n.t.Rotation = if r > 90 or r < -90 then n.g0 + 180 else n.g0
+	end
+end
+
+-- đặt lại biểu tượng điểm (chỉ hiện điểm nằm trong khung)
+local function datDiem()
+	local kt = ui.khungBD.AbsoluteSize
+	local nuaX, nuaY = kt.X / 2 + 10, kt.Y / 2 + 10
+	local co = math.clamp(11 * BD.zoom, 13, 22)
+	for _, d in BD.diem do
+		local dx, dy = lechKhung(d.x, d.z)
+		local trong = math.abs(dx) < nuaX and math.abs(dy) < nuaY
+		d.b.Visible = trong
+		if trong then
+			d.b.Position = UDim2.new(0.5, dx, 0.5, dy)
+			d.b.Size = UDim2.fromOffset(co, co)
+			d.b.TextSize = co * 0.64
+		end
+	end
+end
+
+local daDat = { x = math.huge, y = math.huge, z = 0, g = 999 }
+local function datViTriTo()
+	local tx, ty = px(BD.tam.X, BD.tam.Y)
+	-- chỉ đổi khi thật sự xê dịch / xoay (tờ bản đồ có vài nghìn nét, đặt lại mỗi khung hình thì tốn máy điện thoại)
+	if math.abs(tx - daDat.x) > 0.2 or math.abs(ty - daDat.y) > 0.2 or BD.zoom ~= daDat.z or math.abs(BD.goc - daDat.g) > 0.003 then
+		daDat.x, daDat.y, daDat.z, daDat.g = tx, ty, BD.zoom, BD.goc
+		-- "tờ bản đồ" nằm trong khung xoay (cỡ 0, đặt giữa khung): điểm tam trùng giữa khung, xoay quanh giữa khung
+		ui.to.Position = UDim2.fromOffset(-tx * BD.zoom, -ty * BD.zoom)
+		ui.scale.Scale = BD.zoom
+		ui.xoay.Rotation = math.deg(BD.goc)
+		ui.kimBac.Rotation = math.deg(BD.goc)
+		latTenPho()
+		datDiem()
+	end
+end
+
+local CAO_DAI = 52 -- chiều cao dải đơn gọn trên đầu tab Bản đồ (#96)
 local function taoTabBanDo(trang: Frame)
+	local dai = Instance.new("Frame") -- LaiThuXe đặt thẻ đơn gọn vào đây khi đang chạy đơn
+	dai.Name = "DaiDon"
+	dai.Size = UDim2.new(1, 0, 0, CAO_DAI - 6)
+	dai.BackgroundTransparency = 1
+	dai.Visible = false
+	dai.Parent = trang
+	ui.daiDon = dai
 	local khung = Instance.new("Frame")
 	khung.Name = "BanDo"
 	khung.Size = UDim2.fromScale(1, 1)
@@ -362,14 +471,30 @@ local function taoTabBanDo(trang: Frame)
 	khung.ClipsDescendants = true
 	khung.Parent = trang
 	bo(khung, 12)
+	-- khung xoay: cỡ 0, đặt đúng giữa khung → xoay quanh giữa khung (#95)
+	local khungXoay = Instance.new("Frame")
+	khungXoay.Name = "Xoay"
+	khungXoay.AnchorPoint = Vector2.new(0.5, 0.5)
+	khungXoay.Position = UDim2.fromScale(0.5, 0.5)
+	khungXoay.Size = UDim2.fromOffset(0, 0)
+	khungXoay.BackgroundTransparency = 1
+	khungXoay.ZIndex = 1
+	khungXoay.Parent = khung
 	local to = Instance.new("Frame") -- "tờ bản đồ" (phóng to bằng UIScale)
 	to.Name = "To"
 	to.BackgroundTransparency = 1
 	to.Size = UDim2.fromOffset((maxX - minX) * TI_LE, (maxZ - minZ) * TI_LE)
-	to.Parent = khung
+	to.Parent = khungXoay
 	local sc = Instance.new("UIScale")
 	sc.Parent = to
-	ui.khungBD, ui.to, ui.scale = khung, to, sc
+	-- lớp biểu tượng điểm: không xoay
+	local lopDiem = Instance.new("Frame")
+	lopDiem.Name = "LopDiem"
+	lopDiem.Size = UDim2.fromScale(1, 1)
+	lopDiem.BackgroundTransparency = 1
+	lopDiem.ZIndex = 5
+	lopDiem.Parent = khung
+	ui.khungBD, ui.to, ui.scale, ui.xoay, ui.lopDiem = khung, to, sc, khungXoay, lopDiem
 
 	local function dau(ten: string, noiDung: string, kt: number, z: number): TextLabel
 		local t = Instance.new("TextLabel")
@@ -391,21 +516,62 @@ local function taoTabBanDo(trang: Frame)
 	local toi = Instance.new("Frame")
 	toi.Name = "ToiODay"
 	toi.AnchorPoint = Vector2.new(0.5, 0.5)
-	toi.Size = UDim2.fromOffset(20, 20)
+	toi.Size = UDim2.fromOffset(28, 28)
 	toi.BackgroundColor3 = Color3.new(1, 1, 1)
 	toi.ZIndex = 21
 	toi.Parent = khung
-	bo(toi, 10)
+	bo(toi, 14)
+	-- quầng sáng xanh mờ quanh mũi tên (giống bản đồ nhỏ); để ngang hàng với mũi tên
+	-- vì ZIndexBehavior = Sibling: để làm con thì quầng sẽ đè lên nền trắng
+	local quang = Instance.new("Frame")
+	quang.Name = "QuangToiODay"
+	quang.AnchorPoint = Vector2.new(0.5, 0.5)
+	quang.Size = UDim2.fromOffset(48, 48)
+	quang.BackgroundColor3 = MAU.xanh
+	quang.BackgroundTransparency = 0.72
+	quang.ZIndex = 20
+	quang.Parent = khung
+	bo(quang, 24)
+	ui.quang = quang
 	local mui = Instance.new("TextLabel")
 	mui.Size = UDim2.fromScale(1, 1)
+	mui.Position = UDim2.fromOffset(0, -1)
 	mui.BackgroundTransparency = 1
 	mui.Text = "▲"
 	mui.TextColor3 = MAU.xanh
-	mui.TextSize = 13
+	mui.TextSize = 19
 	mui.Font = Enum.Font.GothamBlack
 	mui.ZIndex = 22
 	mui.Parent = toi
 	ui.toi = toi
+
+	-- kim chỉ Bắc: bản đồ xoay theo hướng nhìn nên kim xoay theo (giống kim đỏ của bản đồ nhỏ)
+	local bac = Instance.new("Frame")
+	bac.Name = "KimBac"
+	bac.Size = UDim2.fromOffset(36, 36)
+	bac.Position = UDim2.fromOffset(8, 8)
+	bac.BackgroundColor3 = MAU.nen
+	bac.BackgroundTransparency = 0.15
+	bac.ZIndex = 30
+	bac.Parent = khung
+	bo(bac, 18)
+	local kim = Instance.new("Frame") -- phần xoay: ▲ B luôn chỉ về hướng Bắc
+	kim.Name = "Kim"
+	kim.Size = UDim2.fromScale(1, 1)
+	kim.BackgroundTransparency = 1
+	kim.ZIndex = 31
+	kim.Parent = bac
+	ui.kimBac = kim
+	local bacMui = chu(kim, "Mui", UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 1), 14, true)
+	bacMui.Text = "▲"
+	bacMui.TextColor3 = Color3.fromRGB(235, 64, 52)
+	bacMui.TextXAlignment = Enum.TextXAlignment.Center
+	bacMui.ZIndex = 31
+	local bacChu = chu(kim, "Chu", UDim2.new(1, 0, 0, 16), UDim2.fromOffset(0, 16), 13, true)
+	bacChu.Text = "B"
+	bacChu.TextColor3 = Color3.fromRGB(235, 64, 52)
+	bacChu.TextXAlignment = Enum.TextXAlignment.Center
+	bacChu.ZIndex = 31
 
 	-- nút bám vị trí + phóng to / thu nhỏ (cho máy tính)
 	local nutTam = nut(khung, "VeToi", "📍", UDim2.fromOffset(34, 34), UDim2.new(1, -42, 1, -42), MAU.nen)
@@ -452,7 +618,9 @@ local function taoTabBanDo(trang: Frame)
 			viTriCu = input.Position
 			if d.Magnitude > 0 then
 				BD.theoDoi = false
-				BD.tam -= Vector2.new(d.X, d.Y) / (TI_LE * BD.zoom)
+				-- màn hình đang xoay theo BD.goc: xoay ngược độ dời về hướng thế giới
+				local c, sn = math.cos(BD.goc), math.sin(BD.goc)
+				BD.tam -= Vector2.new(d.X * c + d.Y * sn, -d.X * sn + d.Y * c) / (TI_LE * BD.zoom)
 				ui.thongTin.Visible = false
 			end
 		elseif input.UserInputType == Enum.UserInputType.MouseWheel then
@@ -486,15 +654,18 @@ local function capNhatBanDo()
 	if not BD.daVe then
 		BD.daVe = true
 		veNen(ui.to)
-		veDiem(ui.to)
+		veDiem(ui.lopDiem)
 	end
 	local viTri, huong = c.layViTri()
 	if BD.theoDoi then
 		BD.tam = Vector2.new(viTri.X, viTri.Z)
 	end
+	-- cùng góc xoay với bản đồ nhỏ (theo hướng camera) → 2 bản đồ luôn cùng chiều
+	BD.goc = c.GD.gocBanDoNho or huong
 	datViTriTo()
 	ui.toi.Position = lenKhung(viTri.X, viTri.Z)
-	ui.toi.Rotation = -math.deg(huong) -- Bắc ở trên: mũi tên xoay theo hướng đi
+	ui.quang.Position = ui.toi.Position
+	ui.toi.Rotation = math.deg(BD.goc - huong) -- thường ≈ 0: mũi tên chỉ lên trên như bản đồ nhỏ
 	-- tuyến: vẽ lại khi có tuyến mới / tuyến bị hủy
 	local tuyenDoi = c.GD.tuyenDoi or 0
 	local tuyen = c.layTuyen()
@@ -502,6 +673,7 @@ local function capNhatBanDo()
 		BD.tuyenDoi = tuyenDoi
 		veTuyen()
 	end
+	catTuyenDaDi(c.GD.quangDaDi or 0)
 	if ui.ghimDen.Visible then
 		ui.ghimDen.Position = lenKhung(ui.ghimDen:GetAttribute("X") or 0, ui.ghimDen:GetAttribute("Z") or 0)
 	end
@@ -588,7 +760,21 @@ local function taoTabDon(trang: Frame)
 	g.TextXAlignment = Enum.TextXAlignment.Center
 	g.TextColor3 = MAU.phu
 	g.Position = UDim2.fromOffset(12, 176)
-	g.Text = "Đơn tự nổ thành thẻ ở góc phải trên khi đang chạy xe (15 giây để nhận). Nhận liên tiếp 5 đơn: đơn thứ 5 +10%. Chợ đơn để tự chọn: bước 3.7."
+	g.Text = "Đang chạy xe thì đơn tự nổ (15 giây để nhận): hiện ngay trong app nếu đang mở, hoặc thẻ ở góc phải trên. Nhận liên tiếp 5 đơn: đơn thứ 5 +10%."
+	ui.donTrong, ui.donGhiChu = t, g
+	-- chỗ đặt thẻ đơn đầy đủ khi đang mở app (LaiThuXe chuyển thẻ vào đây, #96)
+	local o = Instance.new("ScrollingFrame")
+	o.Name = "ODon"
+	o.Position = UDim2.fromOffset(0, 50)
+	o.Size = UDim2.new(1, 0, 1, -50)
+	o.BackgroundTransparency = 1
+	o.BorderSizePixel = 0
+	o.ScrollBarThickness = 3
+	o.ScrollingDirection = Enum.ScrollingDirection.Y
+	o.CanvasSize = UDim2.new()
+	o.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	o.Parent = trang
+	ui.oDon = o
 end
 
 local function taoTabThuNhap(trang: Frame)
@@ -701,9 +887,194 @@ local function capNhatCaiDat()
 	batTat(ui.cdGiong, c.giongDoc.bat == true)
 end
 
+-- ===================== CHỢ ĐƠN (#97) =====================
+-- Server giữ ~5 đơn riêng cho mỗi người (sống ~3 phút). Mở tab thì xin danh sách; hết hạn thì xin lại.
+-- Bấm "Nhận" chỉ gửi mã đơn; server kiểm tra (còn hạn, đúng của mình, chưa chạy đơn khác) rồi mới giao đơn.
+local CHO = {
+	ds = {} :: { { [string]: any } }, -- gói đơn server gửi
+	luc = 0, -- os.clock() lúc nhận danh sách
+	hang = {} :: { [string]: { khung: Frame, d1: TextLabel, d2: TextLabel, d3: TextLabel, gio: TextLabel, nut: TextButton } },
+	xinDen = 0, -- chặn xin dồn
+	choNhan = 0, -- vừa bấm Nhận: chờ server trả lời
+	tgVe = 0,
+}
+
+local function yeuCauDon(...: any)
+	local r = ReplicatedStorage:FindFirstChild("Remotes")
+	local yc = r and r:FindFirstChild("DonYeuCau")
+	if yc and yc:IsA("RemoteEvent") then
+		yc:FireServer(...)
+	end
+end
+
+local function xinCho(lamMoi: boolean)
+	if not lamMoi and os.clock() < CHO.xinDen then
+		return
+	end
+	-- chỗ vắng quán (server trả danh sách rỗng) thì 15 giây mới xin lại, đỡ tải server
+	CHO.xinDen = os.clock() + (if #CHO.ds == 0 and CHO.luc > 0 then 15 else 3)
+	yeuCauDon(if lamMoi then "ChoMoi" else "ChoXem")
+	if #CHO.ds == 0 then
+		ui.choGhi.Text = "⏳ Đang tìm đơn quanh đây…"
+		ui.choGhi.Visible = true
+	end
+end
+
+-- dựng lại các dòng khi có danh sách mới
+local function veCho()
+	for _, h in CHO.hang do
+		h.khung:Destroy()
+	end
+	table.clear(CHO.hang)
+	for _, t in CHO.ds do
+		local f = Instance.new("Frame")
+		f.Name = "Don_" .. tostring(t.id)
+		f.Size = UDim2.new(1, -4, 0, 66)
+		f.BackgroundColor3 = MAU.the
+		f.Parent = ui.choDs
+		bo(f, 10)
+		local d1 = chu(f, "Ten", UDim2.new(1, -76, 0, 16), UDim2.fromOffset(10, 5), 13, true)
+		d1.TextTruncate = Enum.TextTruncate.AtEnd
+		d1.TextWrapped = false
+		d1.Text = string.format("%s %s%s", t.icon, t.ten, if t.dacSan then " 📍" else "")
+		local tien = chu(f, "Tien", UDim2.new(1, -76, 0, 15), UDim2.fromOffset(10, 21), 13, true)
+		tien.TextColor3 = Color3.fromRGB(110, 220, 140)
+		tien.Text = DonVi.DinhDangTien(t.tienCong)
+		tien.TextWrapped = false
+		local d2 = chu(f, "Quan", UDim2.new(1, -76, 0, 13), UDim2.fromOffset(10, 36), 11, false)
+		d2.TextTruncate = Enum.TextTruncate.AtEnd
+		d2.TextWrapped = false
+		local d3 = chu(f, "PhuThem", UDim2.new(1, -16, 0, 13), UDim2.fromOffset(10, 50), 11, false)
+		d3.TextColor3 = MAU.phu
+		d3.TextTruncate = Enum.TextTruncate.AtEnd
+		d3.TextWrapped = false
+		d3.Text = string.format("🛣 Giao %s · ⏱ %s · %s · %s⭐", DonVi.DinhDangKhoangCach(t.quangGiao),
+			DonVi.DinhDangThoiGian(t.tgChoPhep), if t.cod then "💵 Thu hộ" else "💳", tostring(t.sao))
+		local b = nut(f, "Nhan", "Nhận", UDim2.fromOffset(60, 30), UDim2.new(1, -66, 0, 5), Color3.fromRGB(40, 150, 70))
+		b.TextSize = 13
+		local gio = chu(f, "ConLai", UDim2.fromOffset(60, 13), UDim2.new(1, -66, 0, 36), 11, false)
+		gio.TextXAlignment = Enum.TextXAlignment.Center
+		gio.TextColor3 = MAU.phu
+		local id = t.id
+		b.Activated:Connect(function()
+			local c = nc :: NgCanh
+			if c.GD.coDonChay or nguoiChoi:GetAttribute("DangLaiXe") ~= true or os.clock() < CHO.choNhan then
+				return
+			end
+			CHO.choNhan = os.clock() + 2
+			yeuCauDon("NhanCho", id)
+		end)
+		CHO.hang[id] = { khung = f, d1 = d1, d2 = d2, d3 = d3, gio = gio, nut = b }
+	end
+	ui.choGhi.Visible = #CHO.ds == 0
+	ui.choGhi.Text = "📭 Chưa có đơn quanh đây · bấm 🔄 Làm mới hoặc chạy ra phố đông quán hơn"
+	CHO.tgVe = 0
+end
+
+-- mỗi 0,5 giây khi đang mở tab: khoảng cách tới quán (đường chim bay), giờ còn lại, xếp quán gần nhất lên đầu
+local function capNhatCho(dt: number)
+	CHO.tgVe -= dt
+	if CHO.tgVe > 0 then
+		return
+	end
+	CHO.tgVe = 0.5
+	local c = nc :: NgCanh
+	local viTri = c.layViTri()
+	local p = Vector2.new(viTri.X, viTri.Z)
+	local daQua = os.clock() - CHO.luc
+	local dangChay = c.GD.coDonChay == true
+	local diBo = nguoiChoi:GetAttribute("DangLaiXe") ~= true
+	local ban = dangChay or diBo
+	ui.choBan.Visible = ban
+	ui.choBan.Text = if dangChay then "🛵 Đang chạy 1 đơn · giao xong mới nhận thêm" else "🛵 Lên xe để nhận đơn · vẫn xem được"
+	local xep = {}
+	local hetHan = false
+	for _, t in CHO.ds do
+		local h = CHO.hang[t.id]
+		if h then
+			local kc = (Vector2.new(t.qx, t.qz) - p).Magnitude
+			h.d2.Text = string.format("📦 cách %s · %s", DonVi.DinhDangKhoangCach(kc), tostring(t.tenQuan))
+			local con = (t.conLai or 0) - daQua
+			if con <= 0 then
+				hetHan = true
+				h.khung.Visible = false
+			else
+				h.gio.Text = "⌛ " .. DonVi.DinhDangThoiGian(con)
+				h.gio.TextColor3 = if con < 30 then Color3.fromRGB(240, 120, 90) else MAU.phu
+			end
+			h.nut.BackgroundColor3 = if ban then MAU.dat else Color3.fromRGB(40, 150, 70)
+			h.nut.AutoButtonColor = not ban
+			table.insert(xep, { h = h, kc = kc })
+		end
+	end
+	table.sort(xep, function(a, b)
+		return a.kc < b.kc
+	end)
+	for i, x in xep do
+		x.h.khung.LayoutOrder = i
+	end
+	if hetHan or #CHO.ds == 0 then
+		xinCho(false)
+	end
+end
+
+local function taoTabCho(trang: Frame)
+	local dau = Instance.new("Frame")
+	dau.Size = UDim2.new(1, 0, 0, 40)
+	dau.BackgroundColor3 = MAU.the
+	dau.Parent = trang
+	bo(dau, 10)
+	local ten = chu(dau, "Ten", UDim2.new(1, -100, 1, 0), UDim2.fromOffset(10, 0), 13, true)
+	ten.Text = "🏪 Quanh đây"
+	ten.TextWrapped = false
+	local lamMoi = nut(dau, "LamMoi", "🔄 Làm mới", UDim2.fromOffset(84, 28), UDim2.new(1, -90, 0.5, -14), MAU.nen)
+	lamMoi.TextSize = 12
+	lamMoi.Activated:Connect(function()
+		xinCho(true)
+	end)
+	local o = Instance.new("ScrollingFrame")
+	o.Name = "DanhSach"
+	o.Position = UDim2.fromOffset(0, 46)
+	o.Size = UDim2.new(1, 0, 1, -46)
+	o.BackgroundTransparency = 1
+	o.BorderSizePixel = 0
+	o.ScrollBarThickness = 3
+	o.ScrollingDirection = Enum.ScrollingDirection.Y
+	o.CanvasSize = UDim2.new()
+	o.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	o.Parent = trang
+	local l = Instance.new("UIListLayout")
+	l.Padding = UDim.new(0, 6)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.Parent = o
+	ui.choDs = o
+	-- đang chạy đơn / đang đi bộ: chỉ xem được (dòng đầu danh sách)
+	local ban = chu(o, "DangBan", UDim2.new(1, -4, 0, 28), UDim2.new(), 12, true)
+	ban.LayoutOrder = -1
+	ban.BackgroundColor3 = Color3.fromRGB(120, 70, 20)
+	ban.BackgroundTransparency = 0.2
+	ban.TextXAlignment = Enum.TextXAlignment.Center
+	ban.Text = "🛵 Đang chạy 1 đơn · giao xong mới nhận thêm"
+	ban.Visible = false
+	bo(ban, 8)
+	ui.choBan = ban
+	local ghi = chu(trang, "GhiChu", UDim2.new(1, -24, 0, 60), UDim2.fromOffset(12, 96), 12, false)
+	ghi.TextXAlignment = Enum.TextXAlignment.Center
+	ghi.TextColor3 = MAU.phu
+	ghi.Visible = false
+	ui.choGhi = ghi
+	-- dòng luật ở cuối danh sách
+	local luat = chu(o, "Luat", UDim2.new(1, -8, 0, 42), UDim2.new(), 10, false)
+	luat.LayoutOrder = 999
+	luat.TextXAlignment = Enum.TextXAlignment.Center
+	luat.TextColor3 = MAU.phu
+	luat.Text = "Đơn chợ giữ khoảng 3 phút · tiền công như đơn nổ · không cộng / không mất chuỗi 🔥 · đang nghỉ vẫn nhận được"
+end
+
 -- ===================== KHUNG ĐIỆN THOẠI =====================
 local TAB = {
 	{ ma = "Don", ky = "🛵", ten = "Đơn" },
+	{ ma = "Cho", ky = "🏪", ten = "Chợ đơn" },
 	{ ma = "BanDo", ky = "🗺️", ten = "Bản đồ" },
 	{ ma = "ThuNhap", ky = "💰", ten = "Thu nhập" },
 	{ ma = "CaiDat", ky = "⚙️", ten = "Cài đặt" },
@@ -716,9 +1087,12 @@ local function chonTab(ma: string)
 		local b = ui["tab" .. t.ma] :: TextButton
 		b.TextColor3 = if t.ma == ma then MAU.cam else MAU.phu
 	end
-	ui.tieuDe.Text = "Ship Phố · " .. (({ Don = "Đơn hàng", BanDo = "Bản đồ", ThuNhap = "Thu nhập", CaiDat = "Cài đặt" } :: { [string]: string })[ma] or "")
+	ui.tieuDe.Text = "Ship Phố · " .. (({ Don = "Đơn hàng", Cho = "Chợ đơn", BanDo = "Bản đồ", ThuNhap = "Thu nhập", CaiDat = "Cài đặt" } :: { [string]: string })[ma] or "")
 	if ma ~= "BanDo" then
 		ui.thongTin.Visible = false
+	end
+	if ma == "Cho" and ShipPho.mo then
+		xinCho(false) -- mở tab: xin danh sách mới nhất (server bỏ đơn sắp hết hạn, tạo thêm cho đủ)
 	end
 end
 
@@ -727,7 +1101,38 @@ function ShipPho.Mo(tab: string?)
 	ShipPho.mo = true
 	ui.dienThoai.Visible = true
 	chonTab(tab or tabHienTai)
+	if tabHienTai == "Cho" then
+		xinCho(false)
+	end
 	BD.theoDoi = true
+end
+-- chỗ đặt thẻ đơn trong app (#96): don = tab Đơn, no = đè nửa dưới màn hình (đơn nổ / biên nhận), dai = dải gọn tab Bản đồ
+function ShipPho.KhungDon(): { don: ScrollingFrame, no: Frame, dai: Frame }?
+	if not ui.oNo then
+		return nil
+	end
+	return { don = ui.oDon, no = ui.oNo, dai = ui.daiDon }
+end
+function ShipPho.Tab(): string
+	return tabHienTai
+end
+-- có dải đơn gọn thì bản đồ lùi xuống nhường chỗ
+local daDai = false
+function ShipPho.DatDai(co: boolean)
+	if co == daDai or not ui.khungBD then
+		return
+	end
+	daDai = co
+	ui.daiDon.Visible = co
+	ui.khungBD.Position = UDim2.fromOffset(0, if co then CAO_DAI else 0)
+	ui.khungBD.Size = UDim2.new(1, 0, 1, if co then -CAO_DAI else 0)
+end
+-- tab Đơn đang hiện thẻ đơn thì ẩn chữ "Chưa có đơn"
+function ShipPho.CoDon(co: boolean)
+	if ui.donTrong then
+		ui.donTrong.Visible = not co
+		ui.donGhiChu.Visible = not co
+	end
 end
 function ShipPho.Dong()
 	ShipPho.mo = false
@@ -851,7 +1256,17 @@ function ShipPho.KhoiTao(c: NgCanh)
 		trang.Parent = than
 		ui["trang" .. t.ma] = trang
 	end
+	-- lớp đè lên thân app: đơn nổ / biên nhận hiện ở nửa dưới màn hình dù đang ở tab nào (#96)
+	local oNo = Instance.new("Frame")
+	oNo.Name = "ONo"
+	oNo.BackgroundTransparency = 1
+	oNo.Position = than.Position
+	oNo.Size = than.Size
+	oNo.ZIndex = 5
+	oNo.Parent = dt
+	ui.oNo = oNo
 	taoTabDon(ui.trangDon)
+	taoTabCho(ui.trangCho)
 	taoTabBanDo(ui.trangBanDo)
 	taoTabThuNhap(ui.trangThuNhap)
 	taoTabCaiDat(ui.trangCaiDat)
@@ -868,10 +1283,10 @@ function ShipPho.KhoiTao(c: NgCanh)
 		local b = Instance.new("TextButton")
 		b.Name = "Tab" .. t.ma
 		b.BackgroundTransparency = 1
-		b.Size = UDim2.new(0.25, 0, 1, 0)
-		b.Position = UDim2.fromScale((i - 1) * 0.25, 0)
+		b.Size = UDim2.new(1 / #TAB, 0, 1, 0)
+		b.Position = UDim2.fromScale((i - 1) / #TAB, 0)
 		b.Text = t.ky .. "\n" .. t.ten
-		b.TextSize = 11
+		b.TextSize = 10
 		b.Font = Enum.Font.GothamBold
 		b.TextColor3 = MAU.phu
 		b.Parent = thanh
@@ -883,12 +1298,36 @@ function ShipPho.KhoiTao(c: NgCanh)
 	chonTab("BanDo")
 	veTrangThaiNhanDon() -- vào game: mặc định đang nhận đơn (chấm xanh)
 
+	-- Chợ đơn (#97): nhận danh sách từ server; nhận đơn thành công thì LaiThuXe dựng đơn và chuyển tab Bản đồ
+	task.spawn(function()
+		local tb = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DonThongBao") :: RemoteEvent
+		tb.OnClientEvent:Connect(function(loai: string, a: any)
+			if loai == "Cho" and typeof(a) == "table" then
+				CHO.ds, CHO.luc = a, os.clock()
+				veCho()
+			elseif loai == "DaNhanCho" or loai == "Loi" then
+				CHO.choNhan = 0
+				if loai == "DaNhanCho" and typeof(a) == "table" then
+					for i, t in CHO.ds do -- bỏ đơn vừa nhận khỏi danh sách đang hiện
+						if t.id == a.id then
+							table.remove(CHO.ds, i)
+							break
+						end
+					end
+					veCho()
+				end
+			end
+		end)
+	end)
+
 	-- cập nhật khi điện thoại đang mở
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt: number)
 		if not ShipPho.mo then
 			return
 		end
-		if tabHienTai == "BanDo" then
+		if tabHienTai == "Cho" then
+			capNhatCho(dt)
+		elseif tabHienTai == "BanDo" then
 			capNhatBanDo()
 		elseif tabHienTai == "ThuNhap" then
 			capNhatThuNhap()

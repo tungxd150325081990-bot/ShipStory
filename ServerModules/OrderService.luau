@@ -15,6 +15,8 @@
 --                                ("GiaoHang", id) · ("GoiThu") chỉ Studio / chủ game
 --   DonThongBao (server → client, chỉ hiển thị): ("No", don) · ("HetGio", id) · ("Rut", id) · ("DaNhan", id, chuoi)
 --                                ("DaHuy", id) · ("DaLay", id, vach) · ("Vach", id, vach) · ("DaGiao", id, bienNhan) · ("Loi", id, chu)
+--                                ("Cho", {don…}) · ("DaNhanCho", don)
+--   Chợ đơn (#97), client gửi thêm: ("ChoXem") · ("ChoMoi") · ("NhanCho", id)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -56,15 +58,48 @@ local remoteYeuCau = layRemote("DonYeuCau")
 local remoteThongBao = layRemote("DonThongBao")
 
 -- ===================== DỮ LIỆU BẢN ĐỒ (tính sẵn 1 lần) =====================
-type ViTri = { mat: Vector2, ra: Vector2, diaChi: string, ten: string }
+-- mat: điểm mặt tiền / điểm quán · ra: điểm trên đường trước cửa
+-- cua: chỗ người chơi đứng gọi cửa (vòng sáng, 3.8) · trong: chỗ chủ quán / khách đứng ra nhận
+-- 3.8 phần 2 (#100): phòng trên tầng nhà tập thể có thêm tang / phong / y (mặt sàn hành lang) / chan (chân cầu thang)
+type ViTri = { mat: Vector2, ra: Vector2, cua: Vector2, trong: Vector2, diaChi: string, ten: string,
+	tang: number?, phong: string?, y: number?, chan: Vector2? }
 
 local function tenGon(s: string): string
 	return s:match("^(.-)%s*%(") or s
 end
+-- Điểm quán trong DiemKhu1 nằm đúng trên MẶT TƯỜNG nhà. Tính 1 lần lúc mở server (bản đồ dựng sẵn trong Workspace):
+--   chủ quán đứng ngoài tường ~0,4 m (né quầy / ô / biển của hàng vỉa hè), vòng sáng ngoài tường ~1,2 m.
+local khuNha = workspace:FindFirstChild("Khu1") and workspace.Khu1:FindFirstChild("Nha")
+local thamSoTuong = RaycastParams.new()
+thamSoTuong.FilterType = Enum.RaycastFilterType.Include
+thamSoTuong.FilterDescendantsInstances = if khuNha then { khuNha } else {}
+local thamSoTrong = OverlapParams.new()
+thamSoTrong.RespectCanCollide = true
+local function choTrong(p: Vector2, y: number): boolean
+	return #workspace:GetPartBoundsInBox(CFrame.new(p.X, y + 3, p.Y), Vector3.new(1.8, 4, 0.8), thamSoTrong) == 0
+end
 local function diem(i: number): ViTri
 	local d = DiemKhu1.diem[i]
 	local mat = Vector2.new(d[6], d[7])
-	return { mat = mat, ra = mat + Vector2.new(d[8], d[9]) * 8, diaChi = d[12] or "", ten = tenGon(d[3]) }
+	local huong = Vector2.new(d[8], d[9]) -- hướng từ quán ra đường
+	if huong.Magnitude < 0.01 then
+		return { mat = mat, ra = mat, cua = mat, trong = mat, diaChi = d[12] or "", ten = tenGon(d[3]) }
+	end
+	huong = huong.Unit
+	local mat0 = mat -- mặt tường (dò lại cho chắc; không có tường thì giữ điểm gốc)
+	local kq = workspace:Raycast(Vector3.new(mat.X + huong.X * 12, 7, mat.Y + huong.Y * 12), Vector3.new(-huong.X, 0, -huong.Y) * 24, thamSoTuong)
+	if kq then
+		mat0 = mat + huong * (12 - kq.Distance)
+	end
+	local ngang = Vector2.new(-huong.Y, huong.X)
+	local trong = mat0 + huong * 1.3
+	for _, thu in { mat0 + huong * 1.3, mat0 + huong * 1.3 + ngang * 2.6, mat0 + huong * 1.3 - ngang * 2.6, mat0 + huong * 2.6 } do
+		if choTrong(thu, 4) then
+			trong = thu
+			break
+		end
+	end
+	return { mat = mat, ra = mat + huong * 8, cua = mat0 + huong * 4.3, trong = trong, diaChi = d[12] or "", ten = tenGon(d[3]) }
 end
 local DIEM: { [number]: ViTri } = {}
 for i in DiemKhu1.diem do
@@ -74,10 +109,31 @@ local TRUONG = { 65, 66, 67, 68, 69, 70, 71, 72 }
 local BENH_VIEN = { 73, 74 }
 
 -- nhà khách: nhà có số nhà, mặt tiền ra phố, nhà thấp (giống bản đơn thử). Điểm đứng trước cửa cách tường 6 studs.
+-- File sửa tay nhà (#55): nhà bị bỏ thì không giao tới, nhà bị dời thì cửa dời theo, số nhà đổi thì ghi số mới (#101)
+local Sua: any = { bo = {}, doi = {}, soNha = {} }
+local nguonSua = ServerModules:FindFirstChild("SuaNhaKhu1")
+if nguonSua and nguonSua:IsA("ModuleScript") then
+	local ok, kq = pcall(require, nguonSua)
+	if ok then
+		Sua = kq
+	end
+end
+local nhaBiBo: { [number]: boolean } = {}
+for _, ma in Sua.bo or {} do
+	nhaBiBo[ma] = true
+end
 local NHA: { ViTri } = {}
 for _, h in Nha.nha do
-	if h[8] ~= "" and h[9] ~= 0 and h[10] ~= 0 and h[7] <= 2 then
-		local g = h[5]
+	local ma = h[11] or 0
+	if h[8] ~= "" and h[9] ~= 0 and h[10] ~= 0 and h[7] <= 2 and not nhaBiBo[ma] then
+		local x, z, g = h[1], h[2], h[5]
+		local doi = Sua.doi and Sua.doi[ma]
+		if doi then
+			x += doi[1] or 0
+			z += doi[2] or 0
+			g += math.rad(doi[3] or 0)
+		end
+		local soNha = (Sua.soNha and Sua.soNha[ma]) or h[8]
 		local s, c = math.sin(g), math.cos(g)
 		local u: Vector2, dd: number
 		if h[10] == 3 then
@@ -89,8 +145,32 @@ for _, h in Nha.nha do
 		else
 			u, dd = Vector2.new(-c, s), h[3] / 2
 		end
-		local mat = Vector2.new(h[1], h[2]) + u * dd
-		table.insert(NHA, { mat = mat, ra = mat + u * 6, diaChi = string.format("Số %s %s", h[8], BanDo.ten[h[9]] or ""), ten = "" })
+		local mat = Vector2.new(x, z) + u * dd
+		-- đứng gọi cửa cách tường ~1,1 m; khách ra đứng sát cửa
+		table.insert(NHA, { mat = mat, ra = mat + u * 6, cua = mat + u * 4, trong = mat + u * 1.2,
+			diaChi = string.format("Số %s %s", soNha, BanDo.ten[h[9]] or ""), ten = "" })
+	end
+end
+
+-- phòng trên tầng nhà tập thể (#100): đọc cửa phòng "CuaPhong" đã dựng trong map (DungKhu1.DatCuaPhong)
+--   mat = chân cầu thang (chỉ đường + bản đồ) · ra = điểm trên phố trước lối lên cầu thang
+--   cua = giữa hành lang trước cửa phòng (vòng sáng) · trong = khách đứng ngay cửa · y = mặt sàn hành lang
+local PHONG: { ViTri } = {}
+if khuNha then
+	for _, cua in khuNha:GetDescendants() do
+		local nhom = cua.Parent
+		local chan = nhom and nhom:FindFirstChild("ChanCauThang") :: BasePart?
+		local tang, phong = cua:GetAttribute("Tang"), cua:GetAttribute("Phong")
+		if cua.Name == "CuaPhong" and cua:IsA("BasePart") and chan and typeof(tang) == "number" and typeof(phong) == "string" then
+			local z = cua.CFrame.LookVector -- hướng từ cửa ra hành lang (mặt Front của cửa)
+			local ra = Vector2.new(z.X, z.Z).Unit
+			local p = Vector2.new(cua.Position.X, cua.Position.Z)
+			local c = Vector2.new(chan.Position.X, chan.Position.Z)
+			local soNha, pho = nhom:GetAttribute("SoNha"), nhom:GetAttribute("Pho")
+			local diaChi = string.format("P.%s (tầng %d), tập thể số %s %s", phong, tang, tostring(soNha or ""), tostring(pho or ""))
+			table.insert(PHONG, { mat = c, ra = c + ra * 8.5, cua = p + ra * 2.4, trong = p + ra * 1.0, diaChi = diaChi, ten = "",
+				tang = tang, phong = phong, y = cua.Position.Y - cua.Size.Y / 2, chan = c })
+		end
 	end
 end
 
@@ -151,6 +231,7 @@ type Don = { [string]: any }
 type TrangThai = {
 	nghi: boolean, choDu: number, canCho: number, chuoi: number, khoaDen: number,
 	moi: Don?, dangChay: Don?, vPrev: Vector3?, vachNghiDen: number, dangTao: boolean,
+	cho: { Don }, choTao: boolean, choMoiDen: number, choXemDen: number, -- Chợ đơn (#97)
 }
 local ds: { [Player]: TrangThai } = {}
 local soDon = 0
@@ -159,7 +240,8 @@ local function tt(player: Player): TrangThai
 	local s = ds[player]
 	if not s then
 		s = { nghi = false, choDu = 0, canCho = C.CHO_NO_TU + math.random() * (C.CHO_NO_DEN - C.CHO_NO_TU), chuoi = 0,
-			khoaDen = 0, moi = nil, dangChay = nil, vPrev = nil, vachNghiDen = 0, dangTao = false }
+			khoaDen = 0, moi = nil, dangChay = nil, vPrev = nil, vachNghiDen = 0, dangTao = false,
+			cho = {}, choTao = false, choMoiDen = 0, choXemDen = 0 }
 		ds[player] = s
 	end
 	return s :: TrangThai
@@ -195,9 +277,13 @@ local function kcQuanGanNhat(m: any, p: Vector2): number
 	end
 	return tot
 end
-local function nhaNgauNhien(goc: Vector2, tu: number, den: number, soLanThu: number): ViTri?
+local function nhaNgauNhien(goc: Vector2, tu: number, den: number, soLanThu: number, ds: { ViTri }?): ViTri?
+	local dsChon = ds or NHA
+	if #dsChon == 0 then
+		return nil
+	end
 	for _ = 1, soLanThu do
-		local h = NHA[math.random(1, #NHA)]
+		local h = dsChon[math.random(1, #dsChon)]
 		local kc = (h.mat - goc).Magnitude
 		if kc >= tu and kc <= den then
 			return h
@@ -206,7 +292,9 @@ local function nhaNgauNhien(goc: Vector2, tu: number, den: number, soLanThu: num
 	return nil
 end
 
-local function taoDon(player: Player): Don?
+local epLenTang = false -- chỉ Studio (_KiemTraDon "EpLenTang"): đơn kế tiếp giao lên tầng
+-- choCho = true: đơn cho Chợ đơn (#97) — sống ~3 phút, không tính thưởng chuỗi
+local function taoDon(player: Player, choCho: boolean?): Don?
 	local h = hrp(player)
 	if not h then
 		return nil
@@ -272,7 +360,7 @@ local function taoDon(player: Player): Don?
 		if not nha then
 			return nil
 		end
-		quan = { mat = nha.mat, ra = nha.ra, diaChi = nha.diaChi, ten = "Nhà khách" }
+		quan = { mat = nha.mat, ra = nha.ra, cua = nha.cua, trong = nha.trong, diaChi = nha.diaChi, ten = "Nhà khách" }
 	else
 		local i = chonQuan(mon.lay, p)
 		if not i then
@@ -305,8 +393,28 @@ local function taoDon(player: Player): Don?
 		local dai = C.DAI[chonTheoTiLe(tiLeDai)]
 		local tu, den = DonVi.KmSangStuds(dai.tu), DonVi.KmSangStuds(dai.den)
 		local totLech = math.huge
-		for _ = 1, 6 do
-			local h2 = nhaNgauNhien(quan.ra, math.max(tu * 0.6, 60), den * 0.95, 80)
+		-- ~10% đơn giao lên tầng nhà tập thể (#100); không có phòng nào hợp quãng thì giao nhà mặt phố như thường
+		local ep = epLenTang and not choCho -- lệnh thử chỉ áp cho đơn nổ (Chợ đơn tự nạp liên tục)
+		if ep then
+			epLenTang = false
+		end
+		local dsNhan: { ViTri }? = if #PHONG > 0 and (ep or math.random() < C.TI_LE_LEN_TANG) then PHONG else nil
+		local tuGoc, denGoc = tu, den
+		if dsNhan then -- nhà tập thể ít, nằm rải rác: lấy cả tầm xe chạy được (tiền vẫn tính theo quãng thật)
+			local denMax = dai.den
+			for k, w in C.DAI_THEO_CAP[cap] do
+				if w > 0 then
+					denMax = math.max(denMax, C.DAI[k].den)
+				end
+			end
+			tu, den = 0, DonVi.KmSangStuds(denMax)
+		end
+		for lan = 1, 6 do
+			if dsNhan and lan == 4 and not nhan then
+				dsNhan = nil -- 3 lần chưa ra phòng nào → giao nhà thường
+				tu, den = tuGoc, denGoc
+			end
+			local h2 = nhaNgauNhien(quan.ra, math.max(tu * 0.6, 60), den * 0.95, 80, dsNhan)
 			if h2 then
 				local kq = TimDuong.Tim(quan.ra, h2.ra)
 				task.wait() -- nhường khung hình giữa các lần thử
@@ -364,12 +472,16 @@ local function taoDon(player: Player): Don?
 	end
 	local cod = mon.tt == "ca" and mon.giaTri > 0 and math.random() < C.TI_LE_COD
 	local s = tt(player)
-	local thuongChuoi = s.chuoi + 1 >= C.CHUOI_DU
-	local uocTinh = goc * heSoTD * (if cod then C.PHU_PHI_COD else 1) * dacBiet * (if thuongChuoi then C.THUONG_CHUOI else 1)
+	local thuongChuoi = not choCho and s.chuoi + 1 >= C.CHUOI_DU -- chuỗi chỉ tính với đơn nổ (#92, #97)
+	-- giao tận tầng (#100): từ tầng 2, mỗi tầng +5% tiền và thêm giờ leo cầu thang
+	local soTangLen = if nhanV.tang then nhanV.tang - 1 else 0
+	local heSoTang = 1 + C.THEM_TIEN_MOI_TANG * soTangLen
+	local uocTinh = goc * heSoTD * (if cod then C.PHU_PHI_COD else 1) * dacBiet * (if thuongChuoi then C.THUONG_CHUOI else 1) * heSoTang
 
 	-- 5. thời gian cho phép (#78)
 	local vXe = DonVi.KmhSangStudsGiay(xe.maxKmh or 29)
-	local tgChoPhep = (thoiGianHopLe(tuyenToiQuan.diem, vXe) + thoiGianHopLe(tuyenGiao.diem, vXe)) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY
+	local tgGiao = thoiGianHopLe(tuyenGiao.diem, vXe) + C.THEM_GIAY_MOI_TANG * soTangLen -- giữ lại: nhận từ Chợ đơn thì tính lại phần tới quán
+	local tgChoPhep = (thoiGianHopLe(tuyenToiQuan.diem, vXe) + tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
 
 	soDon += 1
 	local khach = C.TEN_KHACH[math.random(1, #C.TEN_KHACH)]
@@ -377,9 +489,10 @@ local function taoDon(player: Player): Don?
 		id = "D" .. soDon, mon = mon, loai = mon.loai, dacTinh = dacTinh, coVach = coVach, coNongLanh = coNongLanh,
 		quan = quan, nha = nhanV, khach = khach, nguoiNhan = nguoiNhan or khach, sao = sao, cod = cod,
 		quangToiQuan = tuyenToiQuan.dai, quangGiao = tuyenGiao.dai, km = km, xa = xa, goc = goc,
-		heSoTD = heSoTD, tenTD = tenTD, dacBiet = dacBiet, tenDacBiet = tenDacBiet, thuongChuoi = thuongChuoi,
-		uocTinh = lamTron100(uocTinh), tgChoPhep = tgChoPhep, vXe = vXe, gioNo = gio,
-		hetHan = os.clock() + C.HET_HAN_NO, trangThai = "moi", tNhan = 0, tLay = 0, vach = C.SO_VACH,
+		heSoTD = heSoTD, tenTD = tenTD, dacBiet = dacBiet, tenDacBiet = tenDacBiet, thuongChuoi = thuongChuoi, heSoTang = heSoTang,
+		uocTinh = lamTron100(uocTinh), tgChoPhep = tgChoPhep, tgGiao = tgGiao, vXe = vXe, gioNo = gio,
+		hetHan = os.clock() + (if choCho then C.HET_HAN_CHO_TU + math.random() * (C.HET_HAN_CHO_DEN - C.HET_HAN_CHO_TU) else C.HET_HAN_NO),
+		tuCho = choCho == true, trangThai = "moi", tNhan = 0, tLay = 0, vach = C.SO_VACH,
 	}
 end
 
@@ -392,10 +505,15 @@ local function goiChoClient(d: Don, chuoiHienTai: number): { [string]: any }
 	end
 	return {
 		id = d.id, icon = m.icon, ten = m.ten, loai = MonHang.TEN_LOAI[d.loai], loaiIcon = MonHang.ICON_LOAI[d.loai],
+		maLoai = d.loai, -- A / B / C: cỡ, màu hộp hàng (chủ quán ôm sẵn, 3.8)
 		dacTinh = icons, coVach = d.coVach, ghiChu = m.ghiChu, dacSan = m.dacSan,
 		tenQuan = d.quan.ten, diaChiQuan = d.quan.diaChi, qx = d.quan.mat.X, qz = d.quan.mat.Y, qrx = d.quan.ra.X, qrz = d.quan.ra.Y,
 		khach = d.khach, nguoiNhan = d.nguoiNhan, tenNoiNhan = d.nha.ten, diaChi = d.nha.diaChi,
 		nx = d.nha.mat.X, nz = d.nha.mat.Y, nrx = d.nha.ra.X, nrz = d.nha.ra.Y,
+		cqx = d.quan.cua.X, cqz = d.quan.cua.Y, tqx = d.quan.trong.X, tqz = d.quan.trong.Y, -- 3.8: vòng sáng + chủ quán
+		cnx = d.nha.cua.X, cnz = d.nha.cua.Y, tnx = d.nha.trong.X, tnz = d.nha.trong.Y, -- 3.8: vòng sáng + khách
+		tang = d.nha.tang, phong = d.nha.phong, yNha = d.nha.y, -- #100: giao tận tầng
+		chx = d.nha.chan and d.nha.chan.X, chz = d.nha.chan and d.nha.chan.Y,
 		sao = d.sao, cod = d.cod, giaTri = m.giaTri, quangToiQuan = d.quangToiQuan, quangGiao = d.quangGiao,
 		tienCong = d.uocTinh, tenTD = d.tenTD, heSoTD = d.heSoTD, tenDacBiet = d.tenDacBiet,
 		chuoi = chuoiHienTai + 1, thuongChuoi = d.thuongChuoi, tgChoPhep = d.tgChoPhep, hetHan = C.HET_HAN_NO,
@@ -432,18 +550,160 @@ local function noDon(player: Player): boolean
 	return true
 end
 
+-- ===================== CHỢ ĐƠN (#97) =====================
+-- Mỗi người 1 danh sách riêng ~5 đơn; client chỉ xem và gửi mã đơn muốn nhận, server kiểm tra lại.
+local function guiCho(player: Player, s: TrangThai)
+	local bayGio = os.clock()
+	local goi = {}
+	for _, d in s.cho do
+		local g = goiChoClient(d, -1)
+		g.conLai = math.max(0, d.hetHan - bayGio)
+		table.insert(goi, g)
+	end
+	gui(player, "Cho", goi)
+end
+
+-- bỏ đơn sắp hết hạn, tạo thêm cho đủ (taoDon nhường khung hình nên chạy riêng từng người)
+local function napCho(player: Player, s: TrangThai, lamMoi: boolean)
+	if s.choTao then
+		return
+	end
+	s.choTao = true
+	if lamMoi then
+		table.clear(s.cho)
+	end
+	local bayGio = os.clock()
+	for i = #s.cho, 1, -1 do
+		if s.cho[i].hetHan - bayGio < 5 then
+			table.remove(s.cho, i)
+		end
+	end
+	local thu = 0
+	while #s.cho < C.SO_DON_CHO and thu < C.SO_DON_CHO * 3 and player.Parent == Players do
+		thu += 1
+		local ok, d = pcall(taoDon, player, true)
+		if not ok then
+			warn("[OrderService] taoDon (chợ) lỗi: " .. tostring(d))
+		elseif d then
+			local trung = false -- không để 2 đơn cùng món cùng quán
+			for _, c in s.cho do
+				if c.mon == d.mon and c.quan.ten == d.quan.ten then
+					trung = true
+					break
+				end
+			end
+			if not trung then
+				table.insert(s.cho, d)
+			end
+		end
+	end
+	s.choTao = false
+	if player.Parent == Players then
+		guiCho(player, s)
+	end
+end
+
 -- đủ điều kiện nhận đơn mới? (#91)
 local function duDieuKien(player: Player, s: TrangThai): boolean
 	return player:GetAttribute("DuLieuSanSang") == true and XeService.DangLai(player) and not s.nghi
 		and s.dangChay == nil and os.clock() >= s.khoaDen and player:GetAttribute("HetXang") ~= true
 end
 
-local function dungCua(player: Player, vt: ViTri): boolean
-	local p = viTri2(player)
-	if not p then
-		return false
+-- 3.8 (#98): lấy / giao phải xuống xe và đứng ở vòng sáng trước cửa (server tự kiểm tra, không tin client)
+local function dungTruocCua(player: Player, vt: ViTri): (boolean, string?)
+	if XeService.DangLai(player) then
+		return false, "Xuống xe rồi đi bộ tới cửa"
 	end
-	return (p - vt.mat).Magnitude <= C.KC_TOI_CUA or (p - vt.ra).Magnitude <= C.KC_TOI_DUONG
+	local p = viTri2(player)
+	if vt.y and vt.tang then -- phòng trên tầng (#100): đúng tầng + đúng cửa phòng (các phòng cách nhau ~3 m)
+		local h = hrp(player)
+		local cao = if h then h.Position.Y - vt.y else -math.huge
+		if cao < C.TANG_HRP_TU or cao > C.TANG_HRP_DEN then
+			return false, string.format("Lên tầng %d, tới cửa P.%s", vt.tang, vt.phong or "")
+		end
+		if not p or (p - vt.cua).Magnitude > C.KC_GOI_CUA_PHONG then
+			return false, string.format("Tới đúng cửa P.%s", vt.phong or "")
+		end
+		return true, nil
+	end
+	if not p or (p - vt.cua).Magnitude > C.KC_GOI_CUA then
+		return false, "Đi bộ tới vòng sáng trước cửa"
+	end
+	return true, nil
+end
+
+-- 3.8 (#98): hàng trên tay khi đi bộ (mọi người cùng thấy); ôm hàng ⚖️ / 📦 thì đi chậm hơn
+local MAU_HOP = { A = Color3.fromRGB(214, 160, 90), B = Color3.fromRGB(170, 120, 70), C = Color3.fromRGB(60, 64, 78) }
+local CO_HOP = { A = Vector3.new(1.3, 0.9, 1.1), B = Vector3.new(1.8, 1.4, 1.4), C = Vector3.new(1.1, 0.6, 0.9) }
+-- Dáng bê hàng (28/11): server chỉ gắn thuộc tính "DangBeHang" cho nhân vật; MỖI MÁY tự xoay khớp vai / khuỷu
+-- của mọi nhân vật đang bê hàng (Client/GiaoTanCua) → ai nhìn cũng thấy 2 tay đưa ra đỡ hộp.
+-- (Không đổi C0 ở server: nhân vật R15 tự dựng lại khớp theo điểm gắn nên C0 bị đặt lại.)
+local function datDangTay(nv: Model): { [Motor6D]: CFrame }
+	nv:SetAttribute("DangBeHang", true)
+	return {}
+end
+
+local hangTay: { [Player]: { hop: BasePart, hum: Humanoid?, tocDoGoc: number?, goc: { [Motor6D]: CFrame }, nv: Model } } = {}
+local function boHangTay(player: Player)
+	local h = hangTay[player]
+	if not h then
+		return
+	end
+	hangTay[player] = nil
+	if h.hum and h.tocDoGoc and h.hum.Parent then
+		h.hum.WalkSpeed = h.tocDoGoc
+	end
+	for khop, c0 in h.goc do
+		if khop.Parent then
+			khop.C0 = c0
+		end
+	end
+	h.nv:SetAttribute("DangBeHang", nil)
+	h.hop:Destroy()
+end
+local function capNhatHangTay(player: Player, s: TrangThai)
+	local d = s.dangChay
+	local canCam = d ~= nil and d.trangThai == "diGiao" and not XeService.DangLai(player)
+	local cu = hangTay[player]
+	if not canCam or not d then
+		boHangTay(player)
+		return
+	end
+	local nv = player.Character
+	local than = nv and (nv:FindFirstChild("UpperTorso") or nv:FindFirstChild("Torso")) :: BasePart?
+	if cu and cu.hop.Parent == nv then
+		return
+	end
+	boHangTay(player)
+	if not nv or not than then
+		return
+	end
+	local co = CO_HOP[d.loai] or CO_HOP.A
+	local nang = table.find(d.dacTinh, "nang") ~= nil or table.find(d.dacTinh, "ck") ~= nil
+	if nang then
+		co *= 1.25
+	end
+	local hop = Instance.new("Part")
+	hop.Name = "HangTrenTay"
+	hop.Size = co
+	hop.Color = MAU_HOP[d.loai] or MAU_HOP.A
+	hop.Material = Enum.Material.SmoothPlastic
+	hop.CanCollide, hop.CanQuery, hop.CanTouch, hop.Massless = false, false, false, true
+	hop.CastShadow = false
+	-- hộp trước ngực, nằm giữa 2 bàn tay đang đưa ra đỡ (R6 thân to hơn nên nâng lên một chút)
+	local cao = if than.Name == "UpperTorso" then -0.2 else 0.1
+	hop.CFrame = than.CFrame * CFrame.new(0, cao, -(than.Size.Z / 2 + co.Z / 2 + 0.5))
+	local han = Instance.new("WeldConstraint")
+	han.Part0, han.Part1 = than, hop
+	han.Parent = hop
+	hop.Parent = nv
+	local hum = nv:FindFirstChildOfClass("Humanoid")
+	local goc: number? = nil
+	if nang and hum then
+		goc = hum.WalkSpeed
+		hum.WalkSpeed = goc * C.DI_BO_NANG
+	end
+	hangTay[player] = { hop = hop, hum = hum, tocDoGoc = goc, goc = datDangTay(nv), nv = nv }
 end
 
 -- ===================== TRẢ TIỀN =====================
@@ -466,7 +726,7 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 	local hsTong = math.max(C.HE_SO_TOI_THIEU, hsGio * hsDacTinh)
 	local bo = math.random() < C.TI_LE_BO
 	local tong = d.goc * d.heSoTD * (if d.cod then C.PHU_PHI_COD else 1) * d.dacBiet * hsTong
-		* (if d.thuongChuoi then C.THUONG_CHUOI else 1) * (if bo then C.KHACH_BO else 1)
+		* (if d.thuongChuoi then C.THUONG_CHUOI else 1) * (if bo then C.KHACH_BO else 1) * (d.heSoTang or 1)
 	tong = lamTron100(tong)
 
 	local dong = {}
@@ -479,6 +739,7 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 	if d.tenDacBiet then table.insert(heSo, d.tenDacBiet) end
 	table.insert(heSo, tenGio .. " ×" .. soVN(hsGio))
 	if tenDacTinh then table.insert(heSo, tenDacTinh) end
+	if d.nha.tang and (d.heSoTang or 1) > 1 then table.insert(heSo, string.format("🏢 Tầng %d ×%s", d.nha.tang, soVN(d.heSoTang))) end
 	if d.thuongChuoi then table.insert(heSo, "🔥 Chuỗi " .. C.CHUOI_DU .. " đơn ×" .. soVN(C.THUONG_CHUOI)) end
 	if bo then table.insert(heSo, "💝 Khách bo ×" .. soVN(C.KHACH_BO)) end
 	table.insert(dong, table.concat(heSo, " · "))
@@ -517,6 +778,20 @@ local function xuLy(player: Player, lenh: any, a: any)
 			end
 		end
 		return
+	elseif lenh == "ChoXem" or lenh == "ChoMoi" then -- Chợ đơn (#97): xin danh sách / làm mới
+		local bayGio = os.clock()
+		if lenh == "ChoMoi" then
+			if bayGio < s.choMoiDen then
+				gui(player, "Loi", "", string.format("Đợi %d giây nữa mới làm mới được", math.ceil(s.choMoiDen - bayGio)))
+				return
+			end
+			s.choMoiDen = bayGio + C.CHO_LAM_MOI
+		elseif bayGio < s.choXemDen then
+			return
+		end
+		s.choXemDen = bayGio + C.CHO_XEM_CACH
+		napCho(player, s, lenh == "ChoMoi")
+		return
 	end
 	if not RemoteGuard.LaMa(a) then
 		return
@@ -530,6 +805,54 @@ local function xuLy(player: Player, lenh: any, a: any)
 			s.dangChay = d
 			gui(player, "DaNhan", d.id, if d.thuongChuoi then C.CHUOI_DU else s.chuoi)
 		end
+	elseif lenh == "NhanCho" then -- nhận 1 đơn trong Chợ đơn (#97)
+		local d0 = s.dangChay
+		if d0 then
+			if d0.id ~= a then
+				gui(player, "Loi", "", "Đang chạy 1 đơn: giao xong mới nhận thêm")
+			end
+			return
+		end
+		if os.clock() < s.khoaDen then
+			gui(player, "Loi", "", string.format("Vừa hủy đơn · %d giây nữa mới nhận đơn mới", math.ceil(s.khoaDen - os.clock())))
+			return
+		end
+		if not XeService.DangLai(player) then -- chỉ đường, đếm giờ, vạch an toàn chạy theo xe
+			gui(player, "Loi", "", "Lên xe trước rồi mới nhận đơn")
+			return
+		end
+		local vt: number? = nil
+		for i, c in s.cho do
+			if c.id == a then
+				vt = i
+				break
+			end
+		end
+		local d = if vt then s.cho[vt] else nil
+		if not vt or not d or os.clock() > d.hetHan then
+			gui(player, "Loi", "", "Đơn này vừa hết hạn")
+			guiCho(player, s)
+			return
+		end
+		table.remove(s.cho, vt)
+		-- người chơi có thể đã đi xa từ lúc đơn vào chợ: tính lại quãng tới quán + thời gian cho phép từ chỗ đang đứng
+		local h = hrp(player)
+		if h then
+			local lv = h.CFrame.LookVector
+			local kq = TimDuong.Tim(Vector2.new(h.Position.X, h.Position.Z), d.quan.ra, Vector2.new(lv.X, lv.Z))
+			if kq then
+				d.quangToiQuan = kq.dai
+				d.tgChoPhep = (thoiGianHopLe(kq.diem, d.vXe) + d.tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
+			end
+		end
+		if s.moi then -- đang có đơn nổ: rút đi, không tính bỏ qua
+			gui(player, "Rut", s.moi.id)
+			s.moi = nil
+		end
+		s.choDu = 0
+		d.trangThai, d.tNhan = "toiQuan", os.clock()
+		s.dangChay = d -- chuỗi giữ nguyên: đơn chợ không cộng, không làm mất chuỗi
+		gui(player, "DaNhanCho", goiChoClient(d, -1))
 	elseif lenh == "BoQua" then
 		local d = s.moi
 		if d and d.id == a then
@@ -550,8 +873,9 @@ local function xuLy(player: Player, lenh: any, a: any)
 		if not d or d.id ~= a or d.trangThai ~= "toiQuan" then
 			return
 		end
-		if not dungCua(player, d.quan) then
-			gui(player, "Loi", d.id, "Chưa tới đúng quán")
+		local dung, ly = dungTruocCua(player, d.quan)
+		if not dung then
+			gui(player, "Loi", d.id, ly)
 			return
 		end
 		local toiThieu = d.quangToiQuan / (d.vXe * C.NHANH_TOI_DA) - 2
@@ -564,13 +888,15 @@ local function xuLy(player: Player, lenh: any, a: any)
 		d.vach = C.SO_VACH
 		s.vPrev = nil
 		gui(player, "DaLay", d.id, if d.coVach then d.vach else -1)
+		capNhatHangTay(player, s) -- ôm hàng ngay
 	elseif lenh == "GiaoHang" then
 		local d = s.dangChay
 		if not d or d.id ~= a or d.trangThai ~= "diGiao" then
 			return
 		end
-		if not dungCua(player, d.nha) then
-			gui(player, "Loi", d.id, "Chưa tới đúng nơi giao")
+		local dung, ly = dungTruocCua(player, d.nha)
+		if not dung then
+			gui(player, "Loi", d.id, ly)
 			return
 		end
 		local toiThieu = d.quangGiao / (d.vXe * C.NHANH_TOI_DA) - 2
@@ -581,6 +907,7 @@ local function xuLy(player: Player, lenh: any, a: any)
 		end
 		s.dangChay = nil -- bỏ đơn ra TRƯỚC khi trả tiền: bấm 2 lần cũng chỉ trả 1 lần
 		s.choDu = 0
+		boHangTay(player) -- trao hàng cho khách
 		local bien = traTien(player, s, d)
 		gui(player, "DaGiao", d.id, bien)
 	end
@@ -633,6 +960,7 @@ local function vongVach()
 		local buoc = tich
 		tich = 0
 		for player, s in ds do
+			capNhatHangTay(player, s) -- 3.8: lên xe thì hàng vào thùng, xuống xe thì ôm trên tay
 			local d = s.dangChay
 			if not d or d.trangThai ~= "diGiao" or not d.coVach or d.vach <= 0 then
 				s.vPrev = nil
@@ -674,6 +1002,7 @@ function OrderService.BatDau()
 		tt(player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
+		boHangTay(player)
 		ds[player] = nil
 	end)
 	task.spawn(vongNoDon)
@@ -681,6 +1010,8 @@ function OrderService.BatDau()
 	-- CHỈ TRONG STUDIO: công cụ thử cho Claude / chủ dự án (thanh lệnh Studio không đọc được biến trong module này)
 	--   _KiemTraDon:Invoke("Xem", userId)  → trạng thái đơn
 	--   _KiemTraDon:Invoke("DuaVe", userId) → dời quán + nơi giao của đơn đang chạy về chỗ người chơi đứng (thử trọn vòng)
+	--   _KiemTraDon:Invoke("DuaVeQuan", userId) → chỉ dời quán (thử giao lên tầng với phòng thật)
+	--   _KiemTraDon:Invoke("EpLenTang", userId) → đơn kế tiếp giao lên phòng trên tầng nhà tập thể
 	if RunService:IsStudio() then
 		local bf = Instance.new("BindableFunction")
 		bf.Name = "_KiemTraDon"
@@ -691,17 +1022,30 @@ function OrderService.BatDau()
 				return "không có người chơi"
 			end
 			local d = s.dangChay
+			if lenh == "EpLenTang" then
+				epLenTang = true
+				return string.format("đơn kế tiếp lên tầng (%d phòng)", #PHONG)
+			end
+			if lenh == "DuaVeQuan" and d then
+				local p = viTri2(player)
+				if p then
+					d.quan = { mat = p, ra = p, cua = p, trong = p + Vector2.new(0, 4), diaChi = d.quan.diaChi, ten = d.quan.ten }
+					d.quangToiQuan = 0
+				end
+			end
 			if lenh == "DuaVe" and d then
 				local p = viTri2(player)
 				if p then
-					d.quan = { mat = p, ra = p, diaChi = d.quan.diaChi, ten = d.quan.ten }
-					d.nha = { mat = p, ra = p, diaChi = d.nha.diaChi, ten = d.nha.ten }
+					d.quan = { mat = p, ra = p, cua = p, trong = p + Vector2.new(0, 4), diaChi = d.quan.diaChi, ten = d.quan.ten }
+					d.nha = { mat = p, ra = p, cua = p, trong = p + Vector2.new(0, 4), diaChi = d.nha.diaChi, ten = d.nha.ten }
 					d.quangToiQuan, d.quangGiao = 0, 0
 				end
 			end
 			return string.format("nghi=%s chuoi=%d khoa=%.0fs moi=%s dangChay=%s %s vach=%s", tostring(s.nghi), s.chuoi,
 				math.max(0, s.khoaDen - os.clock()), tostring(s.moi and s.moi.id), tostring(d and d.id),
 				tostring(d and d.trangThai), tostring(d and d.vach))
+				.. (if d and d.nha.tang then string.format(" phong=%s tang=%d y=%.1f cua=%s chan=%s", d.nha.phong, d.nha.tang, d.nha.y,
+					tostring(d.nha.cua), tostring(d.nha.chan)) else "")
 		end
 		bf.Parent = ServerStorage
 	end
@@ -711,5 +1055,6 @@ end
 OrderService._taoDon = taoDon
 OrderService._thoiGianHopLe = thoiGianHopLe
 OrderService.SO_NHA = #NHA
+OrderService.SO_PHONG = #PHONG
 
 return OrderService

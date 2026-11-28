@@ -802,13 +802,76 @@ local MAU_THEO_LOAI: { [number]: Color3 } = {
 local TEN_LOAI_NHA = { "NhaOng", "TapThe", "CongTrinhLon", "DiTich" }
 local MAU_BIEN = Color3.fromRGB(30, 80, 160)
 
+-- Biển tên phố không được cắm lẫn vào tường nhà (28/11: 66/387 biển bị lẫn vì vị trí góc ngã tư lấy từ bản đồ,
+-- không biết có nhà sát đó). Dò chạm nhà; chạm thì dịch cả cột + biển ra chỗ trống gần nhất (tối đa ~1,7 m).
+local CAO_COT_BIEN = 10
+local thamSoBien = OverlapParams.new()
+thamSoBien.FilterType = Enum.RaycastFilterType.Include
+local function bienChamNha(x: number, z: number, hx: number, hz: number): boolean
+	local tam = Vector3.new(x, CAO_VIA_HE + CAO_COT_BIEN - 0.9, z)
+	local cf = CFrame.lookAt(tam, tam - Vector3.new(hx, 0, hz))
+	if #workspace:GetPartBoundsInBox(cf, Vector3.new(4.8, 1.4, 0.4), thamSoBien) > 0 then
+		return true
+	end
+	return #workspace:GetPartBoundsInBox(CFrame.new(x, CAO_VIA_HE + 5, z), Vector3.new(0.6, 8, 0.6), thamSoBien) > 0
+end
+-- đứng trên cái gì (tên thư mục con của Khu1: ViaHe / Duong / BoVia / NenLot…)
+local thamSoNen = RaycastParams.new()
+thamSoNen.FilterType = Enum.RaycastFilterType.Exclude
+local function nenDuoi(x: number, z: number): string
+	local kq = workspace:Raycast(Vector3.new(x, 30, z), Vector3.new(0, -60, 0), thamSoNen)
+	if not kq then
+		return ""
+	end
+	local i: Instance = kq.Instance
+	while i.Parent and i.Parent.Parent ~= workspace do
+		i = i.Parent
+	end
+	return i.Name
+end
+-- Ưu tiên giữ nguyên chỗ; chạm nhà hoặc đứng giữa lòng đường thì tìm chỗ trống TRÊN VỈA HÈ gần nhất (16 hướng,
+-- tối đa 15 studs ≈ 4 m); không có vỉa hè trống thì chấp nhận chỗ không chạm nhà gần nhất.
+-- (Đã chạy cho bản đồ hiện tại 28/11: 0 biển lẫn tường, 369/387 cột trên vỉa hè, 17 cột ở ngõ không có vỉa hè.)
+function DungKhu1.TimChoBien(x: number, z: number, hx: number, hz: number): (number, number)
+	local nen = nenDuoi(x, z)
+	local cham = bienChamNha(x, z, hx, hz)
+	if not cham and nen ~= "Duong" and nen ~= "BoVia" then
+		return x, z
+	end
+	local duPhong: Vector2? = nil
+	for buoc = 1, 30 do
+		for i = 0, 15 do
+			local g = i * math.pi / 8
+			local p = Vector2.new(x + math.cos(g) * buoc * 0.5, z + math.sin(g) * buoc * 0.5)
+			if not bienChamNha(p.X, p.Y, hx, hz) then
+				if nenDuoi(p.X, p.Y) == "ViaHe" then
+					return p.X, p.Y
+				end
+				duPhong = duPhong or p
+			end
+		end
+	end
+	if cham and duPhong then
+		return duPhong.X, duPhong.Y
+	end
+	return x, z
+end
+-- gọi trước khi dựng biển: chỉ dò va chạm với nhà của Khu 1
+function DungKhu1.DatNhaChoBien(thuMucNha: Instance)
+	thamSoBien.FilterDescendantsInstances = { thuMucNha }
+	thamSoNen.FilterDescendantsInstances = { thuMucNha, thuMucNha.Parent and thuMucNha.Parent:FindFirstChild("BienPho") or thuMucNha }
+end
+
 local function taoBienPho(x: number, z: number, hx: number, hz: number, ten: string, cha: Instance)
-	local CAO_COT = 10 -- ≈ 2,8 m
-	-- cột cắm sâu xuống 1,5 stud để đứng trên lòng đường hay vỉa hè đều không bị hở chân
-	local cot = taoTam("CotBien", CFrame.new(x, CAO_VIA_HE + (CAO_COT - 1.5) / 2, z), Vector3.new(0.35, CAO_COT + 1.5, 0.35), Color3.fromRGB(80, 80, 80), Enum.Material.Metal, cha)
-	cot.CanCollide = false
+	x, z = DungKhu1.TimChoBien(x, z, hx, hz)
+	local CAO_COT = CAO_COT_BIEN -- ≈ 2,8 m
 	-- Mặt biển quay về phía ngã tư (hướng ngược với hướng đi ra), đọc được cả 2 mặt
 	local tam = Vector3.new(x, CAO_VIA_HE + CAO_COT - 0.9, z)
+	-- cột cắm sâu xuống 1,5 stud để đứng trên lòng đường hay vỉa hè đều không bị hở chân;
+	-- đỉnh cột dừng NGAY MÉP DƯỚI BIỂN (biển gắn trên đỉnh cột như ngoài đời) — cột không xuyên qua che chữ (28/11)
+	local dayCot, dinhCot = CAO_VIA_HE - 1.5, tam.Y - 0.65
+	local cot = taoTam("CotBien", CFrame.new(x, (dayCot + dinhCot) / 2, z), Vector3.new(0.35, dinhCot - dayCot, 0.35), Color3.fromRGB(80, 80, 80), Enum.Material.Metal, cha)
+	cot.CanCollide = false
 	local bang = taoTam("BienTenPho", CFrame.lookAt(tam, tam - Vector3.new(hx, 0, hz)), Vector3.new(4.6, 1.3, 0.15), MAU_BIEN, Enum.Material.SmoothPlastic, cha)
 	bang.CanCollide = false
 	bang:SetAttribute("TenPho", ten)
@@ -880,12 +943,18 @@ end
 
 -- Nhà tập thể: hành lang chung chạy dọc mặt tiền mỗi tầng + lồng cầu thang ở 1 đầu (2 vế/tầng).
 -- Hệ tọa độ mặt tiền: u dọc mặt tiền, v đi vào trong nhà (0 = mặt tiền), y = độ cao.
+-- Cầu thang (#101): mỗi vế rộng 6 studs (≈ 1,7 m), 11 BẬC THẬT (≈ 16 cm × 26 cm) chỉ để nhìn (không va chạm);
+-- bên dưới là 1 DỐC VÔ HÌNH để đi lên mượt (đi trên bậc thật hay giật / khựng trên điện thoại); có tay vịn giữa 2 vế.
 local MAU_HANH_LANG = Color3.fromRGB(196, 192, 184)
+local MAU_BAC = Color3.fromRGB(214, 210, 200)
 local MAU_LAN_CAN_TT = Color3.fromRGB(92, 98, 96)
+local SO_BAC = 11 -- bậc mỗi vế (nửa tầng)
 local function dungTapThe(cf: CFrame, rong: number, cao: number, sau: number, mat: number, mau: Color3, cha: Instance): boolean
 	local n, t, nuaSau, FL = matTien(cf, rong, sau, mat)
 	local D = nuaSau * 2
-	if FL < 32 or D < 16 then
+	local TW, LANH, VE = 15, 2.5, 10 -- lồng cầu thang dài 15: chiếu nghỉ tầng 2,5 + vế 10 + chiếu nghỉ giữa 2,5
+	local HL, LT = 5, 12 -- hành lang sâu 5, lồng cầu thang sâu 12 (2 vế × 6)
+	if FL < 32 or D < LT + 4 then
 		return false
 	end
 	local tamMat = Vector3.new(cf.Position.X, 0, cf.Position.Z) + n * nuaSau
@@ -896,30 +965,65 @@ local function dungTapThe(cf: CFrame, rong: number, cao: number, sau: number, ma
 	-- hộp theo khoảng (u1..u2, v1..v2, y1..y2)
 	local function hop(ten: string, u1: number, u2: number, v1: number, v2: number, y1: number, y2: number, m: Color3, vl: Enum.Material): Part
 		local c = diem((u1 + u2) / 2, (v1 + v2) / 2, (y1 + y2) / 2)
-		return taoTam(ten, CFrame.fromMatrix(c, t, up, n), Vector3.new(math.abs(u2 - u1), math.abs(y2 - y1), math.abs(v2 - v1)), m, vl, cha)
+		-- trục Z = −n (hướng vào trong nhà): t × up = −n → ma trận "tay phải". (Trước #100 dùng n → ma trận tay trái,
+		-- server vẫn giữ nhưng gửi xuống client bị đặt lại về không xoay → nhà tập thể xéo bị lệch hết ở máy người chơi.)
+		return taoTam(ten, CFrame.fromMatrix(c, t, up, -n), Vector3.new(math.abs(u2 - u1), math.abs(y2 - y1), math.abs(v2 - v1)), m, vl, cha)
 	end
-	-- vế cầu thang (khối nêm dốc) từ (u1, y1) lên (u2, y2) trong làn v1..v2
+	-- 1 vế cầu thang từ (u1, y1) lên (u2, y2) trong làn v1..v2
 	local function ve(u1: number, u2: number, v1: number, v2: number, y1: number, y2: number)
-		local thap = diem(u1, (v1 + v2) / 2, 0)
-		local caoD = diem(u2, (v1 + v2) / 2, 0)
+		local huongU = if u2 > u1 then 1 else -1
+		local dai = math.abs(u2 - u1)
+		local chay, cao1 = dai / SO_BAC, (y2 - y1) / SO_BAC -- mặt bậc, chiều cao 1 bậc
+		local vg = (v1 + v2) / 2
+		local rongLan = math.abs(v2 - v1)
+		-- (1) dốc vô hình để đi: bắt đầu lùi nửa bậc ra chiếu nghỉ dưới, lên tới mép chiếu nghỉ trên → đi qua giữa mũi bậc
+		local uDau = u1 - huongU * chay / 2
+		local thap = diem(uDau, vg, 0)
+		local caoD = diem(u2, vg, 0)
 		local huong = (caoD - thap).Unit
 		local tam = (thap + caoD) / 2 + up * ((y1 + y2) / 2)
 		local w = Instance.new("WedgePart")
 		w.Name = "CauThang"
 		w.Anchored = true
+		w.Transparency = 1
+		w.CastShadow = false
 		w.Material = Enum.Material.Concrete
-		w.Color = MAU_HANH_LANG
-		w.Size = Vector3.new(math.abs(v2 - v1), math.abs(y2 - y1), math.abs(u2 - u1))
+		w.Size = Vector3.new(rongLan, math.abs(y2 - y1), (caoD - thap).Magnitude)
 		w.CFrame = CFrame.lookAt(tam, tam - huong)
 		w.Parent = cha
+		-- (2) bản thang nghiêng bên dưới các bậc (nhìn từ dưới lên không thấy răng cưa)
+		local a0, a1 = diem(u1, vg, y1), diem(u2, vg, y2)
+		local doc = (a1 - a0).Unit
+		local phapDoc = doc:Cross(t * huongU):Cross(doc).Unit -- vuông góc mặt dốc, hướng lên
+		if phapDoc.Y < 0 then
+			phapDoc = -phapDoc
+		end
+		local ban = taoTam("BanThang", CFrame.fromMatrix((a0 + a1) / 2 - phapDoc * 0.4, doc:Cross(phapDoc), phapDoc),
+			Vector3.new(rongLan, 0.8, (a1 - a0).Magnitude), MAU_HANH_LANG, Enum.Material.Concrete, cha)
+		ban.CanCollide, ban.CanQuery, ban.CanTouch = false, false, false
+		-- (3) bậc thang (chỉ để nhìn)
+		for k = 1, SO_BAC do
+			local ua, ub = u1 + huongU * (k - 1) * chay, u1 + huongU * k * chay
+			local bac = hop("BacThang", ua, ub, v1, v2, y1 + (k - 1) * cao1 - 0.2, y1 + k * cao1, MAU_BAC, Enum.Material.Concrete)
+			bac.CanCollide, bac.CanQuery, bac.CanTouch = false, false, false
+		end
+	end
+	-- tay vịn nghiêng theo vế thang ở mép làn (cao ~0,9 m trên mũi bậc) + 2 trụ ở 2 đầu
+	local function tayVin(u1: number, u2: number, v: number, y1: number, y2: number)
+		local a0, a1 = diem(u1, v, y1 + 3.2), diem(u2, v, y2 + 3.2)
+		local doc = (a1 - a0)
+		local tv = taoTam("TayVin", CFrame.lookAt((a0 + a1) / 2, a1), Vector3.new(0.25, 0.25, doc.Magnitude), MAU_LAN_CAN_TT, Enum.Material.Metal, cha)
+		tv.CanCollide, tv.CanQuery, tv.CanTouch = false, false, false
+		for _, d in { { u1, y1 }, { u2, y2 } } do
+			local tru = hop("TayVin", d[1] - 0.12, d[1] + 0.12, v - 0.12, v + 0.12, d[2], d[2] + 3.2, MAU_LAN_CAN_TT, Enum.Material.Metal)
+			tru.CanCollide, tru.CanQuery, tru.CanTouch = false, false, false
+		end
 	end
 	local soTang = math.max(2, math.floor(cao / 12.14 + 0.5))
 	local TANG = cao / soTang
 	local y0 = CAO_NEN
-	local TW, LANH, VE = 15, 2.5, 10 -- lồng cầu thang dài 15: chiếu nghỉ tầng 2,5 + vế 10 + chiếu nghỉ giữa 2,5
 	local uT = FL / 2 - TW -- đầu lồng cầu thang
 	local U0, U1 = uT + LANH, uT + LANH + VE
-	local HL, LT = 5, 9 -- hành lang sâu 5, lồng cầu thang sâu 9
 	-- khối nhà chính (lùi vào sau hành lang) và phần nhà sau lồng cầu thang
 	local chinh = hop("TapThe", -FL / 2, uT, HL, D, CAO_DAT_THAP, y0 + cao, mau, Enum.Material.SmoothPlastic)
 	chinh.CastShadow = true
@@ -942,8 +1046,177 @@ local function dungTapThe(cf: CFrame, rong: number, cao: number, sau: number, ma
 		ve(U0, U1, 0, LT / 2, h, h + TANG / 2) -- vế 1: đi ra phía đầu hồi
 		hop("ChieuNghi", U1, FL / 2, 0, LT, h + TANG / 2 - 0.8, h + TANG / 2, MAU_HANH_LANG, Enum.Material.Concrete)
 		ve(U1, U0, LT / 2, LT, h + TANG / 2, h + TANG) -- vế 2: quay về hành lang tầng trên
+		-- tay vịn giữa 2 vế (mỗi vế 1 thanh, sát đường chia làn)
+		tayVin(U0, U1, LT / 2 - 0.2, h, h + TANG / 2)
+		tayVin(U1, U0, LT / 2 + 0.2, h + TANG / 2, h + TANG)
 	end
 	return true
+end
+
+-- 3.8 phần 2 (#100): cửa phòng + biển số phòng dọc hành lang các tầng nhà tập thể, mốc chân cầu thang.
+-- Dò theo các tấm "HanhLang" đã dựng (dùng được cho cả map cũ, không cần dựng lại nhà).
+-- Hệ tọa độ tấm hành lang: RightVector dọc hành lang (+X/2 = đầu cầu thang), ZVector hướng vào trong nhà (tường phòng ở +2,5).
+-- Phòng đánh số từ đầu cầu thang ra: P.301, P.302… (tầng 3); chỗ hành lang bị nhà bên cạnh lấn thì bỏ phòng đó.
+local PHONG_RONG = 11 -- studs ≈ 3,1 m mỗi phòng
+local MAU_CUA_PHONG = Color3.fromRGB(70, 118, 104) -- cửa gỗ sơn xanh kiểu tập thể cũ
+local thamSoPhong = OverlapParams.new()
+thamSoPhong.FilterType = Enum.RaycastFilterType.Exclude
+thamSoPhong.RespectCanCollide = true
+function DungKhu1.DatCuaPhong(nhom: Model): number
+	for _, c in nhom:GetChildren() do
+		if c.Name == "CuaPhong" or c.Name == "ChanCauThang" then
+			c:Destroy()
+		end
+	end
+	local hanhLang: { BasePart } = {}
+	for _, p in nhom:GetChildren() do
+		if p.Name == "HanhLang" and p:IsA("BasePart") and p.Size.X > 3 then
+			table.insert(hanhLang, p)
+		end
+	end
+	if #hanhLang == 0 then
+		return 0
+	end
+	table.sort(hanhLang, function(a, b)
+		return a.Position.Y < b.Position.Y
+	end)
+	thamSoPhong.FilterDescendantsInstances = { nhom }
+	local cf0, X = hanhLang[1].CFrame, hanhLang[1].Size.X
+	local t, up, vao = cf0.RightVector, Vector3.yAxis, cf0.ZVector -- dọc hành lang, lên, vào trong nhà
+	-- lồng cầu thang bị nhà bên cạnh lấn (dữ liệu bản đồ chồng nhau) → không leo được: không đặt phòng ở tòa này.
+	-- Dò 2 "đường đi" mảnh dọc 2 làn vế thang, cao suốt các tầng (bỏ qua phần của chính tòa nhà).
+	local dinh = hanhLang[#hanhLang].Position.Y + 3
+	local biChan = false
+	for _, z in { 0.5, 6.5 } do -- giữa làn vế 1 (v = 3) và giữa làn vế 2 (v = 9)
+		local tam = cf0.Position + t * (X / 2 + 5.9) + vao * z -- u từ đầu vế thang tới giữa chiếu nghỉ (bỏ mép ngoài 0,7)
+		local hop = CFrame.fromMatrix(Vector3.new(tam.X, (CAO_NEN + 0.6 + dinh) / 2, tam.Z), t, up, vao)
+		if #workspace:GetPartBoundsInBox(hop, Vector3.new(11.8, dinh - CAO_NEN - 0.6, 0.6), thamSoPhong) > 0 then
+			biChan = true
+		end
+	end
+	nhom:SetAttribute("CauThangBiChan", if biChan then true else nil)
+	if biChan then
+		return 0
+	end
+	-- mốc chân cầu thang (vô hình): ngay trước bậc đầu tiên, ở tầng trệt (giữa làn vế thang thứ nhất)
+	local chan = Instance.new("Part")
+	chan.Name = "ChanCauThang"
+	chan.Anchored, chan.CanCollide, chan.CanQuery, chan.CanTouch = true, false, false, false
+	chan.Transparency = 1
+	chan.Size = Vector3.new(1, 1, 1)
+	local pChan = cf0.Position + t * (X / 2 - 1.2) + vao * 0.5 -- giữa làn vế thang thứ nhất (v = 3)
+	chan.CFrame = CFrame.fromMatrix(Vector3.new(pChan.X, CAO_NEN + 0.5, pChan.Z), t, up, vao)
+	chan.Parent = nhom
+	local soCua = 0
+	local uDau = X / 2 - 2.5 -- đầu khối phòng phía cầu thang
+	for i, hl in hanhLang do
+		local tang = i + 1
+		local c = hl.Position
+		local j = 0
+		local u = uDau - PHONG_RONG / 2
+		while u - 1.6 > -X / 2 + 0.5 do
+			-- hành lang trước cửa phải trống (nhà bên cạnh không lấn vào)
+			local vuong = workspace:GetPartBoundsInBox(CFrame.fromMatrix(c + t * u + up * 3.6, t, up, vao), Vector3.new(3.6, 5.4, 4.4), thamSoPhong)
+			if #vuong == 0 then
+				j += 1
+				local so = string.format("%d%02d", tang, j)
+				local cua = Instance.new("Part")
+				cua.Name = "CuaPhong"
+				cua.Anchored, cua.CanCollide, cua.CanQuery, cua.CanTouch = true, false, false, false
+				cua.CastShadow = false
+				cua.Material = Enum.Material.Wood
+				cua.Color = MAU_CUA_PHONG
+				cua.Size = Vector3.new(3.2, 6.5, 0.2)
+				-- mặt Front (LookVector) nhìn ra hành lang
+				cua.CFrame = CFrame.fromMatrix(c + t * u + up * (0.4 + 3.25) + vao * (2.5 - 0.1), t, up, vao)
+				cua:SetAttribute("Tang", tang)
+				cua:SetAttribute("Phong", so)
+				local sg = Instance.new("SurfaceGui")
+				sg.Face = Enum.NormalId.Front
+				sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+				sg.PixelsPerStud = 30
+				sg.LightInfluence = 0.6
+				sg.MaxDistance = 90
+				local bien = Instance.new("TextLabel")
+				bien.AnchorPoint = Vector2.new(0.5, 0)
+				bien.Position = UDim2.fromScale(0.5, 0.06)
+				bien.Size = UDim2.fromScale(0.62, 0.11)
+				bien.BackgroundColor3 = Color3.fromRGB(240, 236, 222)
+				bien.BorderSizePixel = 0
+				bien.TextColor3 = Color3.fromRGB(30, 34, 40)
+				bien.Font = Enum.Font.GothamBold
+				bien.TextScaled = true
+				bien.Text = so
+				bien.Parent = sg
+				sg.Parent = cua
+				cua.Parent = nhom
+				soCua += 1
+			end
+			u -= PHONG_RONG
+		end
+	end
+	return soCua
+end
+function DungKhu1.DatCuaPhongTatCa(thuMucNha: Instance): number
+	local tong = 0
+	for _, m in thuMucNha:GetDescendants() do
+		if m:IsA("Model") and m:FindFirstChild("HanhLang") then
+			tong += DungKhu1.DatCuaPhong(m)
+		end
+	end
+	return tong
+end
+
+-- Dựng lại RIÊNG các nhà tập thể có hành lang (sau khi đổi cách dựng cầu thang, #101) — không đụng nhà khác.
+-- Chạy ở Edit: require(ServerStorage.ServerModules.DungKhu1:Clone()).DungLaiTapThe()
+function DungKhu1.DungLaiTapThe(): string
+	assert(not RunService:IsRunning(), "Chỉ dựng map ở chế độ Edit")
+	local thuMucNha = workspace:FindFirstChild("Khu1") and workspace.Khu1:FindFirstChild("Nha")
+	assert(thuMucNha, "Chưa có Workspace.Khu1.Nha")
+	local Nha = require((ReplicatedStorage:WaitForChild("Shared"):WaitForChild("NhaKhu1") :: ModuleScript):Clone()) :: any
+	local Sua: any = { doi = {} }
+	local nguonSua = script.Parent and script.Parent:FindFirstChild("SuaNhaKhu1")
+		or game:GetService("ServerStorage"):FindFirstChild("SuaNhaKhu1", true)
+	if nguonSua and nguonSua:IsA("ModuleScript") then
+		Sua = require(nguonSua:Clone())
+	end
+	local theoMa: { [number]: { any } } = {}
+	for _, n in Nha.nha do
+		theoMa[n[11] or 0] = n
+	end
+	local soDung, loi = 0, {}
+	for _, nhom in thuMucNha:GetDescendants() do
+		if nhom:IsA("Model") and (nhom:FindFirstChild("HanhLang") or nhom:GetAttribute("CauThangBiChan")) then
+			local ma = nhom:GetAttribute("MaNha")
+			local n = typeof(ma) == "number" and theoMa[ma] or nil
+			local khoi = nhom:FindFirstChild("TapThe") :: BasePart?
+			if not n or not khoi then
+				table.insert(loi, tostring(nhom.Name))
+				continue
+			end
+			local x, z, rong, sau, goc, cao, mat = n[1], n[2], n[3], n[4], n[5], n[6], n[10] or 0
+			local doi = Sua.doi and Sua.doi[ma]
+			if doi then
+				x += doi[1] or 0
+				z += doi[2] or 0
+				goc += math.rad(doi[3] or 0)
+			end
+			local mau = khoi.Color
+			for _, c in nhom:GetChildren() do
+				if c.Name ~= "BienSoNha" then
+					c:Destroy()
+				end
+			end
+			if dungTapThe(CFrame.new(x, 0, z) * CFrame.Angles(0, goc, 0), rong, cao, sau, mat, mau, nhom) then
+				nhom.PrimaryPart = nhom:FindFirstChild("TapThe") :: BasePart?
+				soDung += 1
+			else
+				table.insert(loi, tostring(nhom.Name) .. " (không dựng được)")
+			end
+		end
+	end
+	local soCua = DungKhu1.DatCuaPhongTatCa(thuMucNha)
+	return string.format("Dựng lại %d nhà tập thể, %d cửa phòng%s", soDung, soCua, if #loi > 0 then " · lỗi: " .. table.concat(loi, ", ") else "")
 end
 
 function DungKhu1.DungNha()
@@ -1059,16 +1332,19 @@ function DungKhu1.DungNha()
 		end
 	end
 	cum.Parent = thuMucNha
+	-- cửa phòng các tầng nhà tập thể (#100): dựng sau khi đủ nhà để biết chỗ nào bị nhà bên cạnh lấn
+	local soCuaPhong = DungKhu1.DatCuaPhongTatCa(thuMucNha)
 
-	-- Biển tên phố ở các góc ngã tư
+	-- Biển tên phố ở các góc ngã tư (né tường nhà)
 	local soBien = 0
+	DungKhu1.DatNhaChoBien(thuMucNha)
 	for _, b in Nha.bien do
 		taoBienPho(b[1], b[2], b[3], b[4], BanDo.ten[b[5]] or "", thuMucBien)
 		soBien += 1
 	end
 	thuMucBien.Parent = khu
 
-	return string.format("Đã dựng %d nhà (%d nhà tập thể có hành lang + cầu thang, bỏ %d nhà theo file sửa tay), %d biển số nhà, %d biển tên phố", soNha, soTapThe, soBo, soBienSo, soBien)
+	return string.format("Đã dựng %d nhà (%d nhà tập thể có hành lang + cầu thang, %d cửa phòng; bỏ %d nhà theo file sửa tay), %d biển số nhà, %d biển tên phố", soNha, soTapThe, soCuaPhong, soBo, soBienSo, soBien)
 end
 
 
