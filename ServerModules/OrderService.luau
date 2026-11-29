@@ -40,6 +40,8 @@ local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard") :: ModuleS
 local EconomyService = require(ServerModules:WaitForChild("EconomyService") :: ModuleScript) :: any
 local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi") :: ModuleScript) :: any
 local XeService = require(ServerModules:WaitForChild("XeService") :: ModuleScript) :: any
+local SoThuNhap = require(ServerModules:WaitForChild("SoThuNhap") :: ModuleScript) :: any -- 3.9: sổ thu nhập
+local HinhHang = require(Shared:WaitForChild("HinhHang") :: ModuleScript) :: any -- #105: hình món hàng cầm trên tay
 
 local OrderService = {}
 
@@ -232,16 +234,22 @@ type TrangThai = {
 	nghi: boolean, choDu: number, canCho: number, chuoi: number, khoaDen: number,
 	moi: Don?, dangChay: Don?, vPrev: Vector3?, vachNghiDen: number, dangTao: boolean,
 	cho: { Don }, choTao: boolean, choMoiDen: number, choXemDen: number, -- Chợ đơn (#97)
+	-- 3.10 bom hàng (#103): luật công bằng + hàng đang mang trả về quán
+	bomTruoc: boolean, codKeTuBom: number, traHang: { d: Don, hetHan: number, thuong: number }?,
 }
 local ds: { [Player]: TrangThai } = {}
 local soDon = 0
+SoThuNhap.GanLayChuoi(function(player: Player): number
+	local s = ds[player]
+	return if s then s.chuoi else 0
+end)
 
 local function tt(player: Player): TrangThai
 	local s = ds[player]
 	if not s then
 		s = { nghi = false, choDu = 0, canCho = C.CHO_NO_TU + math.random() * (C.CHO_NO_DEN - C.CHO_NO_TU), chuoi = 0,
 			khoaDen = 0, moi = nil, dangChay = nil, vPrev = nil, vachNghiDen = 0, dangTao = false,
-			cho = {}, choTao = false, choMoiDen = 0, choXemDen = 0 }
+			cho = {}, choTao = false, choMoiDen = 0, choXemDen = 0, bomTruoc = false, codKeTuBom = 99, traHang = nil }
 		ds[player] = s
 	end
 	return s :: TrangThai
@@ -505,7 +513,7 @@ local function goiChoClient(d: Don, chuoiHienTai: number): { [string]: any }
 	end
 	return {
 		id = d.id, icon = m.icon, ten = m.ten, loai = MonHang.TEN_LOAI[d.loai], loaiIcon = MonHang.ICON_LOAI[d.loai],
-		maLoai = d.loai, -- A / B / C: cỡ, màu hộp hàng (chủ quán ôm sẵn, 3.8)
+		maLoai = d.loai, soMon = m.so, -- cỡ, màu, biểu tượng hộp hàng chủ quán ôm sẵn (3.8, #105)
 		dacTinh = icons, coVach = d.coVach, ghiChu = m.ghiChu, dacSan = m.dacSan,
 		tenQuan = d.quan.ten, diaChiQuan = d.quan.diaChi, qx = d.quan.mat.X, qz = d.quan.mat.Y, qrx = d.quan.ra.X, qrz = d.quan.ra.Y,
 		khach = d.khach, nguoiNhan = d.nguoiNhan, tenNoiNhan = d.nha.ten, diaChi = d.nha.diaChi,
@@ -606,7 +614,7 @@ end
 -- đủ điều kiện nhận đơn mới? (#91)
 local function duDieuKien(player: Player, s: TrangThai): boolean
 	return player:GetAttribute("DuLieuSanSang") == true and XeService.DangLai(player) and not s.nghi
-		and s.dangChay == nil and os.clock() >= s.khoaDen and player:GetAttribute("HetXang") ~= true
+		and s.dangChay == nil and s.traHang == nil and os.clock() >= s.khoaDen and player:GetAttribute("HetXang") ~= true
 end
 
 -- 3.8 (#98): lấy / giao phải xuống xe và đứng ở vòng sáng trước cửa (server tự kiểm tra, không tin client)
@@ -633,8 +641,6 @@ local function dungTruocCua(player: Player, vt: ViTri): (boolean, string?)
 end
 
 -- 3.8 (#98): hàng trên tay khi đi bộ (mọi người cùng thấy); ôm hàng ⚖️ / 📦 thì đi chậm hơn
-local MAU_HOP = { A = Color3.fromRGB(214, 160, 90), B = Color3.fromRGB(170, 120, 70), C = Color3.fromRGB(60, 64, 78) }
-local CO_HOP = { A = Vector3.new(1.3, 0.9, 1.1), B = Vector3.new(1.8, 1.4, 1.4), C = Vector3.new(1.1, 0.6, 0.9) }
 -- Dáng bê hàng (28/11): server chỉ gắn thuộc tính "DangBeHang" cho nhân vật; MỖI MÁY tự xoay khớp vai / khuỷu
 -- của mọi nhân vật đang bê hàng (Client/GiaoTanCua) → ai nhìn cũng thấy 2 tay đưa ra đỡ hộp.
 -- (Không đổi C0 ở server: nhân vật R15 tự dựng lại khớp theo điểm gắn nên C0 bị đặt lại.)
@@ -659,11 +665,15 @@ local function boHangTay(player: Player)
 		end
 	end
 	h.nv:SetAttribute("DangBeHang", nil)
+	h.nv:SetAttribute("BeHangRong", nil)
 	h.hop:Destroy()
 end
 local function capNhatHangTay(player: Player, s: TrangThai)
 	local d = s.dangChay
-	local canCam = d ~= nil and d.trangThai == "diGiao" and not XeService.DangLai(player)
+	if not d and s.traHang then
+		d = s.traHang.d -- bị bom: đang ôm hàng mang trả về quán (#103)
+	end
+	local canCam = d ~= nil and (d.trangThai == "diGiao" or d.trangThai == "traHang") and not XeService.DangLai(player)
 	local cu = hangTay[player]
 	if not canCam or not d then
 		boHangTay(player)
@@ -678,18 +688,12 @@ local function capNhatHangTay(player: Player, s: TrangThai)
 	if not nv or not than then
 		return
 	end
-	local co = CO_HOP[d.loai] or CO_HOP.A
 	local nang = table.find(d.dacTinh, "nang") ~= nil or table.find(d.dacTinh, "ck") ~= nil
-	if nang then
-		co *= 1.25
-	end
-	local hop = Instance.new("Part")
+	-- #105: cỡ + màu theo từng món, dán biểu tượng món lên các mặt (Shared/HinhHang; mô hình thật ở 5.5)
+	local hop = HinhHang.TaoHop(d.mon.so, d.loai, d.mon.icon)
 	hop.Name = "HangTrenTay"
-	hop.Size = co
-	hop.Color = MAU_HOP[d.loai] or MAU_HOP.A
-	hop.Material = Enum.Material.SmoothPlastic
-	hop.CanCollide, hop.CanQuery, hop.CanTouch, hop.Massless = false, false, false, true
-	hop.CastShadow = false
+	hop.Massless = true
+	local co = hop.Size
 	-- hộp trước ngực, nằm giữa 2 bàn tay đang đưa ra đỡ (R6 thân to hơn nên nâng lên một chút)
 	local cao = if than.Name == "UpperTorso" then -0.2 else 0.1
 	hop.CFrame = than.CFrame * CFrame.new(0, cao, -(than.Size.Z / 2 + co.Z / 2 + 0.5))
@@ -697,6 +701,7 @@ local function capNhatHangTay(player: Player, s: TrangThai)
 	han.Part0, han.Part1 = than, hop
 	han.Parent = hop
 	hop.Parent = nv
+	nv:SetAttribute("BeHangRong", co.X) -- #105: mỗi máy khép 2 tay theo bề ngang món (cốc nhỏ thì tay khép sát)
 	local hum = nv:FindFirstChildOfClass("Humanoid")
 	local goc: number? = nil
 	if nang and hum then
@@ -724,7 +729,21 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 		hsDacTinh, tenDacTinh = C.NGUYEN_VEN, (if d.coVach then "Còn nguyên vẹn ×" else "Còn nóng / mát ×") .. soVN(C.NGUYEN_VEN)
 	end
 	local hsTong = math.max(C.HE_SO_TOI_THIEU, hsGio * hsDacTinh)
-	local bo = math.random() < C.TI_LE_BO
+	-- 3.9 (#102): khách chấm sao theo giờ giao (Giao nhanh 5 · Đúng giờ 4 · Trễ 3 · Trễ nhiều 2), hàng hư −1 sao
+	local sao = 2
+	for i, m in C.DUNG_GIO do
+		if tiLe <= m[1] then
+			sao = math.max(2, 6 - i)
+			break
+		end
+	end
+	local hu = d.coVach and d.vach <= 0
+	if hu then
+		sao = math.max(1, math.min(sao - 1, 3))
+	end
+	local dsXet = if hu then C.NHAN_XET[1] else (C.NHAN_XET[sao] or C.NHAN_XET[4])
+	local nhanXet = dsXet[math.random(1, #dsXet)]
+	local bo = sao >= 4 and math.random() < C.TI_LE_BO -- khách vui mới bo
 	local tong = d.goc * d.heSoTD * (if d.cod then C.PHU_PHI_COD else 1) * d.dacBiet * hsTong
 		* (if d.thuongChuoi then C.THUONG_CHUOI else 1) * (if bo then C.KHACH_BO else 1) * (d.heSoTang or 1)
 	tong = lamTron100(tong)
@@ -748,11 +767,153 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 	end
 	table.insert(dong, string.format("Thời gian %s / cho phép %s", DonVi.DinhDangThoiGian(tg), DonVi.DinhDangThoiGian(d.tgChoPhep)))
 
-	if EconomyService.CongTien(player, tong, "Giao đơn " .. d.id .. " " .. d.mon.ten) then
+	local bien = {
+		tong = tong, dong = dong, ten = d.mon.icon .. " " .. d.mon.ten, sao = sao, nhanXet = nhanXet,
+		tu = if d.quan.ten ~= "" then d.quan.ten else d.quan.diaChi,
+		den = if d.nha.ten ~= "" and d.nha.diaChi ~= "" then d.nha.ten .. ", " .. d.nha.diaChi elseif d.nha.ten ~= "" then d.nha.ten else d.nha.diaChi,
+		thuHo = if d.cod then d.mon.giaTri else 0, tg = tg, quang = d.quangGiao,
+	}
+	if EconomyService.CongTien(player, tong, "Giao đơn: " .. d.mon.ten) then
 		local daGiao = player:GetAttribute("SoDonDaGiao")
 		DuLieuNguoiChoi.DatSo(player, "SoDonDaGiao", (if typeof(daGiao) == "number" then daGiao else 0) + 1)
+		SoThuNhap.GhiDon(player, bien)
+		task.defer(SoThuNhap.Gui, player) -- tab 💰 Thu nhập tự cập nhật
 	end
-	return { tong = tong, dong = dong, ten = d.mon.icon .. " " .. d.mon.ten }
+	return bien
+end
+
+-- ===================== BOM HÀNG (3.10, #103) =====================
+-- Chỉ đơn 💵 thu hộ mới có thể bị bom. Server quyết định LÚC SẮP TỚI NƠI (còn ~33 m: app tự gọi báo khách như ngoài đời):
+--   không bom → khách ra cửa đứng chờ ("KhachCho") · bom → cảnh cuộc gọi ("CuocGoi"), không ai ra cửa.
+-- "Không nghe máy" / "Đang xuống" cứu được (gọi lại tối đa 2 lần, ~35% / lần); đổi ý / vắng nhà / "em không đặt" thì không.
+-- Bị bom: nhận ngay 30% tiền công; đồ ăn thì "ăn luôn"; tạp hóa / hàng giá trị được mang trả quán trong 3 phút (+20%).
+local function thongKe(player: Player, ten: string, so: number)
+	local du = DuLieuNguoiChoi.LayHoSo(player) :: any
+	if du and du.SoTay and du.SoTay.ThongKe then
+		du.SoTay.ThongKe[ten] = (du.SoTay.ThongKe[ten] or 0) + so
+	end
+end
+
+-- luật công bằng: người mới, không bom 2 đơn liền, tối đa 1 lần trong 10 đơn thu hộ (server kiểm tra)
+local epBom: string? = nil -- chỉ Studio: đơn thu hộ kế tiếp chắc chắn bị bom với tình huống này
+local function coTheBom(player: Player, s: TrangThai): boolean
+	local du = DuLieuNguoiChoi.LayHoSo(player) :: any
+	local tgChoi = if du then du.DongHo.TgChoi else 0
+	local soCod = if du and du.SoTay.ThongKe then (du.SoTay.ThongKe.DonCOD or 0) else 0
+	if tgChoi < C.BOM_MIEN_GIAY_DAU or soCod <= C.BOM_MIEN_SO_COD_DAU then
+		return false
+	end
+	return not s.bomTruoc and s.codKeTuBom >= C.BOM_CACH_TOI_THIEU
+end
+
+local chotBom: (Player, TrangThai, Don) -> ()
+
+local function cuuDon(player: Player, s: TrangThai, d: Don)
+	if s.dangChay ~= d or d.bomTT ~= "goi" then
+		return
+	end
+	d.bomTT = "khong"
+	thongKe(player, "CuuDon", 1)
+	SoThuNhap.GhiCuuDon(player)
+	gui(player, "CuuDon", d.id, C.CAU_CUU_DON[math.random(1, #C.CAU_CUU_DON)])
+end
+
+-- 1 lần gọi điện (gọi lại / chờ khách xuống) xong: cứu được hay chưa
+local function ketQuaGoi(player: Player, s: TrangThai, d: Don, tiLe: number)
+	if s.dangChay ~= d or d.bomTT ~= "goi" then
+		return
+	end
+	d.dangGoi = false
+	if math.random() < tiLe then
+		cuuDon(player, s, d)
+	elseif d.luotGoiLai <= 0 then
+		chotBom(player, s, d)
+	else
+		d.th = "KhongNghe"
+		d.tBatDauGoi = os.clock() -- đếm lại thời gian chờ người chơi bấm gọi lại
+		gui(player, "CuocGoi", d.id, { th = "KhongNghe", cau = C.TINH_HUONG_BOM.KhongNghe.cau, luot = d.luotGoiLai, cuu = true })
+	end
+end
+
+local function quyetDinhBom(player: Player, s: TrangThai, d: Don)
+	if d.bomTT ~= nil then
+		return
+	end
+	if not d.cod and not epBom then
+		d.bomTT = "khong"
+		gui(player, "KhachCho", d.id)
+		return
+	end
+	thongKe(player, "DonCOD", 1)
+	local bom = coTheBom(player, s) and math.random() < (C.TI_LE_BOM[d.sao] or 0.04)
+	local thEp: string? = nil
+	if epBom then -- chỉ Studio (_KiemTraDon "EpBom")
+		bom, thEp, epBom = true, epBom, nil
+	end
+	s.codKeTuBom += 1
+	if not bom then
+		s.bomTruoc = false
+		d.bomTT = "khong"
+		gui(player, "KhachCho", d.id)
+		return
+	end
+	d.bomTT, d.luotGoiLai, d.dangGoi, d.tBatDauGoi = "goi", C.BOM_LUOT_GOI_LAI, false, os.clock()
+	local th = thEp or chonTheoTiLe(C.TI_LE_TINH_HUONG)
+	d.th = th
+	local info = C.TINH_HUONG_BOM[th]
+	gui(player, "CuocGoi", d.id, { th = th, cau = info.cau, luot = d.luotGoiLai, cuu = info.cuu == true, khach = d.khach })
+	if th == "DangXuong" then -- "em đang xuống": chờ ~15 giây xem khách có ra không
+		d.dangGoi = true
+		task.delay(C.BOM_CHO_XUONG, ketQuaGoi, player, s, d, C.BOM_DANG_XUONG_RA)
+	elseif not info.cuu then -- đổi ý / vắng nhà / không đặt: nghe xong câu thoại là chốt bom
+		task.delay(C.BOM_NGHE_CAU, function()
+			if s.dangChay == d and d.bomTT == "goi" then
+				chotBom(player, s, d)
+			end
+		end)
+	end
+end
+
+chotBom = function(player: Player, s: TrangThai, d: Don)
+	if s.dangChay ~= d or d.bomTT ~= "goi" then
+		return
+	end
+	d.bomTT = "bom"
+	s.dangChay = nil -- bỏ đơn ra TRƯỚC khi trả tiền bù
+	s.choDu = 0
+	s.bomTruoc, s.codKeTuBom = true, 0
+	local bu = math.max(100, lamTron100(d.uocTinh * C.BOM_BU))
+	local ten = d.mon.icon .. " " .. d.mon.ten
+	local cau = C.TINH_HUONG_BOM[d.th or "KhongNghe"].cau
+	EconomyService.CongTien(player, bu, "Bù bom hàng: " .. d.mon.ten)
+	thongKe(player, "BiBom", 1)
+	local an = d.loai == "A"
+	local thuong = if an then 0 else math.max(100, lamTron100(d.uocTinh * C.BOM_TRA_THEM))
+	SoThuNhap.GhiBom(player, {
+		ten = ten, tu = if d.quan.ten ~= "" then d.quan.ten else d.quan.diaChi, den = d.nha.diaChi, tong = bu,
+		dong = { "💣 Khách bom hàng: " .. cau, string.format("App bù 30%% tiền công: %s", DonVi.DinhDangTien(bu)),
+			if an then "Đồ ăn: shipper ăn luôn cho đỡ phí 🍜" else "Có thể mang trả quán trong 3 phút: +20%" },
+		thuHo = 0, nhanXet = cau,
+	})
+	if an then
+		boHangTay(player)
+	else
+		d.trangThai = "traHang"
+		s.traHang = { d = d, hetHan = os.clock() + C.BOM_TRA_GIAY, thuong = thuong }
+	end
+	gui(player, "BiBom", d.id, { tien = bu, an = an, traVe = not an, thuong = thuong, giay = C.BOM_TRA_GIAY, cau = cau })
+	task.defer(SoThuNhap.Gui, player)
+end
+
+local function boTraHang(player: Player, s: TrangThai, ly: string)
+	local t = s.traHang
+	if not t then
+		return
+	end
+	s.traHang = nil
+	s.choDu = 0
+	boHangTay(player)
+	gui(player, ly, t.d.id)
 end
 
 -- ===================== XỬ LÝ YÊU CẦU CỦA CLIENT =====================
@@ -803,6 +964,7 @@ local function xuLy(player: Player, lenh: any, a: any)
 			d.trangThai, d.tNhan = "toiQuan", os.clock()
 			s.chuoi = if d.thuongChuoi then 0 else s.chuoi + 1
 			s.dangChay = d
+			SoThuNhap.GhiDonNo(player, true) -- tỉ lệ nhận đơn (#92), chỉ để xem
 			gui(player, "DaNhan", d.id, if d.thuongChuoi then C.CHUOI_DU else s.chuoi)
 		end
 	elseif lenh == "NhanCho" then -- nhận 1 đơn trong Chợ đơn (#97)
@@ -819,6 +981,10 @@ local function xuLy(player: Player, lenh: any, a: any)
 		end
 		if not XeService.DangLai(player) then -- chỉ đường, đếm giờ, vạch an toàn chạy theo xe
 			gui(player, "Loi", "", "Lên xe trước rồi mới nhận đơn")
+			return
+		end
+		if s.traHang then
+			gui(player, "Loi", "", "Đang mang hàng trả về quán: trả xong hoặc bấm \"Thôi, không trả\" trước")
 			return
 		end
 		local vt: number? = nil
@@ -859,6 +1025,7 @@ local function xuLy(player: Player, lenh: any, a: any)
 			s.moi = nil
 			s.chuoi = 0 -- #92: bỏ qua chỉ mất chuỗi
 			s.choDu = 0
+			SoThuNhap.GhiDonNo(player, false)
 		end
 	elseif lenh == "Huy" then
 		local d = s.dangChay
@@ -899,6 +1066,13 @@ local function xuLy(player: Player, lenh: any, a: any)
 			gui(player, "Loi", d.id, ly)
 			return
 		end
+		if d.bomTT == nil then -- phòng khi chưa kịp "gọi báo khách" (vd dịch chuyển thẳng tới cửa)
+			quyetDinhBom(player, s, d)
+		end
+		if d.bomTT ~= "khong" then
+			gui(player, "Loi", d.id, "Khách chưa ra nhận: gọi lại hoặc báo bom")
+			return
+		end
 		local toiThieu = d.quangGiao / (d.vXe * C.NHANH_TOI_DA) - 2
 		if os.clock() - d.tLay < toiThieu then
 			warn(string.format("[OrderService] %s giao nhanh bất thường (%.1f s < %.1f s)", player.Name, os.clock() - d.tLay, toiThieu))
@@ -910,6 +1084,46 @@ local function xuLy(player: Player, lenh: any, a: any)
 		boHangTay(player) -- trao hàng cho khách
 		local bien = traTien(player, s, d)
 		gui(player, "DaGiao", d.id, bien)
+	elseif lenh == "GoiLai" then -- bom hàng (#103): gọi lại cho khách không nghe máy
+		local d = s.dangChay
+		if not d or d.id ~= a or d.bomTT ~= "goi" or d.dangGoi or d.luotGoiLai <= 0 or not C.TINH_HUONG_BOM[d.th].cuu then
+			return
+		end
+		d.luotGoiLai -= 1
+		d.dangGoi = true
+		gui(player, "DangGoiLai", d.id, d.luotGoiLai)
+		task.delay(C.BOM_GOI_LAI_GIAY, ketQuaGoi, player, s, d, C.BOM_GOI_LAI_NGHE)
+	elseif lenh == "BaoBom" then -- chỉ chốt được khi server đã xác định khách có dấu hiệu bom
+		local d = s.dangChay
+		if d and d.id == a and d.bomTT == "goi" then
+			chotBom(player, s, d)
+		end
+	elseif lenh == "TraHang" then -- mang hàng bị bom trả về quán (#103)
+		local t = s.traHang
+		if not t or t.d.id ~= a then
+			return
+		end
+		if os.clock() > t.hetHan then
+			boTraHang(player, s, "HetTraHang")
+			return
+		end
+		local dung, ly = dungTruocCua(player, t.d.quan)
+		if not dung then
+			gui(player, "Loi", a, ly)
+			return
+		end
+		s.traHang = nil
+		s.choDu = 0
+		boHangTay(player)
+		EconomyService.CongTien(player, t.thuong, "Trả hàng về quán: " .. t.d.mon.ten)
+		thongKe(player, "TraHang", 1)
+		gui(player, "DaTraHang", a, t.thuong)
+		task.defer(SoThuNhap.Gui, player)
+	elseif lenh == "BoTraHang" then
+		local t = s.traHang
+		if t and t.d.id == a then
+			boTraHang(player, s, "BoTraHang")
+		end
 	end
 end
 
@@ -922,12 +1136,20 @@ local function vongNoDon()
 			if player.Parent ~= Players then
 				continue
 			end
+			if s.traHang and bayGio > s.traHang.hetHan then -- hết 3 phút mang trả hàng: app tự thu hồi (#103)
+				boTraHang(player, s, "HetTraHang")
+			end
+			local dc = s.dangChay
+			if dc and dc.bomTT == "goi" and not dc.dangGoi and bayGio - (dc.tBatDauGoi or bayGio) > C.BOM_CHO_TOI_DA then
+				chotBom(player, s, dc) -- bỏ mặc cuộc gọi quá lâu: tự chốt bom để đi tiếp
+			end
 			local d = s.moi
 			if d then
 				if bayGio > d.hetHan then -- hết 15 giây: tự bỏ qua, mất chuỗi (#92)
 					s.moi = nil
 					s.chuoi = 0
 					s.choDu = 0
+					SoThuNhap.GhiDonNo(player, false)
 					gui(player, "HetGio", d.id)
 				elseif not XeService.DangLai(player) or s.nghi then -- xuống xe / nghỉ: rút đơn, không tính bỏ qua
 					s.moi = nil
@@ -961,6 +1183,19 @@ local function vongVach()
 		tich = 0
 		for player, s in ds do
 			capNhatHangTay(player, s) -- 3.8: lên xe thì hàng vào thùng, xuống xe thì ôm trên tay
+			local dg = s.dangChay
+			if dg and dg.trangThai == "diGiao" and dg.bomTT == nil then -- #103: còn ~33 m thì app gọi báo khách
+				local p = viTri2(player)
+				if p then
+					local kc = (p - dg.nha.cua).Magnitude
+					if dg.nha.chan then
+						kc = math.min(kc, (p - dg.nha.chan).Magnitude)
+					end
+					if kc < C.KC_BAO_KHACH then
+						quyetDinhBom(player, s, dg)
+					end
+				end
+			end
 			local d = s.dangChay
 			if not d or d.trangThai ~= "diGiao" or not d.coVach or d.vach <= 0 then
 				s.vPrev = nil
@@ -1012,16 +1247,21 @@ function OrderService.BatDau()
 	--   _KiemTraDon:Invoke("DuaVe", userId) → dời quán + nơi giao của đơn đang chạy về chỗ người chơi đứng (thử trọn vòng)
 	--   _KiemTraDon:Invoke("DuaVeQuan", userId) → chỉ dời quán (thử giao lên tầng với phòng thật)
 	--   _KiemTraDon:Invoke("EpLenTang", userId) → đơn kế tiếp giao lên phòng trên tầng nhà tập thể
+	--   _KiemTraDon:Invoke("EpBom", userId, "KhongNghe" | "DangXuong" | "DoiY" | "VangNha" | "KhongDat") → đơn đang / sắp chạy bị bom
 	if RunService:IsStudio() then
 		local bf = Instance.new("BindableFunction")
 		bf.Name = "_KiemTraDon"
-		bf.OnInvoke = function(lenh: string, userId: number): any
+		bf.OnInvoke = function(lenh: string, userId: number, a2: any?): any
 			local player = Players:GetPlayerByUserId(userId)
 			local s = player and ds[player]
 			if not player or not s then
 				return "không có người chơi"
 			end
 			local d = s.dangChay
+			if lenh == "EpBom" then
+				epBom = if typeof(a2) == "string" and C.TINH_HUONG_BOM[a2] then a2 else "KhongNghe"
+				return "đơn thu hộ kế tiếp bị bom: " .. epBom
+			end
 			if lenh == "EpLenTang" then
 				epLenTang = true
 				return string.format("đơn kế tiếp lên tầng (%d phòng)", #PHONG)

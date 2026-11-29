@@ -943,7 +943,7 @@ end
 
 -- Nhà tập thể: hành lang chung chạy dọc mặt tiền mỗi tầng + lồng cầu thang ở 1 đầu (2 vế/tầng).
 -- Hệ tọa độ mặt tiền: u dọc mặt tiền, v đi vào trong nhà (0 = mặt tiền), y = độ cao.
--- Cầu thang (#101): mỗi vế rộng 6 studs (≈ 1,7 m), 11 BẬC THẬT (≈ 16 cm × 26 cm) chỉ để nhìn (không va chạm);
+-- Cầu thang (#101, #110): mỗi vế rộng 8 studs (≈ 2,2 m), chiếu nghỉ 4 studs, 11 BẬC THẬT (≈ 16 cm × 26 cm) chỉ để nhìn (không va chạm);
 -- bên dưới là 1 DỐC VÔ HÌNH để đi lên mượt (đi trên bậc thật hay giật / khựng trên điện thoại); có tay vịn giữa 2 vế.
 local MAU_HANH_LANG = Color3.fromRGB(196, 192, 184)
 local MAU_BAC = Color3.fromRGB(214, 210, 200)
@@ -952,11 +952,15 @@ local SO_BAC = 11 -- bậc mỗi vế (nửa tầng)
 local function dungTapThe(cf: CFrame, rong: number, cao: number, sau: number, mat: number, mau: Color3, cha: Instance): boolean
 	local n, t, nuaSau, FL = matTien(cf, rong, sau, mat)
 	local D = nuaSau * 2
-	local TW, LANH, VE = 15, 2.5, 10 -- lồng cầu thang dài 15: chiếu nghỉ tầng 2,5 + vế 10 + chiếu nghỉ giữa 2,5
-	local HL, LT = 5, 12 -- hành lang sâu 5, lồng cầu thang sâu 12 (2 vế × 6)
+	-- #110: rộng hơn — chiếu nghỉ 2,5 → 4 studs (≈ 1,1 m), mỗi vế 6 → 8 studs (≈ 2,2 m)
+	local LANH, VE = 4, 10
+	local TW = LANH + VE + LANH -- lồng cầu thang dài 18: chiếu nghỉ tầng 4 + vế 10 + chiếu nghỉ giữa 4
+	local HL, LT = 5, 16 -- hành lang sâu 5, lồng cầu thang sâu 16 (2 vế × 8)
 	if FL < 32 or D < LT + 4 then
 		return false
 	end
+	cha:SetAttribute("RongLongThang", LT) -- DatCuaPhong đọc để dò làn vế thang / đặt mốc chân cầu thang
+	cha:SetAttribute("ChieuNghiThang", LANH)
 	local tamMat = Vector3.new(cf.Position.X, 0, cf.Position.Z) + n * nuaSau
 	local up = Vector3.yAxis
 	local function diem(u: number, v: number, y: number): Vector3
@@ -1018,6 +1022,47 @@ local function dungTapThe(cf: CFrame, rong: number, cao: number, sau: number, ma
 			local tru = hop("TayVin", d[1] - 0.12, d[1] + 0.12, v - 0.12, v + 0.12, d[2], d[2] + 3.2, MAU_LAN_CAN_TT, Enum.Material.Metal)
 			tru.CanCollide, tru.CanQuery, tru.CanTouch = false, false, false
 		end
+		-- #112: con tiện (thanh sắt đứng) từ mặt bậc lên tay vịn, cách 1 bậc 1 thanh
+		for k = 1, SO_BAC, 2 do
+			local f = (k - 0.5) / SO_BAC
+			local u = u1 + (u2 - u1) * f
+			local yBac = y1 + (y2 - y1) * k / SO_BAC
+			local yTay = y1 + (y2 - y1) * f + 3.2
+			local con = hop("ConTien", u - 0.07, u + 0.07, v - 0.07, v + 0.07, yBac, yTay, MAU_LAN_CAN_TT, Enum.Material.Metal)
+			con.CanCollide, con.CanQuery, con.CanTouch, con.CastShadow = false, false, false, false
+		end
+	end
+	-- #112: biển số tầng gắn tường (chữ tối trên nền kem, như biển số phòng)
+	local function bienTang(viTri: Vector3, huongNhin: Vector3, dong1: string, dong2: string?, rong: number)
+		local bang = taoTam("BienTang", CFrame.lookAt(viTri, viTri + huongNhin), Vector3.new(rong, if dong2 then 2.2 else 1.6, 0.1),
+			Color3.fromRGB(240, 236, 222), Enum.Material.SmoothPlastic, cha)
+		bang.CanCollide, bang.CanQuery, bang.CanTouch, bang.CastShadow = false, false, false, false
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Front
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 40
+		sg.LightInfluence = 0.6
+		sg.MaxDistance = 70
+		local chu = Instance.new("TextLabel")
+		chu.BackgroundTransparency = 1
+		chu.Size = UDim2.fromScale(1, if dong2 then 0.6 else 1)
+		chu.Font = Enum.Font.GothamBold
+		chu.TextScaled = true
+		chu.TextColor3 = Color3.fromRGB(30, 34, 40)
+		chu.Text = dong1
+		chu.Parent = sg
+		if dong2 then
+			local phu = Instance.new("TextLabel")
+			phu.BackgroundTransparency = 1
+			phu.Position = UDim2.fromScale(0.05, 0.6)
+			phu.Size = UDim2.fromScale(0.9, 0.34)
+			phu.Font = Enum.Font.GothamMedium
+			phu.TextScaled = true
+			phu.TextColor3 = Color3.fromRGB(70, 76, 84)
+			phu.Text = dong2
+			phu.Parent = sg
+		end
+		sg.Parent = bang
 	end
 	local soTang = math.max(2, math.floor(cao / 12.14 + 0.5))
 	local TANG = cao / soTang
@@ -1037,12 +1082,32 @@ local function dungTapThe(cf: CFrame, rong: number, cao: number, sau: number, ma
 		local h = y0 + k * TANG
 		-- sàn hành lang + chiếu nghỉ tầng, lan can phía ngoài
 		hop("HanhLang", -FL / 2, U0, 0, HL, h - 0.8, h, MAU_HANH_LANG, Enum.Material.Concrete)
-		hop("HanhLang", uT, U0, HL, LT, h - 0.8, h, MAU_HANH_LANG, Enum.Material.Concrete)
+		hop("ChieuNghi", uT, U0, HL, LT, h - 0.8, h, MAU_HANH_LANG, Enum.Material.Concrete) -- chiếu nghỉ tầng (đầu cầu thang)
 		hop("LanCan", -FL / 2, U0, 0, 0.3, h, h + 3.2, MAU_LAN_CAN_TT, Enum.Material.Metal)
 		hop("LanCan", -FL / 2, -FL / 2 + 0.3, 0.3, HL, h, h + 3.2, MAU_LAN_CAN_TT, Enum.Material.Metal)
 	end
+	-- #112: biển "TẦNG n" ở chiếu nghỉ đầu cầu thang mỗi tầng (tường đối diện chỗ vế thang đi lên tới), tầng trệt = tầng 1
+	for k = 0, soTang - 1 do
+		local h = y0 + k * TANG
+		bienTang(diem(uT + 0.06, (HL + LT) / 2, h + 5.4), t, "TẦNG " .. (k + 1), nil, 3.6)
+	end
+	-- #112: vách chắn vô hình giữa 2 làn vế thang, suốt chiều cao lồng cầu thang (chỉ trong đoạn có vế, chừa 2 chiếu nghỉ
+	-- để quay đầu) → không bước hụt sang vế bên cạnh / rơi xuống khe giữa 2 vế. Nhìn thấy là con tiện + tay vịn.
+	do
+		local vach = hop("LanCanAn", U0, U1, LT / 2 - 0.15, LT / 2 + 0.15, y0, y0 + cao - 0.8, MAU_LAN_CAN_TT, Enum.Material.SmoothPlastic)
+		vach.Transparency = 1
+		vach.CastShadow, vach.CanTouch = false, false
+	end
+	-- #112: tầng trên cùng không còn vế đi lên → chắn lan can chỗ khe cầu thang (làn vế 1)
+	do
+		local hTop = y0 + (soTang - 1) * TANG
+		local lc = hop("LanCan", U0, U0 + 0.3, 0, LT / 2, hTop, hTop + 3.2, MAU_LAN_CAN_TT, Enum.Material.Metal)
+		lc.CastShadow = false
+	end
 	for k = 0, soTang - 2 do
 		local h = y0 + k * TANG
+		-- #112: biển ở chiếu nghỉ giữa (tường đầu hồi, nhìn về phía người đang leo lên)
+		bienTang(diem(FL / 2 - 0.06, LT / 2, h + TANG / 2 + 5), -t, "LÊN TẦNG " .. (k + 2), "XUỐNG TẦNG " .. (k + 1), 4.4)
 		ve(U0, U1, 0, LT / 2, h, h + TANG / 2) -- vế 1: đi ra phía đầu hồi
 		hop("ChieuNghi", U1, FL / 2, 0, LT, h + TANG / 2 - 0.8, h + TANG / 2, MAU_HANH_LANG, Enum.Material.Concrete)
 		ve(U1, U0, LT / 2, LT, h + TANG / 2, h + TANG) -- vế 2: quay về hành lang tầng trên
@@ -1070,7 +1135,7 @@ function DungKhu1.DatCuaPhong(nhom: Model): number
 	end
 	local hanhLang: { BasePart } = {}
 	for _, p in nhom:GetChildren() do
-		if p.Name == "HanhLang" and p:IsA("BasePart") and p.Size.X > 3 then
+		if p.Name == "HanhLang" and p:IsA("BasePart") and p.Size.X > 8 then
 			table.insert(hanhLang, p)
 		end
 	end
@@ -1087,10 +1152,14 @@ function DungKhu1.DatCuaPhong(nhom: Model): number
 	-- Dò 2 "đường đi" mảnh dọc 2 làn vế thang, cao suốt các tầng (bỏ qua phần của chính tòa nhà).
 	local dinh = hanhLang[#hanhLang].Position.Y + 3
 	local biChan = false
-	for _, z in { 0.5, 6.5 } do -- giữa làn vế 1 (v = 3) và giữa làn vế 2 (v = 9)
-		local tam = cf0.Position + t * (X / 2 + 5.9) + vao * z -- u từ đầu vế thang tới giữa chiếu nghỉ (bỏ mép ngoài 0,7)
+	-- kích thước lồng cầu thang ghi trên nhà (#110); nhà dựng trước #110 thì là 12 / 2,5
+	local LT = tonumber(nhom:GetAttribute("RongLongThang")) or 12
+	local LANH = tonumber(nhom:GetAttribute("ChieuNghiThang")) or 2.5
+	local daiDo = 10 + LANH - 0.7 -- u từ đầu vế thang tới chiếu nghỉ giữa (bỏ mép ngoài 0,7)
+	for _, z in { LT / 4 - 2.5, LT * 3 / 4 - 2.5 } do -- giữa làn vế 1 và giữa làn vế 2 (tâm hành lang ở v = 2,5)
+		local tam = cf0.Position + t * (X / 2 + daiDo / 2) + vao * z
 		local hop = CFrame.fromMatrix(Vector3.new(tam.X, (CAO_NEN + 0.6 + dinh) / 2, tam.Z), t, up, vao)
-		if #workspace:GetPartBoundsInBox(hop, Vector3.new(11.8, dinh - CAO_NEN - 0.6, 0.6), thamSoPhong) > 0 then
+		if #workspace:GetPartBoundsInBox(hop, Vector3.new(daiDo, dinh - CAO_NEN - 0.6, 0.6), thamSoPhong) > 0 then
 			biChan = true
 		end
 	end
@@ -1104,7 +1173,7 @@ function DungKhu1.DatCuaPhong(nhom: Model): number
 	chan.Anchored, chan.CanCollide, chan.CanQuery, chan.CanTouch = true, false, false, false
 	chan.Transparency = 1
 	chan.Size = Vector3.new(1, 1, 1)
-	local pChan = cf0.Position + t * (X / 2 - 1.2) + vao * 0.5 -- giữa làn vế thang thứ nhất (v = 3)
+	local pChan = cf0.Position + t * (X / 2 - math.min(2, LANH / 2)) + vao * (LT / 4 - 2.5) -- giữa làn vế thang thứ nhất
 	chan.CFrame = CFrame.fromMatrix(Vector3.new(pChan.X, CAO_NEN + 0.5, pChan.Z), t, up, vao)
 	chan.Parent = nhom
 	local soCua = 0

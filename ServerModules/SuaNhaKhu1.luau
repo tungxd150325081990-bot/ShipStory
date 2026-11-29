@@ -19,7 +19,9 @@ SuaNha.bo = {
 -- Dời / xoay nhà: [mã nhà] = { dichX, dichZ, xoayDo }
 -- Ví dụ: SuaNha.doi = { [28847036] = { 5, 0, 0 } }  -- dời sang phía Đông 5 studs
 SuaNha.doi = {
-	[1234095154] = { -0.5, -8, 0 }, -- nhà số 7 Ngô Quyền lấn vào lồng cầu thang tập thể số 9 Ngô Quyền → dời dọc phố 8 studs (#101, 28/11)
+	[1234095154] = { -0.7, -11, 0 }, -- nhà số 7 Ngô Quyền lấn vào lồng cầu thang tập thể số 9 Ngô Quyền → dời dọc phố 8 studs (#101, 28/11), thêm 3 studs khi nới chiếu nghỉ (#111, 29/11)
+	[1234787087] = { -1.16, 0.3, 0 }, -- nhà cạnh tập thể số 3 Lý Đạo Thành lấn ~0,9 stud vào đầu hồi lồng cầu thang → dời 1,2 studs dọc phố (#111, 29/11)
+	[1510707274] = { -1.65, -2.27, 0 }, -- nhà cạnh tập thể số 30 Hàng Gai lấn ~2,2 studs vào làn vế 2 → lùi 2,8 studs (#111, 29/11)
 } :: { [number]: { number } }
 
 -- Đổi số nhà: [mã nhà] = "số mới"

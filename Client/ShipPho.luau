@@ -6,7 +6,8 @@
 --   🗺️ Bản đồ   — bản đồ Khu 1: kéo để di chuyển, chụm 2 ngón / lăn chuột để phóng to; mũi tên vị trí, 🛵 chỗ xe đỗ,
 --                tuyến chỉ đường + ghim 📦 / 🏠; chạm biểu tượng để xem tên + địa chỉ (không đặt điểm đến, #64).
 --                Nền: 4 ô ảnh vẽ sẵn nếu đã có trong Shared/MaTaiNguyen (#42), chưa có thì vẽ bằng nét.
---   💰 Thu nhập — số dư, tổng km, số đơn, thời gian chơi (biên nhận + lịch sử đơn ở bước 3.9).
+--   💰 Thu nhập — lần chơi này (thực nhận, đơn, xăng, tỉ lệ nhận đơn), ví + lịch sử ví, 20 biên nhận gần nhất,
+--                từ trước tới nay (bước 3.9, #102: module Client/ThuNhap, số liệu do server gửi).
 --   ⚙️ Cài đặt  — Ga giới hạn, Góc nhìn, tiếng "tít", tự đổi góc trong ngõ, giọng đọc, Dựng lại xe.
 -- Mở: nút 📱 góc phải trên, phím M (máy tính), nút Select (tay cầm), hoặc bấm vào bản đồ nhỏ (mở tab Bản đồ).
 -- Chấm tròn ở góc nút 📱: xanh = đang nhận đơn, xám = đang nghỉ; chạm để đổi (#91).
@@ -22,6 +23,7 @@ local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local MaTaiNguyen = require(Shared:WaitForChild("MaTaiNguyen") :: ModuleScript) :: any
+local ThuNhap = require(script.Parent:WaitForChild("ThuNhap") :: ModuleScript) :: any -- 3.9: tab 💰 Thu nhập
 
 local nguoiChoi = Players.LocalPlayer
 
@@ -177,7 +179,7 @@ local function kyHieuDiem(d: { any }): string?
 	elseif string.find(ten, "[Cc]ửa hàng xe") or string.find(ten, "[Cc]hợ xe") then
 		return "🏍️"
 	elseif string.find(ten, "[Ss]át hạch") then
-		return "🪪"
+		return "📝"
 	elseif string.find(ten, "^Trường") then
 		return "🏫"
 	elseif string.find(ten, "^Bệnh viện") then
@@ -777,47 +779,6 @@ local function taoTabDon(trang: Frame)
 	ui.oDon = o
 end
 
-local function taoTabThuNhap(trang: Frame)
-	local ds = Instance.new("UIListLayout")
-	ds.Padding = UDim.new(0, 8)
-	ds.SortOrder = Enum.SortOrder.LayoutOrder
-	ds.Parent = trang
-	local function dong(thu: number, nhan: string): TextLabel
-		local f = Instance.new("Frame")
-		f.Size = UDim2.new(1, 0, 0, 46)
-		f.BackgroundColor3 = MAU.the
-		f.LayoutOrder = thu
-		f.Parent = trang
-		bo(f, 10)
-		local a = chu(f, "Nhan", UDim2.new(0.5, -10, 1, 0), UDim2.fromOffset(12, 0), 13, false)
-		a.TextColor3 = MAU.phu
-		a.Text = nhan
-		local b = chu(f, "GiaTri", UDim2.new(0.5, -12, 1, 0), UDim2.new(0.5, 0, 0, 0), 15, true)
-		b.TextXAlignment = Enum.TextXAlignment.Right
-		return b
-	end
-	ui.tnTien = dong(1, "💰 Số dư")
-	ui.tnKm = dong(2, "🛣️ Tổng quãng đường")
-	ui.tnDon = dong(3, "📦 Đơn đã giao")
-	ui.tnGio = dong(4, "⏱️ Thời gian chạy")
-	local g = chu(trang, "GhiChu", UDim2.new(1, 0, 0, 40), UDim2.new(), 11, false)
-	g.LayoutOrder = 9
-	g.TextColor3 = MAU.phu
-	g.Text = "Biên nhận từng đơn và lịch sử thu nhập sẽ có khi bắt đầu nhận đơn thật."
-end
-
-local function capNhatThuNhap()
-	local function so(ten: string): number
-		local v = nguoiChoi:GetAttribute(ten)
-		return if typeof(v) == "number" then v else 0
-	end
-	ui.tnTien.Text = DonVi.DinhDangTien(so("Tien"))
-	ui.tnKm.Text = DonVi.DinhDangKhoangCach(so("TongKm") * 1000 / 0.28)
-	ui.tnDon.Text = tostring(so("SoDonDaGiao"))
-	local g = math.floor(so("TgChoi"))
-	ui.tnGio.Text = string.format("%d giờ %02d phút", g // 3600, (g % 3600) // 60)
-end
-
 local function guiCaiDat(ten: string, giaTri: any)
 	local r = ReplicatedStorage:FindFirstChild("Remotes")
 	local dc = r and r:FindFirstChild("DoiCaiDat")
@@ -1093,6 +1054,8 @@ local function chonTab(ma: string)
 	end
 	if ma == "Cho" and ShipPho.mo then
 		xinCho(false) -- mở tab: xin danh sách mới nhất (server bỏ đơn sắp hết hạn, tạo thêm cho đủ)
+	elseif ma == "ThuNhap" then
+		ThuNhap.Mo() -- xin số liệu mới nhất từ server
 	end
 end
 
@@ -1268,7 +1231,7 @@ function ShipPho.KhoiTao(c: NgCanh)
 	taoTabDon(ui.trangDon)
 	taoTabCho(ui.trangCho)
 	taoTabBanDo(ui.trangBanDo)
-	taoTabThuNhap(ui.trangThuNhap)
+	ThuNhap.KhoiTao(ui.trangThuNhap, c.gui)
 	taoTabCaiDat(ui.trangCaiDat)
 	-- thanh tab dưới đáy
 	local thanh = Instance.new("Frame")
@@ -1330,7 +1293,7 @@ function ShipPho.KhoiTao(c: NgCanh)
 		elseif tabHienTai == "BanDo" then
 			capNhatBanDo()
 		elseif tabHienTai == "ThuNhap" then
-			capNhatThuNhap()
+			ThuNhap.CapNhat()
 		elseif tabHienTai == "CaiDat" then
 			capNhatCaiDat()
 		end

@@ -1,0 +1,14 @@
+# kt_emoji.py — tìm emoji Roblox KHÔNG hiện được (ra ô vuông ▯) trong file code / dữ liệu (#104, 29/11/2026)
+# Roblox chỉ có emoji tới bản Emoji 12 (đã thử trong Studio): emoji Emoji 13+ và ký hiệu ✕ hiện thành ô vuông.
+# Cách dùng:  python kt_emoji.py Client/*.luau Shared/*.luau ServerModules/*.luau
+import sys,glob,os
+S12={0x1F971,0x1F97B,0x1F9A5,0x1F9A6,0x1F9A7,0x1F9A8,0x1F9A9,0x1F9AA,0x1F9AE,0x1F9AF,0x1F9BA,0x1F9BB,0x1F9BC,0x1F9BD,0x1F9BE,0x1F9BF,
+ 0x1F9C3,0x1F9C4,0x1F9C5,0x1F9C6,0x1F9C7,0x1F9C8,0x1F9C9,0x1F9CA,0x1F9CD,0x1F9CE,0x1F9CF,0x1F90D,0x1F90E,0x1F90F,0x1F93F,0x1F6D5,0x1F6FA}
+S13={0x1F972,0x1F977,0x1F978,0x1F979,0x1F9A3,0x1F9A4,0x1F9AB,0x1F9AC,0x1F9AD,0x1F9CB,0x1F9CC,0x1F6D6,0x1F6D7,0x1F6FB,0x1F6FC,0x1F90C,0x1F7F0,0x2715}
+def xau(cp):
+    return cp in S12 or cp in S13 or 0x1F7E0<=cp<=0x1F7EB or 0x1F6DC<=cp<=0x1F6DF or cp>=0x1FA70 and cp<=0x1FAFF
+for f in sys.argv[1:]:
+    for i,l in enumerate(open(f,encoding='utf-8'),1):
+        bad=[c for c in l if xau(ord(c))]
+        if bad:
+            print(os.path.basename(f), i, ''.join(bad), ' '.join('U+%04X'%ord(c) for c in bad), '|', l.strip()[:90])

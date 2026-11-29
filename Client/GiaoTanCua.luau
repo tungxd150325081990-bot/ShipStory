@@ -1,6 +1,6 @@
 --!strict
 -- GiaoTanCua (ModuleScript, StarterPlayerScripts/Client) — bước 3.8 phần 1 (#98) + phần 2 (#100): lấy / giao hàng như ngoài đời
---   • #100 nhà tập thể: ~10% đơn giao lên phòng trên tầng — vòng xanh "🪜 Cầu thang" ở chân cầu thang, vòng sáng trước
+--   • #100 nhà tập thể: ~10% đơn giao lên phòng trên tầng — vòng xanh "⬆️ Cầu thang" ở chân cầu thang, vòng sáng trước
 --     cửa phòng có nhãn "🚪 P.304 · Tầng 3" (nhìn xuyên tường); phải đứng đúng tầng, sát đúng cửa mới hiện nút gọi cửa.
 --   • Tới nơi: xuống xe (xe dựng chân chống), đi bộ tới VÒNG SÁNG trước cửa quán / cửa nhà khách.
 --   • Đứng trong vòng: giữ nút "📦 Lấy hàng" / "🔔 Gọi cửa" 0,5 giây (máy tính: giữ E, tay cầm: giữ X).
@@ -189,7 +189,7 @@ local function datVongThang(chan: Vector2?)
 		chu.TextColor3 = Color3.new(1, 1, 1)
 		chu.Font = Enum.Font.GothamBold
 		chu.TextSize = 14
-		chu.Text = "🪜 Cầu thang"
+		chu.Text = "⬆️ Cầu thang"
 		chu.Parent = bb
 		local bo = Instance.new("UICorner")
 		bo.CornerRadius = UDim.new(0, 8)
@@ -212,8 +212,7 @@ local CAU_QUAN = { "Hàng của em đây, đi cẩn thận nhé!", "Có rồi đ
 local CAU_KHACH = { "Cảm ơn em nhé!", "Ôi nhanh thế, cảm ơn em!", "Cảm ơn shipper nhiều!", "Đúng món rồi, cảm ơn em!" }
 local MAU_AO = { Color3.fromRGB(200, 70, 60), Color3.fromRGB(60, 110, 200), Color3.fromRGB(240, 200, 70), Color3.fromRGB(90, 160, 90), Color3.fromRGB(230, 230, 230) }
 -- hộp hàng theo loại (giống hộp trên tay shipper do server gắn)
-local MAU_HOP = { A = Color3.fromRGB(214, 160, 90), B = Color3.fromRGB(170, 120, 70), C = Color3.fromRGB(60, 64, 78) }
-local CO_HOP = { A = Vector3.new(1.3, 0.9, 1.1), B = Vector3.new(1.8, 1.4, 1.4), C = Vector3.new(1.1, 0.6, 0.9) }
+local HinhHang = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("HinhHang") :: ModuleScript) :: any
 local MAU_CHU_QUAN = Color3.fromRGB(232, 120, 20)
 local TAM_CHO_SAN = 200 -- studs ≈ 55 m: chủ quán ra đứng chờ khi shipper còn cách quán chừng này
 
@@ -244,7 +243,7 @@ local function noiCau(m: Model, cau: string)
 end
 
 -- người khối thô; maLoaiHop ~= nil: 2 tay ôm hộp hàng trước ngực (chủ quán chờ shipper)
-local function taoNguoi(viTri: Vector3, nhinVe: Vector3, cau: string?, mauAo: Color3, maLoaiHop: string?): Model
+local function taoNguoi(viTri: Vector3, nhinVe: Vector3, cau: string?, mauAo: Color3, maLoaiHop: string?, soMon: number?, icon: string?): Model
 	local m = Instance.new("Model")
 	m.Name = "CanhGiaoHang"
 	local goc = CFrame.lookAt(viTri, Vector3.new(nhinVe.X, viTri.Y, nhinVe.Z))
@@ -269,8 +268,12 @@ local function taoNguoi(viTri: Vector3, nhinVe: Vector3, cau: string?, mauAo: Co
 		-- 2 tay đưa ra trước ôm hộp hàng
 		khoi("TayTrai", Vector3.new(0.9, 0.9, 2), goc * CFrame.new(-1.2, 3.4, -0.6), mauAo)
 		khoi("TayPhai", Vector3.new(0.9, 0.9, 2), goc * CFrame.new(1.2, 3.4, -0.6), mauAo)
-		local co = CO_HOP[maLoaiHop] or CO_HOP.A
-		khoi("HopHang", co, goc * CFrame.new(0, 3.4, -1.2 - co.Z / 2), MAU_HOP[maLoaiHop] or MAU_HOP.A)
+		-- #105: hộp đúng cỡ / màu món, dán biểu tượng món (Shared/HinhHang)
+		local hop = HinhHang.TaoHop(soMon, maLoaiHop, icon)
+		hop.Name = "HopHang"
+		hop.Anchored = true
+		hop.CFrame = goc * CFrame.new(0, 3.4, -1.2 - hop.Size.Z / 2)
+		hop.Parent = m
 	else
 		khoi("TayTrai", Vector3.new(0.9, 2, 0.9), goc * CFrame.new(-1.45, 3, 0), mauAo)
 		-- tay phải đưa ra phía trước (nhận hàng)
@@ -323,7 +326,8 @@ local function capNhatChoSan(d: any, kc: number)
 	end
 	boChoSan()
 	local cho, nhin = choDungNguoi(d.cuaQuan, d.trongQuan)
-	choSan.m = taoNguoi(cho, nhin, nil, MAU_CHU_QUAN, d.maLoai or "A")
+	-- mang trả hàng (#103): chủ quán ra đứng chờ nhận lại, tay không
+	choSan.m = taoNguoi(cho, nhin, nil, MAU_CHU_QUAN, if d.traHang then nil else (d.maLoai or "A"), d.soMon, d.iconMon)
 	choSan.donId = d.id
 end
 
@@ -347,7 +351,8 @@ local function khachMoCua(d: any)
 end
 -- mỗi khung hình: đang đi giao và còn cách cửa ≤ ~33 m thì khách ra đứng chờ; đơn hủy / xong thì vào
 local function capNhatKhachCho(d: any, kc: number)
-	if d and d.trangThai == "diGiao" and d.cuaNha and kc < TAM_KHACH_CHO then
+	-- 3.10 (#103): khách chỉ ra khi server báo "KhachCho" (app đã gọi báo khách, không bị bom)
+	if d and d.trangThai == "diGiao" and d.cuaNha and d.khachRa and kc < TAM_KHACH_CHO then
 		khachMoCua(d)
 	elseif khachRa.m then
 		boKhachRa()
@@ -355,7 +360,7 @@ local function capNhatKhachCho(d: any, kc: number)
 end
 
 -- loai = "quan" (vừa lấy hàng) / "nha" (vừa giao xong); gọi khi server đã xác nhận
-function GiaoTanCua.Canh(d: any, loai: string)
+function GiaoTanCua.Canh(d: any, loai: string, cauRieng: string?)
 	if loai == "nha" and khachRa.m and khachRa.donId == d.id then
 		local m = khachRa.m :: Model
 		khachRa.m, khachRa.donId = nil, nil
@@ -374,7 +379,7 @@ function GiaoTanCua.Canh(d: any, loai: string)
 		if hop then
 			hop:Destroy()
 		end
-		noiCau(m, CAU_QUAN[math.random(1, #CAU_QUAN)])
+		noiCau(m, cauRieng or CAU_QUAN[math.random(1, #CAU_QUAN)])
 		task.delay(3, function()
 			m:Destroy()
 		end)
@@ -385,7 +390,7 @@ function GiaoTanCua.Canh(d: any, loai: string)
 	if not trong or not cua then
 		return
 	end
-	local cau = if laQuan then CAU_QUAN[math.random(1, #CAU_QUAN)] else CAU_KHACH[math.random(1, #CAU_KHACH)]
+	local cau = cauRieng or (if laQuan then CAU_QUAN[math.random(1, #CAU_QUAN)] else CAU_KHACH[math.random(1, #CAU_KHACH)])
 	local mau = if laQuan then MAU_CHU_QUAN else MAU_AO[math.random(1, #MAU_AO)]
 	local cho, nhin = choDungNguoi(cua, trong, if laQuan then nil else d.yNha)
 	local m = taoNguoi(cho, nhin, cau, mau)
@@ -416,10 +421,12 @@ local function lamHanhDong()
 	end
 	if d.trangThai == "toiQuan" then
 		choServerDen = os.clock() + 3
-		c.guiYeuCau("LayHang", d.id)
+		c.guiYeuCau(if d.traHang then "TraHang" else "LayHang", d.id)
 	elseif d.trangThai == "diGiao" then
 		choServerDen = os.clock() + 3
-		khachMoCua(d) -- khách ra mở cửa ngay
+		if d.khachRa then
+			khachMoCua(d) -- khách ra mở cửa ngay
+		end
 		c.guiYeuCau("GiaoHang", d.id)
 	end
 end
@@ -574,6 +581,7 @@ local function capNhat()
 	if gan then
 		local phim = if UserInputService.KeyboardEnabled then "  [E]" else ""
 		ui.nut.Text = if dangCho then "⏳ Đang chờ…"
+			elseif laQuan and d.traHang then "↩️ Giữ để trả hàng" .. phim
 			elseif laQuan then "📦 Giữ để lấy hàng" .. phim
 			else "🔔 Giữ để gọi cửa" .. phim
 		ui.nut.BackgroundColor3 = if laQuan then Color3.fromRGB(215, 110, 20) else Color3.fromRGB(40, 150, 70)
@@ -584,7 +592,7 @@ local function capNhat()
 	if ui.nhac.Visible and yTang then
 		local phong = d.phongNha or ""
 		ui.nhac.Text = if kcGan > 80 then "🛵 Lên xe chạy tới nơi giao"
-			elseif duoiTang then string.format("🪜 Lên cầu thang tới tầng %d · cửa P.%s", d.tangNha or 0, phong)
+			elseif duoiTang then string.format("⬆️ Lên cầu thang tới tầng %d · cửa P.%s", d.tangNha or 0, phong)
 			elseif not dungTang then string.format("⬇ Xuống tầng %d · cửa P.%s", d.tangNha or 0, phong)
 			else string.format("🚶 Tới cửa P.%s · %d m", phong, math.max(1, math.floor(kc * DonVi.MET_MOI_STUD + 0.5)))
 	elseif ui.nhac.Visible then
@@ -609,11 +617,38 @@ local DANG_TAY: { [string]: CFrame } = {
 	["Right Shoulder"] = CFrame.Angles(0, 0, math.rad(75)),
 	["Left Shoulder"] = CFrame.Angles(0, 0, math.rad(-75)),
 }
+-- #105: khép 2 tay theo bề ngang món (server gắn "BeHangRong"): cốc trà sữa thì tay khép sát, chăn ga gối thì dang rộng.
+-- Góc khép tính theo hình học vai R15 (vai cách giữa ngực ~1,5 studs, cánh tay ~1,58 studs), làm tròn 2° để dùng lại CFrame.
+local VAI_THEO_GOC: { [number]: { CFrame } } = {}
+local function vaiTheoRong(rong: number): (CFrame, CFrame)
+	local x = rong / 2 + 0.15 -- bàn tay ôm sát mép hộp
+	local goc = math.clamp(math.deg(math.asin(math.clamp((1.5 - x) / 1.58, -1, 1))), 6, 46)
+	goc = math.floor(goc / 2 + 0.5) * 2
+	local c = VAI_THEO_GOC[goc]
+	if not c then
+		c = {
+			CFrame.Angles(0, math.rad(goc), 0) * CFrame.Angles(math.rad(55), 0, 0),
+			CFrame.Angles(0, math.rad(-goc), 0) * CFrame.Angles(math.rad(55), 0, 0),
+		}
+		VAI_THEO_GOC[goc] = c
+	end
+	return c[1], c[2]
+end
 local function giuDangTay()
 	for _, pl in Players:GetPlayers() do
 		local nv = pl.Character
 		if nv and nv:GetAttribute("DangBeHang") then
+			local rong = nv:GetAttribute("BeHangRong")
+			local vaiPhai, vaiTrai: CFrame? = nil, nil
+			if typeof(rong) == "number" then
+				vaiPhai, vaiTrai = vaiTheoRong(rong)
+			end
 			for ten, goc in DANG_TAY do
+				if ten == "RightShoulder" and vaiPhai then
+					goc = vaiPhai
+				elseif ten == "LeftShoulder" and vaiTrai then
+					goc = vaiTrai
+				end
 				-- avatar mới của Roblox dùng khớp AnimationConstraint, avatar cũ dùng Motor6D: cả 2 đều có Transform
 				local khop = nv:FindFirstChild(ten, true)
 				if khop and (khop:IsA("AnimationConstraint") or khop:IsA("Motor6D")) then

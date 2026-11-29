@@ -79,6 +79,9 @@ export type HoSo = {
 	},
 	GiaoDichRobux: { [string]: number }, -- mã giao dịch đã xử lý → os.time() (chống cộng trùng)
 	LanVaoCuoi: number,
+	-- 3.9 (#102, SoThuNhap ghi): sổ ví 50 dòng gần nhất + 20 biên nhận gần nhất (hồ sơ cũ được Reconcile tự thêm)
+	SoVi: { { t: number, so: number, lyDo: string, du: number } },
+	LichSuDon: { { [string]: any } },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -96,6 +99,8 @@ local MAU_HO_SO: HoSo = {
 	DongHo = { TgChoi = 0, MocTro = KY_TRO_GIAY },
 	GiaoDichRobux = {},
 	LanVaoCuoi = 0,
+	SoVi = {},
+	LichSuDon = {},
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)

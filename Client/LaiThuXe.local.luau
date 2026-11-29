@@ -271,6 +271,7 @@ GD.xeDo = require(script.Parent:WaitForChild("XeDoCuaToi") :: ModuleScript) :: a
 GD.ship = require(script.Parent:WaitForChild("ShipPho") :: ModuleScript) :: any
 GD.giong = require(script.Parent:WaitForChild("GiongDoc") :: ModuleScript) :: any
 GD.giaoCua = require(script.Parent:WaitForChild("GiaoTanCua") :: ModuleScript) :: any -- 3.8 (#98)
+GD.cuocGoi = require(script.Parent:WaitForChild("CuocGoi") :: ModuleScript) :: any -- 3.10 bom hàng (#103)
 GD.loaiDuong = 0
 GD.theDonGon.Activated:Connect(function()
 	if GD.ship.mo then
@@ -1536,6 +1537,7 @@ type Don = {
 	trangThai: string, tgBatDau: number, tgDung: number, choServer: number, xacNhanHuy: number,
 	cuaQuan: Vector2, trongQuan: Vector2, cuaNha: Vector2, trongNha: Vector2, -- 3.8: vòng sáng + chỗ chủ quán / khách đứng
 	maLoai: string, -- A / B / C (hộp hàng chủ quán ôm sẵn)
+	soMon: number?, iconMon: string?, -- #105: hình + biểu tượng món trên hộp chủ quán ôm
 	tangNha: number?, phongNha: string?, yNha: number?, chanNha: Vector2?, -- #100: giao lên phòng trên tầng nhà tập thể
 }
 local don: Don? = nil
@@ -1650,7 +1652,7 @@ local function hienDonNo(t: { [string]: any })
 		trangThai = "cho", tgBatDau = os.clock(), tgDung = 0, choServer = 0, xacNhanHuy = 0,
 		cuaQuan = Vector2.new(t.cqx or t.qx, t.cqz or t.qz), trongQuan = Vector2.new(t.tqx or t.qx, t.tqz or t.qz),
 		cuaNha = Vector2.new(t.cnx or t.nx, t.cnz or t.nz), trongNha = Vector2.new(t.tnx or t.nx, t.tnz or t.nz),
-		maLoai = t.maLoai or "A",
+		maLoai = t.maLoai or "A", soMon = t.soMon, iconMon = t.icon,
 		tangNha = t.tang, phongNha = t.phong, yNha = t.yNha,
 		chanNha = if t.chx and t.chz then Vector2.new(t.chx, t.chz) else nil,
 	}
@@ -1720,6 +1722,10 @@ end
 nutHuy.Activated:Connect(function()
 	local d = don
 	if not d or (d.trangThai ~= "toiQuan" and d.trangThai ~= "diGiao") then
+		return
+	end
+	if d.traHang then -- bị bom, đang mang trả hàng (#103): bỏ, không trả nữa
+		donYeuCau:FireServer("BoTraHang", d.id)
 		return
 	end
 	if os.clock() > d.xacNhanHuy then
@@ -1872,6 +1878,7 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 	elseif loai == "DaHuy" then
 		if d and d.id == a then
 			anDon()
+			GD.cuocGoi.An()
 			GD.ship.Nhac("Đã hủy đơn · 60 giây nữa mới có đơn mới")
 		end
 	elseif loai == "DaLay" then
@@ -1904,9 +1911,11 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 			huyChiDuong()
 			tuXuLyDen = true
 			chuTieuDe.Text = "✅ Giao thành công · +" .. DonVi.DinhDangTien(b.tong)
-			chuNoiDung.Text = b.ten .. "\n" .. table.concat(b.dong, "\n")
-			chuTrangThai.Text = "Đã cộng vào ví · số dư " .. DonVi.DinhDangTien(nguoiChoi:GetAttribute("Tien") or 0)
-			task.delay(10, function()
+			-- 3.9 (#102): sao khách chấm + câu nhận xét; xem lại biên nhận ở tab 💰 Thu nhập
+			local saoKhach = if typeof(b.sao) == "number" then string.rep("⭐", b.sao) .. "  “" .. tostring(b.nhanXet) .. "”\n" else ""
+			chuNoiDung.Text = b.ten .. "\n" .. saoKhach .. table.concat(b.dong, "\n")
+			chuTrangThai.Text = "Đã cộng vào ví · số dư " .. DonVi.DinhDangTien(nguoiChoi:GetAttribute("Tien") or 0) .. " · xem lại ở 💰 Thu nhập"
+			task.delay(8, function()
 				if don == d then
 					anDon()
 				end
@@ -1919,6 +1928,53 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 			GD.giaoCua.Loi()
 		end
 		GD.ship.Nhac("⚠️ " .. tostring(b))
+	-- ===== 3.10 bom hàng (#103): còn ~33 m app tự gọi báo khách, server quyết định =====
+	elseif loai == "KhachCho" then -- không bom: khách ra cửa đứng chờ
+		if d and d.id == a then
+			d.khachRa = true
+		end
+	elseif loai == "CuocGoi" then -- khách có dấu hiệu bom: hiện cuộc gọi
+		if d and d.id == a then
+			d.khachRa = false
+			GD.cuocGoi.Hien(a, b)
+		end
+	elseif loai == "DangGoiLai" then
+		GD.cuocGoi.DangGoiLai(a, b)
+	elseif loai == "CuuDon" then -- gọi lại được: khách ra nhận, giao như thường
+		if d and d.id == a then
+			d.khachRa = true
+		end
+		GD.cuocGoi.CuuDuoc(a, b)
+	elseif loai == "BiBom" then
+		GD.cuocGoi.BiBom(a, b, DonVi.DinhDangTien)
+		if d and d.id == a then
+			if b.traVe then -- tạp hóa / hàng giá trị: chỉ đường về quán, 3 phút để trả
+				d.trangThai, d.traHang, d.khachRa = "toiQuan", true, false
+				d.tgBatDau, d.tgChoPhep, d.choServer = os.clock(), b.giay or 180, 0
+				nutHuy.Visible = true
+				nutHuy.Text = "Thôi, không trả hàng"
+				kyHieuDich = "📦"
+				GD.daBaoTre = true -- quá 3 phút server tự thu hồi, không cần tự mở thẻ báo trễ
+				GD.moRong, GD.moDen = false, os.clock() + 4
+				GD.cuaDich = d.quan
+				datDiemDen(d.quanRa)
+			else
+				anDon()
+			end
+		end
+	elseif loai == "DaTraHang" then
+		if d and d.id == a then
+			GD.giaoCua.Canh(d, "quan", "Ừ, để đấy chị nhận lại. Cảm ơn em nhé!")
+			anDon()
+		end
+		GD.cuocGoi.An()
+		GD.ship.Nhac("↩️ Đã trả hàng về quán · +" .. DonVi.DinhDangTien(tonumber(b) or 0))
+	elseif loai == "BoTraHang" or loai == "HetTraHang" then
+		if d and d.id == a then
+			anDon()
+		end
+		GD.cuocGoi.An()
+		GD.ship.Nhac(if loai == "HetTraHang" then "⌛ Hết 3 phút, app đã thu hồi hàng" else "Đã bỏ trả hàng · nhận đơn mới bình thường")
 	end
 end)
 
@@ -2043,6 +2099,20 @@ end
 -- Thanh bước (#98): ① Tới quán › ② Lấy hàng › ③ Tới nơi giao › ④ Gọi cửa
 GD.vietChuDon = function(d: Don, diBo: boolean, gan: boolean, quang: number?)
 	local daChay = os.clock() - d.tgBatDau
+	if d.traHang then -- bị bom, mang hàng trả về quán (#103)
+		local con = math.max(0, d.tgChoPhep - daChay)
+		local ganCuaTra = diBo and quang ~= nil and quang <= 80
+		local goiYTra = if not diBo and gan then "\n⏏ Xuống xe, đi bộ tới vòng sáng ở cửa quán"
+			elseif ganCuaTra then "\n🚶 Tới vòng sáng trước quán, giữ nút trả hàng"
+			elseif diBo then "\n🛵 Lên xe chạy về quán"
+			else ""
+		chuTrangThai.Text = string.format('↩️ Mang hàng trả về quán\n<font color="%s">⏱ còn %s</font>%s',
+			if con < 30 then "#C0392B" else "#107850", DonVi.DinhDangThoiGian(con), goiYTra)
+		GD.hienDay, GD.hienGon = GD.moRong or os.clock() < GD.moDen, not (GD.moRong or os.clock() < GD.moDen)
+		local chuQuangTra = if quang then DonVi.DinhDangKhoangCach(quang) .. " · " else ""
+		GD.chuGon.Text = "↩️ <b>Trả hàng:</b> " .. d.tenQuan .. "\n" .. chuQuangTra .. "còn " .. DonVi.DinhDangThoiGian(con) .. "  ›"
+		return
+	end
 	-- đi bộ mà còn xa cửa (> ~22 m) thì vẫn là bước "tới quán / tới nơi giao": phải quay lại xe
 	local ganCua = diBo and quang ~= nil and quang <= 80
 	local buoc = if d.trangThai == "toiQuan" then (if ganCua then 2 else 1) else (if ganCua then 4 else 3)
@@ -2055,7 +2125,7 @@ GD.vietChuDon = function(d: Don, diBo: boolean, gan: boolean, quang: number?)
 	end
 	local mau = if daChay > d.tgChoPhep then "#C0392B" else "#107850"
 	local goiY = if not diBo and gan then "\n⏏ Xuống xe, đi bộ tới vòng sáng ở cửa"
-		elseif ganCua and d.trangThai == "diGiao" and d.tangNha then string.format("\n🪜 Lên cầu thang tới tầng %d, cửa P.%s, giữ nút", d.tangNha, d.phongNha or "")
+		elseif ganCua and d.trangThai == "diGiao" and d.tangNha then string.format("\n⬆️ Lên cầu thang tới tầng %d, cửa P.%s, giữ nút", d.tangNha, d.phongNha or "")
 		elseif ganCua then "\n🚶 Tới vòng sáng trước " .. (if d.trangThai == "toiQuan" then "quán" else "cửa") .. ", giữ nút"
 		elseif diBo then "\n🛵 Lên xe chạy tới " .. (if d.trangThai == "toiQuan" then "quán" else "nơi giao")
 		else ""
@@ -3064,6 +3134,14 @@ GD.giaoCua.KhoiTao({
 		donYeuCau:FireServer(lenh, id)
 	end,
 })
+-- Cuộc gọi khi khách có dấu hiệu bom hàng (3.10, #103)
+GD.cuocGoi.KhoiTao(gui, function(lenh: string, id: string)
+	donYeuCau:FireServer(lenh, id)
+end)
+-- Đi bộ trong nhà tập thể (#106): đi thẳng theo hành lang / vế thang, camera tự ra sau lưng
+;(require(script.Parent:WaitForChild("DiTrongNha") :: ModuleScript) :: any).KhoiTao(function(): boolean
+	return dangLai
+end)
 RunService.Heartbeat:Connect(function()
 	if not dangLai then
 		GD.capNhatDonDiBo()

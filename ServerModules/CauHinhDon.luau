@@ -16,6 +16,14 @@ C.TI_LE_COD = 0.4 -- khoảng 40% đơn là thu hộ
 C.THUONG_DAC_BIET = { H = 1.2, song = 1.1 } -- món hiếm +20%, hàng sống +10% (không cộng dồn, lấy mức cao nhất)
 C.TI_LE_BO = 0.1 -- 10% đơn được khách bo
 C.KHACH_BO = 1.1 -- bo thêm 10% tiền công
+-- 3.9 (#102): câu khách nhận xét theo số sao (sau này gom vào Shared/CauThoai ở bước 5.1). Giữ luật Mild.
+C.NHAN_XET = {
+	[5] = { "Nhanh quá, cảm ơn em nhé!", "Hàng còn nguyên, giao chuẩn luôn!", "Shipper có tâm, 5 sao!", "Vừa đói đã có, tuyệt vời!" },
+	[4] = { "Đúng giờ, cảm ơn em.", "Ổn áp, lần sau lại đặt.", "Giao cẩn thận, cảm ơn nhé." },
+	[3] = { "Hơi lâu một chút, nhưng không sao.", "Lần sau nhanh hơn chút nhé em.", "Chờ hơi lâu nhưng vẫn ổn." },
+	[2] = { "Đợi lâu quá em ơi…", "Trễ nhiều quá, lần sau cố gắng nhé.", "Đói meo rồi mới tới…" },
+	[1] = { "Hàng bị hỏng mất rồi em ạ.", "Đổ hết rồi, buồn ghê." },
+} :: { [number]: { string } }
 C.TRAN_THOI_DIEM = 1.4 -- trần cộng dồn hệ số thời điểm (D5.5)
 
 -- ===== 4 dải quãng đường giao (D5.2, km) + thưởng đường xa =====
@@ -45,6 +53,32 @@ C.TI_LE_IT_GAP = 1 / 15 -- món I
 -- ===== Sao khách (TÍNH NĂNG BOM HÀNG: khách 5★ … 1★) =====
 C.TI_LE_SAO = { [5] = 0.4, [4] = 0.3, [3] = 0.18, [2] = 0.08, [1] = 0.04 }
 C.SAO_TOI_THIEU_HANG_GIA_TRI = 3
+-- ===== 3.10 Bom hàng (#103, TÍNH NĂNG BOM HÀNG) — chỉ đơn 💵 thu hộ =====
+C.TI_LE_BOM = { [5] = 0.01, [4] = 0.03, [3] = 0.06, [2] = 0.12, [1] = 0.20 } -- theo sao khách, trung bình ≈ 4%
+C.KC_BAO_KHACH = 120 -- studs ≈ 33 m: app tự gọi báo khách → server quyết định bom (cùng lúc khách ra đứng chờ, #98)
+C.BOM_MIEN_GIAY_DAU = 600 -- người mới: 10 phút chơi đầu không bị bom
+C.BOM_MIEN_SO_COD_DAU = 5 -- …và 5 đơn thu hộ đầu tiên
+C.BOM_CACH_TOI_THIEU = 9 -- không bom 2 đơn liền; tối đa 1 lần bom trong 10 đơn thu hộ
+C.BOM_BU = 0.3 -- bị bom: app bù 30% tiền công
+C.BOM_TRA_THEM = 0.2 -- mang trả hàng về quán: +20% (tổng 50%)
+C.BOM_TRA_GIAY = 180 -- 3 phút để mang trả
+C.BOM_LUOT_GOI_LAI = 2 -- gọi lại tối đa 2 lần
+C.BOM_GOI_LAI_GIAY = 8 -- mỗi lần gọi lại chuông đổ ~8 giây
+C.BOM_GOI_LAI_NGHE = 0.35 -- ~35% khách nghe máy & ra nhận
+C.BOM_CHO_XUONG = 15 -- "em đang xuống": chờ 15 giây
+C.BOM_DANG_XUONG_RA = 0.6 -- …60% khách xuống thật
+C.BOM_NGHE_CAU = 5 -- đổi ý / vắng / không đặt: nghe câu thoại ~5 giây rồi chốt bom
+C.BOM_CHO_TOI_DA = 60 -- bỏ mặc cuộc gọi quá 60 giây thì tự chốt bom
+C.TI_LE_TINH_HUONG = { KhongNghe = 0.35, DangXuong = 0.2, DoiY = 0.2, VangNha = 0.15, KhongDat = 0.1 }
+-- câu thoại hài, nhẹ nhàng, không xúc phạm (sau này gom vào Shared/CauThoai ở 5.1)
+C.TINH_HUONG_BOM = {
+	KhongNghe = { cau = "Tút… tút… tút… Khách không nghe máy.", cuu = true },
+	DangXuong = { cau = "“Anh chờ em một tí, em đang xuống!”", cuu = true },
+	DoiY = { cau = "“Thôi anh ơi, em không lấy nữa…”", cuu = false },
+	VangNha = { cau = "“Em đi vắng rồi, mai anh giao lại nhé!”", cuu = false },
+	KhongDat = { cau = "“Ơ, em có đặt gì đâu ạ?”", cuu = false },
+} :: { [string]: { cau: string, cuu: boolean } }
+C.CAU_CUU_DON = { "“Alo, em xuống ngay đây ạ!”", "“Xin lỗi anh, em vừa tắm xong, em ra đây!”", "“Em đây em đây, chờ em xíu!”" }
 
 -- ===== Chọn quán (D5.1: ưu tiên quán cách người chơi 80–170 m) =====
 C.QUAN_GAN_TU = 286 -- studs ≈ 80 m
