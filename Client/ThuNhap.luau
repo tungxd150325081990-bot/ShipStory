@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local DonVi = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DonVi") :: ModuleScript) :: any
+local KinhNghiem = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("KinhNghiem") :: ModuleScript) :: any
 
 local nguoiChoi = Players.LocalPlayer
 local ThuNhap = {}
@@ -308,6 +309,10 @@ local function ve()
 	local t4 = the(cuon, 100)
 	chu(t4, "📊 Từ trước tới nay", 12, true, MAU.phu).LayoutOrder = 1
 	chu(t4, "Tiền công, xăng, sao, tỉ lệ nhận đơn tính từ 29/11/2026", 10, false, MAU.phu).LayoutOrder = 1
+	-- 3.11 (#113): cấp shipper + EXP
+	local tongExp = nguoiChoi:GetAttribute("EXP")
+	local cap, coExp, canExp = KinhNghiem.TuTong(if typeof(tongExp) == "number" then tongExp else 0)
+	hang(t4, 2, "🏅 Cấp shipper", string.format("Cấp %d · %d/%d EXP", cap, coExp, canExp), MAU.vang)
 	hang(t4, 2, "📦 Đơn đã giao", tostring(nguoiChoi:GetAttribute("SoDonDaGiao") or tg.soDon))
 	local km = nguoiChoi:GetAttribute("TongKm")
 	hang(t4, 3, "🛣️ Quãng đường", DonVi.DinhDangKhoangCach(DonVi.KmSangStuds(if typeof(km) == "number" then km else tg.km)))

@@ -8,6 +8,10 @@
 --     vuốt nửa phải màn hình / giữ chuột phải kéo để nhìn quanh, thả tay 1 giây thì tự về sau lưng;
 --     tường / sàn tầng trên che giữa nhân vật và camera thì LÀM MỜ (chỉ máy mình). Ra khỏi nhà / lên xe thì trả camera cũ.
 -- Không gửi gì lên server; chỉ đổi hướng đi (Humanoid:Move) và góc camera.
+-- #116: Ở NHÀ TRỌI (sân, hành lang, cầu thang ngoài trời) giữ điều khiển + camera thường của Roblox, chỉ thêm:
+--   tường, trần, sàn tầng trên của nhà trọ che camera thì LÀM MỜ (LocalTransparencyModifier, chỉ máy mình).
+--   Khối đã mờ từ 25% trở lên thì camera mặc định của Roblox không kéo camera vào sát người nữa.
+--   (Không dùng DevCameraOcclusionMode = Invisicam vì máy người chơi không được đổi thuộc tính này.)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -385,6 +389,86 @@ function DiTrongNha.KhoiTao(dangLai: () -> boolean)
 	end)
 	RunService:BindToRenderStep("DiTrongNha_HuongDi", Enum.RenderPriority.Input.Value + 1, function(dt: number)
 		nanHuongDi(dangLai, dt)
+	end)
+	-- #116: đang đi bộ trên bất kỳ khối nào của nhà trọ (Workspace/Khu1/NhaTro) → vật che camera của nhà trọ tự mờ
+	local thamSoNT = RaycastParams.new()
+	thamSoNT.FilterType = Enum.RaycastFilterType.Exclude
+	thamSoNT.RespectCanCollide = true
+	local thamSoMo = RaycastParams.new()
+	thamSoMo.FilterType = Enum.RaycastFilterType.Exclude
+	thamSoMo.RespectCanCollide = false -- làm mờ cả cửa, cửa sổ, biển số phòng (không va chạm) dán trên tường
+	local SO_VAT_MO_NT = 6
+	local demNT, oNhaTro = 0, false
+	local nhaTro: Instance? = nil
+	local daMo: { [BasePart]: boolean } = {}
+	local function boMo(giu: { [BasePart]: boolean }?)
+		for p in daMo do
+			if not (giu and giu[p]) then
+				p.LocalTransparencyModifier = 0
+				daMo[p] = nil
+			end
+		end
+	end
+	-- độ xa camera người chơi đang chọn: nhớ lại lúc camera không bị vật che kéo vào (Roblox không cho đọc trực tiếp)
+	local zoomNho = 15
+	-- 4 lần / giây: có đang đứng trên nhà trọ không
+	RunService.Heartbeat:Connect(function(dt: number)
+		demNT += dt
+		if demNT < 0.25 then
+			return
+		end
+		demNT = 0
+		local nv = nguoiChoi.Character
+		local h = nv and nv:FindFirstChild("HumanoidRootPart")
+		local khu = workspace:FindFirstChild("Khu1")
+		local nt = khu and khu:FindFirstChild("NhaTro")
+		local trong = false
+		if nv and h and h:IsA("BasePart") and nt and not dangLai() then
+			thamSoNT.FilterDescendantsInstances = { nv }
+			local kq = workspace:Raycast(h.Position, Vector3.new(0, -8, 0), thamSoNT)
+			trong = kq ~= nil and kq.Instance:IsDescendantOf(nt)
+		end
+		oNhaTro, nhaTro = trong, nt
+	end)
+	-- mỗi khung hình (sau camera của Roblox): dò từ đầu nhân vật ra chỗ camera muốn đứng, làm mờ tối đa 3 khối nhà trọ che ở giữa
+	RunService:BindToRenderStep("DiTrongNha_NhaTro", Enum.RenderPriority.Camera.Value + 2, function()
+		local nt = nhaTro
+		local nv = nguoiChoi.Character
+		if not (oNhaTro and nt and nv) or camBat then
+			if next(daMo) then
+				boMo(nil)
+			end
+			return
+		end
+		local cam = workspace.CurrentCamera
+		local tam = cam.Focus.Position
+		local sau = -cam.CFrame.LookVector
+		local d = (cam.CFrame.Position - tam).Magnitude
+		zoomNho = math.max(zoomNho, d)
+		-- ngay sau lưng camera có khối nhà trọ không? không có = camera đang đúng độ xa người chơi chọn (kể cả khi vừa thu nhỏ)
+		thamSoMo.FilterDescendantsInstances = { nv }
+		local sat = workspace:Raycast(tam, sau * (d + 1), thamSoMo)
+		if not (sat and sat.Instance:IsDescendantOf(nt)) then
+			zoomNho = math.clamp(d, 0.5, 40)
+		end
+		local huong = sau * (zoomNho + 0.5)
+		local boQua: { Instance } = { nv }
+		local moi: { [BasePart]: boolean } = {}
+		for _ = 1, SO_VAT_MO_NT do
+			thamSoMo.FilterDescendantsInstances = boQua
+			local kq = workspace:Raycast(tam, huong, thamSoMo)
+			if not kq or not kq.Instance:IsDescendantOf(nt) then
+				break
+			end
+			local p = kq.Instance
+			if p:IsA("BasePart") and p.Transparency < 0.99 then
+				moi[p] = true
+				daMo[p] = true
+				p.LocalTransparencyModifier = DO_MO
+			end
+			table.insert(boQua, p)
+		end
+		boMo(moi)
 	end)
 	RunService:BindToRenderStep("DiTrongNha_Camera", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 		camTheoNguoi(dt, dangLai)

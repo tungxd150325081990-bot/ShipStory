@@ -42,6 +42,7 @@ local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi") ::
 local XeService = require(ServerModules:WaitForChild("XeService") :: ModuleScript) :: any
 local SoThuNhap = require(ServerModules:WaitForChild("SoThuNhap") :: ModuleScript) :: any -- 3.9: sổ thu nhập
 local HinhHang = require(Shared:WaitForChild("HinhHang") :: ModuleScript) :: any -- #105: hình món hàng cầm trên tay
+local KinhNghiem = require(Shared:WaitForChild("KinhNghiem") :: ModuleScript) :: any -- 3.11 (#113): EXP / cấp shipper
 
 local OrderService = {}
 
@@ -776,6 +777,11 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 	if EconomyService.CongTien(player, tong, "Giao đơn: " .. d.mon.ten) then
 		local daGiao = player:GetAttribute("SoDonDaGiao")
 		DuLieuNguoiChoi.DatSo(player, "SoDonDaGiao", (if typeof(daGiao) == "number" then daGiao else 0) + 1)
+		-- 3.11 (#113): +10 EXP mỗi đơn, khách chấm 5 sao +5
+		local exp = KinhNghiem.EXP_MOI_DON + (if sao >= 5 then KinhNghiem.EXP_THEM_5_SAO else 0)
+		local capMoi, lenCap = DuLieuNguoiChoi.CongEXP(player, exp)
+		bien.exp = exp
+		bien.lenCap = if lenCap then capMoi else nil
 		SoThuNhap.GhiDon(player, bien)
 		task.defer(SoThuNhap.Gui, player) -- tab 💰 Thu nhập tự cập nhật
 	end
@@ -1289,6 +1295,12 @@ function OrderService.BatDau()
 		end
 		bf.Parent = ServerStorage
 	end
+end
+
+-- 3.11 (#113): người chơi đang bận đơn (đang chạy đơn hoặc đang mang hàng trả quán) — cửa hàng xe / gara kiểm tra
+function OrderService.CoDon(player: Player): boolean
+	local s = ds[player]
+	return s ~= nil and (s.dangChay ~= nil or s.traHang ~= nil)
 end
 
 -- cho bài tự kiểm tra trong Studio

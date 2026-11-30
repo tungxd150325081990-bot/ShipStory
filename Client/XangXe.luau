@@ -192,6 +192,9 @@ local function nhanThongBao(loai: string, d: { [string]: any })
 				return CFrame.lookAt(mat, viTri + Vector3.new(0, 2, 0)), 60
 			end)
 		end
+	elseif loai == "XongSac" and d.motPhan then
+		-- #115: ô sạc nhà trọ, lên xe khi chưa đầy → được phần đã sạc
+		thongBao(string.format("🔌 Đã rút sạc · pin %d%% · %s", math.floor((d.xang or 0) + 0.5), tien(d.tien or 0)), 3)
 	elseif loai == "HuySac" then
 		if d.lyDo then
 			thongBao("🔌 " .. tostring(d.lyDo), 2) -- vd lên xe khi đang sạc: tự rút sạc
@@ -408,11 +411,12 @@ function XangXe.CapNhat(dt: number)
 			datNut(nil)
 			return
 		end
-		local gia = math.ceil(nl.giaDay * (100 - xang) / 100 / 100 - 1e-6) * 100
+		local oGara = nl.dien and tramSac ~= nil and tramSac.gara == true -- #115: ô sạc nhà trọ, nửa giá
+		local gia = math.ceil(nl.giaDay * (if oGara then TramXang.SAC_GARA.heSoGia else 1) * (100 - xang) / 100 / 100 - 1e-6) * 100
 		local du = tienCo >= gia
 		local tra = if du then gia else math.floor(tienCo / 100) * 100
 		if nl.dien then
-			datThe(string.format("🔌 Xuống xe (⏏) rồi cắm sạc · %s", tien(tra)))
+			datThe(string.format("🔌 Xuống xe (⏏) rồi cắm sạc%s · %s", if oGara then " nhà trọ" else "", tien(tra)))
 			datNut(nil)
 		else
 			datThe(nil)

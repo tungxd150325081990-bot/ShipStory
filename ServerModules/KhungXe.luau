@@ -33,8 +33,9 @@ local KHUNG: { [string]: { Khoi } } = {
 		{ ten = "ChoNgoi", kt = Vector3.new(1.0, 0.35, 2.0), vt = CFrame.new(0, 2.35, 0.6), mau = DEN },
 		{ ten = "TayLai", kt = Vector3.new(2.2, 0.15, 0.15), vt = CFrame.new(0, 2.95, -1.95), mau = DEN },
 		{ ten = "DenPha", kt = Vector3.new(0.55, 0.45, 0.2), vt = CFrame.new(0, 2.6, -2.3), mau = DEN_PHA, vl = Enum.Material.Neon },
-		{ ten = "DenHau", kt = Vector3.new(0.5, 0.25, 0.15), vt = CFrame.new(0, 2.25, 1.75), mau = DEN_HAU, vl = Enum.Material.Neon },
-		{ ten = "BienSo", kt = Vector3.new(0.95, 0.55, 0.06), vt = CFrame.new(0, 1.8, 2.05), mau = Color3.new(1, 1, 1) },
+		{ ten = "DenHau", kt = Vector3.new(0.5, 0.25, 0.15), vt = CFrame.new(0, 2.25, 2.6), mau = DEN_HAU, vl = Enum.Material.Neon },
+		-- biển số sau bánh sau, ngay dưới đèn hậu (trước đây nằm lọt trong bánh sau nên bị che, #122)
+		{ ten = "BienSo", kt = Vector3.new(0.95, 0.55, 0.06), vt = CFrame.new(0, 1.85, 3.15), mau = Color3.new(1, 1, 1) },
 		{ ten = "ThungHang", kt = Vector3.new(1.5, 1.3, 1.3), vt = CFrame.new(0, 3.0, 1.85), mau = THUNG },
 	},
 	XeGa = { -- thân to, bánh nhỏ, có sàn để chân
@@ -46,8 +47,9 @@ local KHUNG: { [string]: { Khoi } } = {
 		{ ten = "ChoNgoi", kt = Vector3.new(1.05, 0.35, 2.1), vt = CFrame.new(0, 2.45, 0.9), mau = DEN },
 		{ ten = "TayLai", kt = Vector3.new(2.1, 0.18, 0.18), vt = CFrame.new(0, 3.0, -1.85), mau = DEN },
 		{ ten = "DenPha", kt = Vector3.new(0.6, 0.35, 0.15), vt = CFrame.new(0, 2.75, -1.95), mau = DEN_PHA, vl = Enum.Material.Neon },
-		{ ten = "DenHau", kt = Vector3.new(0.7, 0.25, 0.15), vt = CFrame.new(0, 2.05, 2.28), mau = DEN_HAU, vl = Enum.Material.Neon },
-		{ ten = "BienSo", kt = Vector3.new(0.95, 0.55, 0.06), vt = CFrame.new(0, 1.45, 2.3), mau = Color3.new(1, 1, 1) },
+		{ ten = "DenHau", kt = Vector3.new(0.7, 0.25, 0.15), vt = CFrame.new(0, 2.4, 2.3), mau = DEN_HAU, vl = Enum.Material.Neon },
+		-- biển số sau đuôi xe, trên bánh sau, dưới đèn hậu (#122)
+		{ ten = "BienSo", kt = Vector3.new(0.95, 0.55, 0.06), vt = CFrame.new(0, 1.95, 2.75), mau = Color3.new(1, 1, 1) },
 		{ ten = "ThungHang", kt = Vector3.new(1.5, 1.3, 1.3), vt = CFrame.new(0, 3.15, 2.05), mau = THUNG },
 	},
 	XeDap = { -- khung mảnh, bánh to, không có biển số

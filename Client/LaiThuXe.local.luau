@@ -1914,7 +1914,8 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 			-- 3.9 (#102): sao khách chấm + câu nhận xét; xem lại biên nhận ở tab 💰 Thu nhập
 			local saoKhach = if typeof(b.sao) == "number" then string.rep("⭐", b.sao) .. "  “" .. tostring(b.nhanXet) .. "”\n" else ""
 			chuNoiDung.Text = b.ten .. "\n" .. saoKhach .. table.concat(b.dong, "\n")
-			chuTrangThai.Text = "Đã cộng vào ví · số dư " .. DonVi.DinhDangTien(nguoiChoi:GetAttribute("Tien") or 0) .. " · xem lại ở 💰 Thu nhập"
+			chuTrangThai.Text = "Đã cộng vào ví · số dư " .. DonVi.DinhDangTien(nguoiChoi:GetAttribute("Tien") or 0)
+				.. (if typeof(b.exp) == "number" then (" · +" .. b.exp .. " EXP") else "") .. " · xem lại ở 💰 Thu nhập"
 			task.delay(8, function()
 				if don == d then
 					anDon()
@@ -2908,7 +2909,7 @@ local function dungLai()
 	hienDieuKhien(false)
 end
 
-local function batDauLai()
+local function batDauLai(laThu: boolean?)
 	local nv = nguoiChoi.Character
 	local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
@@ -2916,10 +2917,11 @@ local function batDauLai()
 		return
 	end
 	-- xe đang đỗ ngoài đường: chỉ lên được khi đứng cạnh đúng xe của mình; ngồi đúng chỗ, đúng hướng xe đỗ (#86)
-	if not GD.xeDo.LenDuoc() then
+	-- (lái thử ở cửa hàng xe, #113: lên xe lái thử ngay chỗ đang đứng, xe mình vẫn đỗ nguyên)
+	if not laThu and not GD.xeDo.LenDuoc() then
 		return
 	end
-	local xeDoCF = GD.xeDo.ViTri()
+	local xeDoCF = if laThu then nil else GD.xeDo.ViTri()
 	if xeDoCF then
 		local caoNgoi = hum.HipHeight + hrp.Size.Y / 2
 		local nhin = xeDoCF.LookVector
@@ -2974,6 +2976,38 @@ end
 
 nutLai.Activated:Connect(function()
 	if dangLai then dungLai() else batDauLai() end
+end)
+-- 3.11 (#113): lái thử 60 giây — server ghi "LaiThuMau" thì lên xe lái thử; server xóa thì xuống xe, về trước cửa hàng
+local function veTruocCuaHang()
+	local cf = nguoiChoi:GetAttribute("LaiThuVe")
+	if typeof(cf) ~= "CFrame" then
+		return
+	end
+	task.spawn(function()
+		local nv = nguoiChoi.Character
+		local batDau = os.clock()
+		while nv and nv:FindFirstChild("XeCuaToi") and os.clock() - batDau < 1.5 do
+			task.wait()
+		end
+		task.wait(0.15) -- sau bước "xuống xe bên trái" của dungLai
+		local h = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if h and not dangLai then
+			h.CFrame = cf
+		end
+	end)
+end
+nguoiChoi:GetAttributeChangedSignal("LaiThuMau"):Connect(function()
+	local ma = nguoiChoi:GetAttribute("LaiThuMau")
+	if typeof(ma) == "string" then
+		if not dangLai then
+			batDauLai(true)
+		end
+	else
+		if dangLai then
+			dungLai()
+		end
+		veTruocCuaHang()
+	end
 end)
 nutXuong.Activated:Connect(dungLai)
 GD.xuongXe = function()
@@ -3138,6 +3172,23 @@ GD.giaoCua.KhoiTao({
 GD.cuocGoi.KhoiTao(gui, function(lenh: string, id: string)
 	donYeuCau:FireServer(lenh, id)
 end)
+-- Cửa hàng xe + gara (bước 3.11, #113): mua xe, lái thử, đổi xe, thêm chỗ, sạc ở gara, báo lên cấp shipper
+GD.cuaHang = require(script.Parent:WaitForChild("CuaHangXe") :: ModuleScript) :: any
+GD.cuaHang.KhoiTao({
+	gui = gui,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
+-- Chợ xe cũ (bước 3.11 phần 2, #120): bán xe cho Chú Tư ở chợ, hoặc thu mua tận nơi qua 📱 (tab Cài đặt)
+GD.choXeCu = require(script.Parent:WaitForChild("ChoXeCu") :: ModuleScript) :: any
+GD.choXeCu.KhoiTao({
+	gui = gui,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
+GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
 -- Đi bộ trong nhà tập thể (#106): đi thẳng theo hành lang / vế thang, camera tự ra sau lưng
 ;(require(script.Parent:WaitForChild("DiTrongNha") :: ModuleScript) :: any).KhoiTao(function(): boolean
 	return dangLai

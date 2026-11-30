@@ -29,6 +29,14 @@ local ThongSoXe = require(Shared:WaitForChild("ThongSoXe"))
 local OrderService = require(ServerModules:WaitForChild("OrderService"))
 OrderService.BatDau()
 
+-- Giai đoạn 3 (bước 3.11, #113): cửa hàng xe (mua xe, lái thử 60 giây) + gara ở nhà trọ (đổi xe, thêm chỗ, sạc chậm)
+local CuaHangXe = require(ServerModules:WaitForChild("CuaHangXe"))
+CuaHangXe.BatDau()
+
+-- Giai đoạn 3 (bước 3.11 phần 2, #120): Chợ xe cũ — Chú Tư thu mua xe (bán ở chợ / thu mua tận nơi qua 📱)
+local ChoXeCu = require(ServerModules:WaitForChild("ChoXeCu"))
+ChoXeCu.BatDau()
+
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
 local function kiemTra(ten: string, dung: boolean)

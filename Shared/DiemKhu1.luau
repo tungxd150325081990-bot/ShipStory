@@ -1,7 +1,7 @@
 --!strict
 -- DiemKhu1 (ModuleScript, ReplicatedStorage/Shared) — TỰ SINH, không sửa tay. Các điểm chức năng Khu 1 (bước 1.6 + 1.6b đặc sản phố #58 + 1.6c trường, bệnh viện, siêu thị #59).
 -- diem[i] = {so, nhom, ten, loai, maNha, x, z, huongX, huongZ, rong, sau, diaChi}
---   loai: "vao" nhà vào được (#54) · "lo" khu đất riêng · "baidat" bãi đất trống · "via" trên vỉa hè · "khoa" mặt bằng khóa · "cong" chỉ giao / mua ở cổng, quầy trước cửa (không vào trong, #59)
+--   loai: "vao" nhà vào được (#54) · "lo" khu đất riêng · "baidat" bãi đất trống · "via" trên vỉa hè · "khoa" mặt bằng khóa · "cong" chỉ giao / mua ở cổng, quầy trước cửa (không vào trong, #59) · "nhatro" nhà trọ + gara (#114: x, z = giữa cổng, sau = cổng → vòng gara)
 --   (trường 13, chỉ khu "lo"): các tam giác phủ đúng hình khu đất {x1,z1,x2,z2,x3,z3, ...}; khi có thì x, z là điểm đặt biển nằm trong khu
 --   x, z: tâm mặt tiền (nhà) hoặc tâm khu đất; huong: hướng từ nhà / khu đất ra phố; rong, sau: kích thước (studs)
 local Diem = {}
@@ -40,7 +40,7 @@ Diem.diem = {
 	{32, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 2 (chỗ sửa xe thật)", "via", 1135589323, 2182.2, 864.4, -0.947, 0.322, 11.3, 0.0, "Số 4 Trần Quang Khải"},
 	{33, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 3 (chỗ sửa xe thật)", "via", 323367738, -1821.0, -3183.7, 0.995, 0.105, 72.8, 0.0, "Số 93 Hàng Cót"},
 	{34, "Xe & dịch vụ cho xe", "Hàng vá xe vỉa hè 4 (chỗ sửa xe thật)", "via", 1510698607, -2430.3, -534.3, -0.980, -0.197, 45.9, 0.0, "Số 104 Phùng Hưng"},
-	{35, "Đời sống shipper", "Nhà trọ + gara (nhà của người chơi)", "vao", 1510708069, -1538.6, 92.6, 0.885, -0.466, 24.1, 0.0, "Số 3 Ngõ Tạm Thương"},
+	{35, "Đời sống shipper", "Nhà trọ + gara (nhà của người chơi)", "nhatro", 0, 2379.4, 1245.5, -0.887, 0.462, 32.0, 0.0, "Góc Hồng Hà – Trần Quang Khải"}, -- #114 sửa tay: dời từ số 3 Ngõ Tạm Thương; x, z = giữa cổng; #118: sau = 0 (bỏ vòng gara, đổi xe ở chòi bác trông xe)
 	{36, "Đời sống shipper", "Cửa hàng đồ shipper", "vao", 1325586347, -1957.9, 605.4, -0.447, -0.894, 80.0, 0.0, "Số 27 Hàng Bông"},
 	{37, "Đời sống shipper", "Quán trà đá bờ hồ", "via", 701605965, -511.5, 1009.5, 0.921, -0.390, 102.0, 0.0, "Số 11 Hàng Trống"},
 	{38, "Đời sống shipper", "Quán trà đá gầm cầu Phùng Hưng", "via", 1508698012, -2177.7, -1660.4, -0.127, 0.992, 66.2, 0.0, "Số 44 Hàng Vải"},

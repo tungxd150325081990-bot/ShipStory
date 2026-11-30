@@ -30,9 +30,16 @@ local TEN_LY_DO: { [string]: string } = {
 	SacPin = "🔌 Sạc pin",
 	CuuHoXang = "📞 Xăng cứu hộ",
 	DayGiup = "🦶 Thưởng đẩy xe giúp",
+	SacGara = "🔌 Sạc ở gara", -- 3.11 (#113)
+	HoanSacGara = "🔌 Hoàn tiền sạc gara",
+	MuaChoGara = "🏠 Thêm chỗ gara",
 }
 -- Nhóm chi phí xe (trừ vào "thực nhận")
-local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true }
+local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true, SacGara = true, HoanSacGara = true }
+-- Mua sắm (mua xe, thêm chỗ gara) và bán xe cũ (#120): chỉ ghi sổ ví, không tính vào "thực nhận" của lần chơi
+local function laMuaSam(lyDo: string): boolean
+	return string.sub(lyDo, 1, #"Mua xe") == "Mua xe" or string.sub(lyDo, 1, #"Bán xe") == "Bán xe" or string.sub(lyDo, 1, #"Mua biển") == "Mua biển" or lyDo == "MuaChoGara"
+end
 
 export type Phien = {
 	tVao: number, -- os.time() lúc vào game
@@ -89,10 +96,10 @@ EconomyService.DaThayDoi:Connect(function(player: Player, soDuMoi: number, chenh
 		return -- bỏ qua giao dịch tự kiểm tra lúc mở server trong Studio
 	end
 	local p = layPhien(player)
-	if laDonGiao(lyDo) then
-		-- tiền đơn đã ghi ở GhiDon (cùng lúc), ở đây chỉ ghi sổ ví
-	elseif LA_CHI_XE[lyDo] and chenhLech < 0 then
-		p.chiXe += -chenhLech
+	if laDonGiao(lyDo) or laMuaSam(lyDo) then
+		-- tiền đơn đã ghi ở GhiDon (cùng lúc); mua xe / chỗ gara không tính vào thực nhận — ở đây chỉ ghi sổ ví
+	elseif LA_CHI_XE[lyDo] then
+		p.chiXe += -chenhLech -- hoàn tiền sạc (dương) thì trừ bớt chi phí xe
 	elseif chenhLech > 0 then
 		p.thuKhac += chenhLech
 	else
@@ -102,7 +109,7 @@ EconomyService.DaThayDoi:Connect(function(player: Player, soDuMoi: number, chenh
 	if not du then
 		return
 	end
-	if LA_CHI_XE[lyDo] and chenhLech < 0 then
+	if LA_CHI_XE[lyDo] then
 		congThongKe(du, "TongChiXe", -chenhLech)
 	end
 	table.insert(du.SoVi, { t = os.time(), so = chenhLech, lyDo = TEN_LY_DO[lyDo] or lyDo, du = soDuMoi })

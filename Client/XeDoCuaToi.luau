@@ -5,12 +5,14 @@
 --   • Xa xe → nút "🔍 Tìm xe · 85 m": xe bíp bíp + nháy đèn (server), viền sáng chỉ mình thấy + nhãn khoảng cách (12 giây).
 --   • Xa hơn 60 m → thêm nút "🛵 Dắt xe lại gần" (miễn phí, 60 giây / lần).
 --   • Xe điện đỗ trong làn trạm sạc → "🔌 Cắm sạc (15 giây) · giá" (giữ 0,5 giây); đang sạc thì đi lại tự do.
+--     #116: điện thoại chạm giữ nút; máy tính giữ phím E; tay cầm giữ X (giống đổ xăng / gọi cửa).
 --   • Chưa có xe ngoài đường (xe ở gara) → nút "🛵 Lấy xe" (tạm thời đặt xe cạnh người, tới bước 3.11 có Gara thật).
 -- Vị trí xe lấy từ Attribute "XeDoCF" do server ghi (không phụ thuộc StreamingEnabled).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
@@ -191,7 +193,9 @@ local function datNut(chu: string?, mau: Color3?, giu: boolean?, lam: (() -> ())
 		phienGiu += 1
 	end
 	hanhDong = { chu = chu, giu = giu == true, lam = lam }
-	ui.nut.Text = chu
+	-- ghi phím tắt cho máy tính / tay cầm (điện thoại thì chạm giữ nút, không ghi gì thêm)
+	local phim = if UserInputService.GamepadEnabled then "  [X]" elseif UserInputService.KeyboardEnabled then "  [E]" else ""
+	ui.nut.Text = chu .. phim
 	ui.nut.BackgroundColor3 = mau or Color3.fromRGB(40, 160, 100)
 	ui.nut.Visible = true
 end
@@ -310,9 +314,12 @@ local function capNhat(dt: number)
 	local ts = typeof(ma) == "string" and ThongSoXe.Lay(ma)
 	local nl = ts and ThongSoXe.NhienLieu(ts)
 	local trongLanSac = nl and nl.dien and TramXang.TrongLan(cf.Position, "Sac")
+	local oGara = trongLanSac and trongLanSac.gara == true -- #115: ô sạc dưới mái che sân nhà trọ
 	if dangSac then
 		local con = math.max(0, math.ceil((sacDen :: number) - workspace:GetServerTimeNow()))
-		ui.the.Text = string.format("🔌 Xe đang sạc… còn %d giây · cứ đi lại thoải mái", con)
+		ui.the.Text = if oGara
+			then string.format("🔌 Đang sạc ở nhà trọ… còn %s · rút sớm thì trả theo phần đã sạc", DonVi.DinhDangThoiGian(con))
+			else string.format("🔌 Xe đang sạc… còn %d giây · cứ đi lại thoải mái", con)
 		ui.the.Visible = true
 		if gan then
 			datNut("✖ Rút sạc", Color3.fromRGB(120, 124, 134), false, function()
@@ -328,11 +335,13 @@ local function capNhat(dt: number)
 		local xang = nguoiChoi:GetAttribute("Xang")
 		xang = if typeof(xang) == "number" then xang else 100
 		if xang < 99.5 then
-			local gia = math.ceil(nl.giaDay * (100 - xang) / 100 / 100 - 1e-6) * 100
+			local heSo = if oGara then TramXang.SAC_GARA.heSoGia else 1
+			local gia = math.ceil(nl.giaDay * heSo * (100 - xang) / 100 / 100 - 1e-6) * 100
 			local tienCo = nguoiChoi:GetAttribute("Tien")
 			tienCo = if typeof(tienCo) == "number" then tienCo else 0
 			local tra = if tienCo >= gia then gia else math.floor(tienCo / 100) * 100
-			datNut(string.format("🔌 Cắm sạc (15 giây) · %s%s", tien(tra), if tienCo >= gia then "" else " (hết tiền)"),
+			local tg = if oGara then DonVi.DinhDangThoiGian(TramXang.TgSacGara(100 - xang)) else "15 giây"
+			datNut(string.format("🔌 Cắm sạc%s (%s) · %s%s", if oGara then " nhà trọ" else "", tg, tien(tra), if tienCo >= gia then "" else " (hết tiền)"),
 				Color3.fromRGB(40, 160, 100), true, function()
 					c.remote:FireServer("Sac")
 				end)
@@ -349,9 +358,17 @@ local function nhanThongBao(loai: string, d: { [string]: any })
 		return -- lúc đang lái thì Client/XangXe hiện thông báo
 	end
 	if loai == "BatDauSac" then
-		bao("🔌 Đã cắm sạc · 15 giây là đầy", 3)
+		if d.gara then
+			bao("🔌 Đã cắm sạc nhà trọ · đầy sau " .. DonVi.DinhDangThoiGian(d.giay or 0) .. " · cứ đi lại thoải mái", 4)
+		else
+			bao("🔌 Đã cắm sạc · 15 giây là đầy", 3)
+		end
 	elseif loai == "XongSac" then
-		bao("🔌 Đã sạc đầy · " .. tien(d.tien or 0), 4)
+		if d.motPhan then
+			bao(string.format("🔌 Đã rút sạc · pin %d%% · %s", math.floor((d.xang or 0) + 0.5), tien(d.tien or 0)), 4)
+		else
+			bao("🔌 Đã sạc đầy · " .. tien(d.tien or 0), 4)
+		end
 	elseif loai == "HuySac" then
 		bao("🔌 " .. tostring(d.lyDo or "Đã rút sạc") .. " · không mất tiền", 3)
 	elseif loai == "KhongDuTien" then
@@ -391,6 +408,21 @@ function XeDoCuaToi.KhoiTao(c: NgCanh)
 	ui.nut.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 			phienGiu += 1
+		end
+	end)
+	-- #116: phím E (máy tính) / X (tay cầm) = giữ nút cắm / rút sạc. Không có nút thì để phím cho phần khác (cửa hàng, gọi cửa…)
+	-- (dùng UserInputService như GiaoTanCua: phím đã bị cửa hàng xe / đổ xăng giữ thì bỏ qua)
+	UserInputService.InputBegan:Connect(function(input: InputObject, daXuLy: boolean)
+		if daXuLy or c.dangLai() or not (hanhDong and ui.nut.Visible) then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
+			batDauGiu()
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
+			phienGiu += 1 -- thả phím trước 0,5 giây thì hủy
 		end
 	end)
 	RunService.Heartbeat:Connect(capNhat)

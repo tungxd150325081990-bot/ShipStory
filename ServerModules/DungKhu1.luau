@@ -773,12 +773,8 @@ function DungKhu1.Dung()
 
 	goc.Parent = workspace
 
-	-- Đưa điểm hồi sinh ra phố Đinh Tiên Hoàng (cạnh Hồ Gươm)
-	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
-	if spawn then
-		local hs = BanDo.diemHoiSinh
-		spawn.CFrame = CFrame.new(hs[1], CAO_DUONG + spawn.Size.Y / 2, hs[2])
-	end
+	-- Điểm xuất hiện nay ở sân nhà trọ mới (DungNhaTro, #114): không dời SpawnLocation ra bờ Hồ Gươm nữa.
+	-- (BanDo.diemHoiSinh giữ lại trong BanDoKhu1 cho bản đồ cũ, không dùng.)
 
 	return string.format("Đã dựng Khu1: %d tấm, %d đoạn đường, khung %.0f × %.0f studs", soTam, #doan, khungX2 - khungX1, khungZ2 - khungZ1)
 end
@@ -1762,6 +1758,13 @@ function DungKhu1.DungDiem(): string
 			moc = taoTam("Moc", CFrame.new(cho + Vector3.new(0, 0.3, 0)), Vector3.new(0.5, 0.5, 0.5), mau, Enum.Material.SmoothPlastic, m)
 			moc.Transparency = 1
 			moc.CanCollide = false
+		elseif loai == "nhatro" then
+			-- #114: nhà trọ + gara ở khu đất riêng (nhà do DungNhaTro dựng). Ở đây chỉ gắn bảng hiệu trên dầm cổng
+			-- (x, z = giữa cổng, huong = ra phố) + vòng GARA trong sân, cách cổng `sau` studs.
+			moc = bangHieu(m, goc + Vector3.new(0, 12, 0) + huong * 0.5, huong, math.clamp(rong * 0.5, 8, 16), tenNgan, mau)
+			if sau > 0 then -- #118: sau = 0 → không có vòng gara (đổi xe ở chòi bác trông xe, DungNhaTro dựng)
+				vongDung(m, goc - huong * sau, mau)
+			end
 		elseif loai == "baidat" then
 			dungCayXang(m, goc, huong, rong, sau, mau)
 			moc = bangHieu(m, goc + Vector3.new(0, 20, 0) + huong * (sau * 0.38), huong, 14, "Cây xăng Phố", mau)

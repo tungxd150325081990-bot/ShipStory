@@ -40,6 +40,7 @@ type NgCanh = {
 }
 
 local ShipPho = {}
+ShipPho.KhiThuMua = nil :: (() -> ())? -- #120: Client/ChoXeCu gắn vào (mở bảng thu mua xe tận nơi)
 ShipPho.mo = false
 
 local nc: NgCanh? = nil
@@ -787,8 +788,19 @@ local function guiCaiDat(ten: string, giaTri: any)
 	end
 end
 
-local function taoTabCaiDat(trang: Frame)
+local function taoTabCaiDat(trangGoc: Frame)
 	local c = nc :: NgCanh
+	-- #120: trang cài đặt cuộn được (thêm dòng "Thu mua xe tận nơi" thì không còn vừa màn hình điện thoại)
+	local trang = Instance.new("ScrollingFrame")
+	trang.Name = "Cuon"
+	trang.Size = UDim2.fromScale(1, 1)
+	trang.BackgroundTransparency = 1
+	trang.BorderSizePixel = 0
+	trang.ScrollBarThickness = 3
+	trang.ScrollingDirection = Enum.ScrollingDirection.Y
+	trang.CanvasSize = UDim2.new()
+	trang.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	trang.Parent = trangGoc
 	local ds = Instance.new("UIListLayout")
 	ds.Padding = UDim.new(0, 6)
 	ds.SortOrder = Enum.SortOrder.LayoutOrder
@@ -833,6 +845,16 @@ local function taoTabCaiDat(trang: Frame)
 		c.dungLaiXe()
 	end)
 	ui.cdDung.Text = "Dựng lại xe"
+	-- #120: gọi Chú Tư thu mua xe tận nơi (80% giá chợ, không mặc cả)
+	local thuMua = dong(7, "📞 Thu mua xe tận nơi (80% giá chợ)", function()
+		local f = ShipPho.KhiThuMua
+		if f then
+			ShipPho.Dong()
+			f()
+		end
+	end)
+	thuMua.Text = "Gọi Chú Tư"
+	thuMua.BackgroundColor3 = Color3.fromRGB(150, 60, 50)
 end
 
 local function capNhatCaiDat()

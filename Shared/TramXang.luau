@@ -13,6 +13,8 @@ export type Tram = {
 	mat: Vector2, -- điểm giữa mặt tiền (x, z)
 	phap: Vector2, -- hướng từ mặt tiền ra đường (vector đơn vị)
 	tam: Vector2, -- tâm làn đổ xăng / sạc (x, z)
+	gara: boolean?, -- #115: ô sạc dưới mái che sân nhà trọ (sạc chậm, nửa giá)
+	banKinh: number?, -- bán kính riêng của làn (không có thì dùng BAN_KINH)
 }
 
 local TramXang = {}
@@ -20,6 +22,13 @@ TramXang.BAN_KINH = 16 -- studs (≈ 4,5 m) quanh tâm làn
 -- tâm làn cách mặt tiền bao nhiêu studs: cây xăng nằm trong sân (có sẵn đảo bơm, mái che từ bước 1.6) nên 10 studs
 -- (≈ 2,8 m, cạnh đảo bơm); trạm sạc ở vỉa hè cạnh quán trà đá nên lùi ra mép lòng đường 15 studs (≈ 4,2 m)
 TramXang.CACH_MAT_TIEN = { Xang = 10, Sac = 15 }
+-- Sạc ở gara nhà trọ (#40, #113, #115): đầy từ cạn trong 3 phút, giá bằng nửa trạm sạc.
+-- Dùng chung cho: xe nằm trong gara (CuaHangXe) và xe đỗ ở ô sạc dưới mái che sân nhà trọ (XeService).
+TramXang.SAC_GARA = { giay = 180, heSoGia = 0.5 }
+-- số giây cần để sạc thêm `thieu` % ở ô sạc nhà trọ (tối thiểu 20 giây)
+function TramXang.TgSacGara(thieu: number): number
+	return math.max(20, math.ceil(TramXang.SAC_GARA.giay * thieu / 100))
+end
 
 local DS: { Tram } = {}
 for _, d in DiemKhu1.diem do
@@ -37,6 +46,34 @@ for _, d in DiemKhu1.diem do
 			phap = phap,
 			tam = mat + phap * TramXang.CACH_MAT_TIEN[loai],
 		})
+	end
+end
+
+-- Ô sạc dưới mái che sân nhà trọ (#115). Toạ độ theo khu đất của ServerModules/DungNhaTro: s = từ cổng vào trong sân,
+-- t = dọc phố (cổng ở t = 120). 6 ô đỗ trước 6 trụ sạc xanh (trụ ở t = 32, ô đỗ tới t = 52).
+local O_SAC_S = { 25, 37, 49, 64, 76, 88 }
+local O_SAC_T, CONG_T = 42, 120
+for _, d in DiemKhu1.diem do
+	if d[4] == "nhatro" then
+		local ra = Vector2.new(d[8], d[9])
+		if ra.Magnitude > 0.01 then
+			local es = -ra.Unit -- từ cổng vào trong sân
+			local et = Vector2.new(-es.Y, es.X) -- dọc phố
+			local cong = Vector2.new(d[6], d[7])
+			for i, s in O_SAC_S do
+				local tam = cong + es * s + et * (O_SAC_T - CONG_T)
+				table.insert(DS, {
+					so = d[1],
+					loai = "Sac",
+					ten = "Ô sạc nhà trọ " .. i,
+					mat = tam,
+					phap = -et,
+					tam = tam,
+					gara = true,
+					banKinh = 9,
+				})
+			end
+		end
 	end
 end
 TramXang.DS = DS
@@ -58,7 +95,7 @@ end
 -- Đang đứng trong làn của trạm loại `loai`?
 function TramXang.TrongLan(p: Vector3, loai: string): Tram?
 	local t, kc = TramXang.GanNhat(p, loai)
-	if t and kc <= TramXang.BAN_KINH then
+	if t and kc <= (t.banKinh or TramXang.BAN_KINH) then
 		return t
 	end
 	return nil

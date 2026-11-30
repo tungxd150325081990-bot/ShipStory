@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ServerModules = script.Parent
 local ProfileStore = require(ServerModules:WaitForChild("ProfileStore"))
+local KinhNghiem = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("KinhNghiem")) -- 3.11: cấp shipper từ EXP
 local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard"))
 
@@ -45,6 +46,11 @@ export type XeBanGhi = {
 	BienSo: string, -- vd "29-SP 123.45"
 	NgayCo: number, -- os.time() lúc có xe
 	GiayTo: string, -- "BinhThuong" / "DangCam" / "TamGiu" (dùng ở bản 1.3)
+	-- 3.11 (#113): xe điện đang sạc chậm ở gara (tính theo đồng hồ cá nhân TgChoi; nil = không sạc)
+	SacGara: { bd: number, xangDau: number, them: number, tien: number }?,
+	DaMacCa: boolean?, -- 3.11 phần 2: đã mặc cả ở Chợ xe cũ chưa (mỗi xe 1 lần)
+	-- 3.12 (#122): đang đeo biển mua trong KhoBien thì BienSo = biển mua, còn biển ngẫu nhiên gốc cất ở đây (nil = đang đeo biển gốc)
+	BienGoc: string?,
 }
 
 export type HoSo = {
@@ -82,6 +88,9 @@ export type HoSo = {
 	-- 3.9 (#102, SoThuNhap ghi): sổ ví 50 dòng gần nhất + 20 biên nhận gần nhất (hồ sơ cũ được Reconcile tự thêm)
 	SoVi: { { t: number, so: number, lyDo: string, du: number } },
 	LichSuDon: { { [string]: any } },
+	SoChoGara: number, -- 3.11 (#113): số chỗ trong gara (Chiến Mã Của Bố không chiếm chỗ); mua thêm tối đa 5
+	-- 3.12 (#122): kho biển số đã mua (của người chơi, bán xe không mất), tối đa 2 × số chỗ gara
+	KhoBien: { { so: string, nhom: string, ngay: number } },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -101,6 +110,8 @@ local MAU_HO_SO: HoSo = {
 	LanVaoCuoi = 0,
 	SoVi = {},
 	LichSuDon = {},
+	SoChoGara = 3,
+	KhoBien = {},
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)
@@ -135,6 +146,8 @@ local function nangCapHoSo(du: HoSo)
 	if typeof(du.PhienBan) ~= "number" then
 		du.PhienBan = 1
 	end
+	-- 3.11 (#113): cấp shipper luôn suy ra từ tổng EXP
+	du.CapShipper = (KinhNghiem.TuTong(du.EXP))
 	-- if du.PhienBan < 2 then ... du.PhienBan = 2 end
 end
 
@@ -169,6 +182,7 @@ local function dayLenClient(player: Player, du: HoSo)
 	player:SetAttribute("CapShipper", du.CapShipper)
 	player:SetAttribute("TongKm", du.TongKm)
 	player:SetAttribute("SoDonDaGiao", du.SoDonDaGiao)
+	player:SetAttribute("SoChoGara", du.SoChoGara)
 	player:SetAttribute("TgChoi", du.DongHo.TgChoi)
 	for ten, giaTri in du.CaiDat :: any do
 		player:SetAttribute("CaiDat_" .. ten, giaTri)
@@ -305,6 +319,34 @@ function DuLieuNguoiChoi.DatSo(player: Player, ten: string, giaTri: number)
 	end
 	du[ten] = giaTri
 	player:SetAttribute(ten, giaTri)
+end
+
+-- 3.11 (#113): cộng EXP (chỉ server gọi, vd giao đơn xong). Trả về (cấp mới, có lên cấp không)
+function DuLieuNguoiChoi.CongEXP(player: Player, so: number): (number, boolean)
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	if not du or typeof(so) ~= "number" or so <= 0 or so ~= so then
+		return 1, false
+	end
+	local capCu = du.CapShipper
+	du.EXP += math.floor(so)
+	du.CapShipper = (KinhNghiem.TuTong(du.EXP))
+	player:SetAttribute("EXP", du.EXP)
+	player:SetAttribute("CapShipper", du.CapShipper)
+	return du.CapShipper, du.CapShipper > capCu
+end
+
+-- 3.11 (#113): đổi xe đang dùng (mua xe mới, lấy xe khác trong gara) + cập nhật Attribute cho client
+function DuLieuNguoiChoi.DatXeDangDung(player: Player, ma: string): boolean
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	local xe = du and du.Xe[ma]
+	if not (du and xe) then
+		return false
+	end
+	du.XeDangDung = ma
+	player:SetAttribute("XeDangDung", xe.Mau)
+	player:SetAttribute("BienSo", xe.BienSo)
+	player:SetAttribute("XeMau", xe.Mau)
+	return true
 end
 
 -- Lưu ngay (dùng sau giao dịch quan trọng như mua xe đắt, nhận đồ Robux)
