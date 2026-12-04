@@ -515,6 +515,11 @@ local function taoTabBanDo(trang: Frame)
 	end
 	ui.ghimDen = dau("GhimDen", "📍", 24, 20)
 	ui.xeDo = dau("XeDo", "🛵", 24, 19)
+	-- 4.2 (#125): điểm nghẽn gây tắc (🚦 cao điểm / 🚚 xe tải / 🏫 tan trường)
+	ui.dauTac = {}
+	for i = 1, 16 do
+		ui.dauTac[i] = dau("Nghen" .. i, "🚦", 20, 18)
+	end
 	-- mũi tên vị trí (giống chấm GPS bản đồ nhỏ)
 	local toi = Instance.new("Frame")
 	toi.Name = "ToiODay"
@@ -652,6 +657,42 @@ local function taoTabBanDo(trang: Frame)
 	end)
 end
 
+-- 4.2 (#125): tô đoạn Đông / Tắc / Tắc cứng lên tờ bản đồ (dưới tuyến chỉ đường) + ghim điểm nghẽn
+local khoaTac = ""
+local function veTac()
+	local c = nc :: NgCanh
+	local tac = c.GD.tac
+	if not tac then
+		return
+	end
+	local ve = tac.DoanVe()
+	local khoa = tac.PhienBan() .. "|" .. #ve .. "|" .. (if #ve > 0 then ve[1][1] .. "," .. ve[#ve][5] else "")
+	if khoa ~= khoaTac then
+		khoaTac = khoa
+		local cu = ui.to:FindFirstChild("Tac")
+		if cu then
+			cu:Destroy()
+		end
+		local noi = Instance.new("Folder")
+		noi.Name = "Tac"
+		noi.Parent = ui.to
+		for _, n in ve do
+			local x1, y1 = px(n[1], n[2])
+			local x2, y2 = px(n[3], n[4])
+			net(noi, x1, y1, x2, y2, 3, tac.MAU[n[5]] or tac.MAU[1], 5)
+		end
+	end
+	local ds = tac.DiemNghen()
+	for i, d in ui.dauTac do
+		local n = ds[i]
+		d.Visible = n ~= nil
+		if n then
+			d.Text = tac.ICON_NGHEN[n.loai] or "⚠️"
+			d.Position = lenKhung(n.x, n.z)
+		end
+	end
+end
+
 local function capNhatBanDo()
 	local c = nc :: NgCanh
 	if not BD.daVe then
@@ -680,6 +721,7 @@ local function capNhatBanDo()
 	if ui.ghimDen.Visible then
 		ui.ghimDen.Position = lenKhung(ui.ghimDen:GetAttribute("X") or 0, ui.ghimDen:GetAttribute("Z") or 0)
 	end
+	veTac()
 	-- 🛵 chỗ xe đang đỗ (#86)
 	local cf = nguoiChoi:GetAttribute("XeDoCF")
 	ui.xeDo.Visible = typeof(cf) == "CFrame"

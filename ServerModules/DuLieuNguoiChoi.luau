@@ -91,6 +91,8 @@ export type HoSo = {
 	SoChoGara: number, -- 3.11 (#113): số chỗ trong gara (Chiến Mã Của Bố không chiếm chỗ); mua thêm tối đa 5
 	-- 3.12 (#122): kho biển số đã mua (của người chơi, bán xe không mất), tối đa 2 × số chỗ gara
 	KhoBien: { { so: string, nhom: string, ngay: number } },
+	-- 3.13 (#123): sổ vi phạm do GiamSat ghi (số lần, số lần bị mời ra, lần cuối, lý do cuối) — để chủ game xem lại
+	ViPham: { Tong: number, BiMoiRa: number, LanCuoi: number, LyDoCuoi: string },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -112,6 +114,7 @@ local MAU_HO_SO: HoSo = {
 	LichSuDon = {},
 	SoChoGara = 3,
 	KhoBien = {},
+	ViPham = { Tong = 0, BiMoiRa = 0, LanCuoi = 0, LyDoCuoi = "" },
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)

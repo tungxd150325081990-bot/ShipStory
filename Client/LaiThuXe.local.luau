@@ -666,6 +666,11 @@ local BDN = {
 	hoBanKinh = 1160,
 	hoPx = {} :: { number }, -- đỉnh hồ đã đổi sang px trên bản đồ nhỏ (tính lại mỗi lần vẽ)
 	cat = {} :: { number }, -- chỗ cắt mép hồ của 1 hàng ngang
+	-- 4.2 (#125): tô màu đoạn đông / tắc
+	beTac = {} :: { Frame },
+	tacGan = {} :: { { number } },
+	tacLuc = -99,
+	tacTam = Vector2.new(1e9, 1e9),
 }
 for _, d in DiemKhu1.diem do
 	if string.find(d[3], "^Cây xăng") then
@@ -966,6 +971,43 @@ local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number
 	end
 	for i = kv + 1, #BDN.beVien do
 		BDN.beVien[i].Visible = false
+	end
+	-- 4.2 (#125): đoạn Đông vàng / Tắc đỏ / Tắc cứng nâu đỏ, đè lên lõi đường, nằm dưới tuyến chỉ đường
+	local kt = 0
+	if GD.tac then
+		local bay = os.clock()
+		if bay - BDN.tacLuc > 1 or (Vector2.new(x, z) - BDN.tacTam).Magnitude > 120 then
+			BDN.tacLuc, BDN.tacTam = bay, Vector2.new(x, z)
+			table.clear(BDN.tacGan)
+			for _, n in GD.tac.DoanVe() do
+				local mx, mz = (n[1] + n[3]) / 2 - x, (n[2] + n[4]) / 2 - z
+				if mx * mx + mz * mz < 600 * 600 then
+					table.insert(BDN.tacGan, n)
+				end
+			end
+		end
+		for _, n in BDN.tacGan do
+			local ax, ay = (n[1] - x) * TI_LE_NHO, (n[2] - z) * TI_LE_NHO
+			local bx, by = (n[3] - x) * TI_LE_NHO, (n[4] - z) * TI_LE_NHO
+			ax, ay = ax * c - ay * sn, ax * sn + ay * c
+			bx, by = bx * c - by * sn, bx * sn + by * c
+			local cax, cay, cbx, cby = catDoan(ax, ay, bx, by, hNet)
+			if cax and cay and cbx and cby then
+				local dx, dy = cbx - cax, cby - cay
+				local dai = math.sqrt(dx * dx + dy * dy)
+				if dai > 0.5 then
+					kt += 1
+					local f = khungTuBe(BDN.beTac, kt, lopNet, 3)
+					f.Position = UDim2.new(0.5, (cax + cbx) / 2, 0.5, (cay + cby) / 2)
+					f.Size = UDim2.fromOffset(dai + 1.5, 3)
+					f.Rotation = math.deg(math.atan2(dy, dx))
+					f.BackgroundColor3 = GD.tac.MAU[n[5]] or GD.tac.MAU[1]
+				end
+			end
+		end
+	end
+	for i = kt + 1, #BDN.beTac do
+		BDN.beTac[i].Visible = false
 	end
 	veXang(x, z, c, sn, h)
 	-- kim la bàn: chạy trên mép, mũi kim chỉ ra ngoài về hướng Bắc
@@ -1485,12 +1527,12 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 				k += 1
 				local viTri = UDim2.new(0.5, (cax + cbx) / 2, 0.5, (cay + cby) / 2)
 				local goc = math.deg(math.atan2(dy, dx))
-				local v = khungTuBe(BDN.beVienTuyen, k, lopNet, 3)
+				local v = khungTuBe(BDN.beVienTuyen, k, lopNet, 4) -- 4.2: lớp 3 dành cho màu tắc
 				v.BackgroundColor3 = Color3.new(1, 1, 1)
 				v.Position = viTri
 				v.Size = UDim2.fromOffset(dai + 6, 8)
 				v.Rotation = goc
-				local f = khungTuBe(beTuyenNho, k, lopNet, 4)
+				local f = khungTuBe(beTuyenNho, k, lopNet, 5)
 				f.BackgroundColor3 = Color3.fromRGB(47, 140, 255)
 				f.Position = viTri
 				f.Size = UDim2.fromOffset(dai + 3, 5)
@@ -1667,6 +1709,10 @@ local function hienDonNo(t: { [string]: any })
 	if t.tenTD ~= "" then table.insert(phu, "🕔 " .. t.tenTD .. " ×" .. string.format("%.2f", t.heSoTD):gsub("0$", ""):gsub("%.", ",")) end
 	if t.tenDacBiet then table.insert(phu, t.tenDacBiet) end
 	if t.thuongChuoi then table.insert(phu, "🔥 Đơn thứ 5: +10%") elseif t.chuoi > 1 then table.insert(phu, "🔥 Chuỗi " .. t.chuoi) end
+	-- 4.2 (#125): tuyến đi qua đoạn tắc → server đã cộng thêm thời gian
+	if typeof(t.themTac) == "number" and t.themTac >= 5 then
+		table.insert(phu, "⚠️ Qua đoạn tắc · đã cộng " .. DonVi.DinhDangThoiGian(t.themTac))
+	end
 	chuTieuDe.Text = string.format("%s · %s", d.tenMon, DonVi.DinhDangTien(t.tienCong))
 	chuNoiDung.Text = string.format(
 		"%s %s%s%s\n📤 <b>Lấy:</b> %s\n📥 <b>Giao:</b> %s %s · %s\n%s · 🛣 %s · ⏱ %s\n<i>\"%s\"</i>%s",
@@ -2041,6 +2087,7 @@ do
 	local thamSoDiBo = RaycastParams.new()
 	thamSoDiBo.FilterType = Enum.RaycastFilterType.Exclude
 	thamSoDiBo.RespectCanCollide = true
+	thamSoDiBo.CollisionGroup = "NguoiChoi" -- #123: bỏ qua người chơi khác (đi xuyên qua nhau)
 	khoangDiBo = function(p: Vector2, cua: Vector2, truocCua: Vector2): number?
 		local kc = (p - cua).Magnitude
 		if kc > DI_BO_TOI_DA then
@@ -2605,6 +2652,7 @@ end)
 local thamSoVa = RaycastParams.new()
 thamSoVa.FilterType = Enum.RaycastFilterType.Exclude
 thamSoVa.RespectCanCollide = true -- bàn ghế, biển… không va chạm thì xe đi xuyên
+thamSoVa.CollisionGroup = "NguoiChoi" -- #123: xe không bị người chơi khác / xe của họ chặn (xuyên qua nhau; va chạm mềm làm ở 4.2)
 
 local function timMatDat(x: number, yCu: number, z: number): number?
 	local kq = workspace:Raycast(Vector3.new(x, yCu + 4, z), Vector3.new(0, -14, 0), thamSoVa)
@@ -2677,8 +2725,18 @@ local function capNhat(dt: number)
 			if GD.gaGioiHan and gioiHan then
 				tran = math.min(tran, DonVi.KmhSangStudsGiay(gioiHan))
 			end
+			-- 4.2 (#125): đoạn đông / tắc (Client/GiaoThong tính theo mức tắc × hệ số lách của xe)
+			if GD.tranTac then
+				tran = math.min(tran, GD.tranTac)
+			end
+			-- va chạm mềm: sát xe / người phía trước thì tự phanh hẳn (không chỉ thả ga)
+			local heSoGiam = THA_GA.heSo
+			if GD.tranVaCham and GD.tranVaCham < tran then
+				tran = GD.tranVaCham
+				heSoGiam = 1
+			end
 			if vanToc > tran then
-				vanToc = math.max(tran, vanToc - cap.phanh * THA_GA.heSo * dt)
+				vanToc = math.max(tran, vanToc - cap.phanh * heSoGiam * dt)
 			else
 				-- tăng tốc "bốc đầu, êm dần" (#79): mạnh lúc mới nhấn ga, giảm dần khi gần tốc độ tối đa
 				-- (Lì Đòn 0 → 30 km/h ~2,2 giây; trước ~5 giây). tgBoc giữ thứ bậc giữa các xe.
@@ -3059,6 +3117,22 @@ local function dichChuyenToiDiem(soDiem: number)
 		end
 	end
 end
+-- công cụ thử chỉ trong Studio: đặt Attribute "DichChuyenThu" (CFrame) cho người chơi → xe đang lái nhảy tới đó
+-- (Claude dùng để đưa người thử tới chỗ cần xem; game thật không có)
+if RunService:IsStudio() then
+	nguoiChoi:GetAttributeChangedSignal("DichChuyenThu"):Connect(function()
+		local cf = nguoiChoi:GetAttribute("DichChuyenThu")
+		if typeof(cf) == "CFrame" and dangLai then
+			ketThucDo()
+			viTri = cf.Position
+			vanToc = 0
+			local lv = cf.LookVector
+			huong = math.atan2(-lv.X, -lv.Z)
+			camYaw = huong
+			GD.cam.DatHuong(huong)
+		end
+	end)
+end
 nutDongXuan.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(17) end)
 nutTrangTien.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(11) end)
 nutCayXang.Activated:Connect(function() menu.Visible = false dichChuyenToiDiem(24) end) -- Cây xăng Phố 2 (đầu Hàng Cót)
@@ -3189,6 +3263,11 @@ GD.choXeCu.KhoiTao({
 	end,
 })
 GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
+-- Ngày / đêm, đèn đường, mưa, dòng giờ dưới bản đồ nhỏ (4.1, #124) + đèn xe tự bật
+;(require(script.Parent:WaitForChild("NgayDem") :: ModuleScript) :: any).KhoiTao({ gui = gui, phoGanNhat = phoGanNhat })
+;(require(script.Parent:WaitForChild("DenXe") :: ModuleScript) :: any).KhoiTao()
+-- 4.2 (#125): tắc đường (giới hạn tốc độ theo tắc, xe máy NPC, va chạm mềm giữa người chơi)
+;(require(script.Parent:WaitForChild("GiaoThong") :: ModuleScript) :: any).KhoiTao({ gui = gui, GD = GD })
 -- Đi bộ trong nhà tập thể (#106): đi thẳng theo hành lang / vế thang, camera tự ra sau lưng
 ;(require(script.Parent:WaitForChild("DiTrongNha") :: ModuleScript) :: any).KhoiTao(function(): boolean
 	return dangLai

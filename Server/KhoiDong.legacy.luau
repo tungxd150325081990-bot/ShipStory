@@ -21,6 +21,18 @@ local DonVi = require(Shared:WaitForChild("DonVi"))
 -- Ví tiền (EconomyService) được nạp số dư đã lưu ngay khi hồ sơ mở xong.
 DuLieuNguoiChoi.BatDau()
 
+-- Bước 3.13 (#123): chống hack — theo dõi di chuyển, điểm vi phạm, giới hạn đơn / tiền, người chơi không va chạm nhau
+local GiamSat = require(ServerModules:WaitForChild("GiamSat"))
+GiamSat.BatDau()
+
+-- Bước 4.1 (#124): thời tiết chung server (mưa ~1 trận / 48 phút, 3–5 phút, báo trước 30 giây; đơn lúc mưa ×1,25)
+local ThoiTiet = require(ServerModules:WaitForChild("ThoiTiet"))
+ThoiTiet.BatDau()
+
+-- Bước 4.2 (#125): tắc đường chung server (giờ cao điểm, xe tải đỗ bốc hàng, tan trường) — mọi người thấy cùng chỗ tắc
+local GiaoThong = require(ServerModules:WaitForChild("GiaoThong"))
+GiaoThong.BatDau()
+
 -- Giai đoạn 3 (bước 3.1): xe của người chơi — lên / xuống xe, còi, ghi km thật vào bản ghi xe
 local XeService = require(ServerModules:WaitForChild("XeService"))
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe"))

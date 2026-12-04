@@ -43,6 +43,8 @@ local XeService = require(ServerModules:WaitForChild("XeService") :: ModuleScrip
 local SoThuNhap = require(ServerModules:WaitForChild("SoThuNhap") :: ModuleScript) :: any -- 3.9: sổ thu nhập
 local HinhHang = require(Shared:WaitForChild("HinhHang") :: ModuleScript) :: any -- #105: hình món hàng cầm trên tay
 local KinhNghiem = require(Shared:WaitForChild("KinhNghiem") :: ModuleScript) :: any -- 3.11 (#113): EXP / cấp shipper
+local GiamSat = require(ServerModules:WaitForChild("GiamSat") :: ModuleScript) :: any -- 3.13 (#123): chống hack
+local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any -- 4.2 (#125): tắc đường
 
 local OrderService = {}
 
@@ -215,18 +217,39 @@ local function soVN(x: number): string
 end
 
 -- thời gian chạy hợp lệ của 1 tuyến (#78): mỗi chặng ÷ min(tốc độ xe, giới hạn của phố chặng đó)
-local function thoiGianHopLe(diemTuyen: { any }, vXe: number): number
-	local t = 0
+-- hướng của đoạn `doan` tại quãng s (chiều a → b)
+local function huongDoan(doan: number, s: number): Vector2
+	local ds, tl = TimDuong.DiemDoan[doan], TimDuong.TichLuyDoan[doan]
+	for k = 1, #ds - 1 do
+		if s <= tl[k + 1] or k == #ds - 1 then
+			local v = ds[k + 1] - ds[k]
+			return if v.Magnitude > 0.01 then v.Unit else Vector2.new(1, 0)
+		end
+	end
+	return Vector2.new(1, 0)
+end
+
+-- thời gian chạy hợp lệ theo tuyến: tốc độ = min(tốc độ xe, giới hạn phố, giới hạn tắc × hệ số lách) (#78, 4.2 #125)
+-- trả về (giây có tính tắc, giây nếu đường thông thoáng)
+local function thoiGianHopLe(diemTuyen: { any }, vXe: number, lach: number?): (number, number)
+	local t, tThong = 0, 0
 	for k = 1, #diemTuyen - 1 do
 		local a, b = diemTuyen[k].p, diemTuyen[k + 1].p
 		local L = (b - a).Magnitude
 		if L > 0.01 then
-			local doan = TimDuong.ChieuLenDuong((a + b) / 2)
+			local doan, s = TimDuong.ChieuLenDuong((a + b) / 2)
 			local gioiHan = (BanDo.doan[doan] and BanDo.doan[doan][6]) or 30
-			t += L / math.max(math.min(vXe, DonVi.KmhSangStudsGiay(gioiHan)), 3)
+			local v = math.max(math.min(vXe, DonVi.KmhSangStudsGiay(gioiHan)), 3)
+			tThong += L / v
+			local xuoi = (b - a):Dot(huongDoan(doan, s)) >= 0
+			local tran = TacDuong.TranKmh(TacDuong.Muc(doan, s, xuoi), lach or 1)
+			if tran then
+				v = math.max(math.min(v, DonVi.KmhSangStudsGiay(tran)), 1.5)
+			end
+			t += L / v
 		end
 	end
-	return t
+	return t, tThong
 end
 
 -- ===================== TRẠNG THÁI TỪNG NGƯỜI =====================
@@ -489,8 +512,13 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 
 	-- 5. thời gian cho phép (#78)
 	local vXe = DonVi.KmhSangStudsGiay(xe.maxKmh or 29)
-	local tgGiao = thoiGianHopLe(tuyenGiao.diem, vXe) + C.THEM_GIAY_MOI_TANG * soTangLen -- giữ lại: nhận từ Chợ đơn thì tính lại phần tới quán
-	local tgChoPhep = (thoiGianHopLe(tuyenToiQuan.diem, vXe) + tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
+	local lach = xe.lach or 1
+	-- 4.2 (#125): thời gian cho phép tính theo tắc lúc tạo đơn (đã cộng bù phần tắc)
+	local tgGiaoChay, tgGiaoThong = thoiGianHopLe(tuyenGiao.diem, vXe, lach)
+	local tgToiQuan, tgToiQuanThong = thoiGianHopLe(tuyenToiQuan.diem, vXe, lach)
+	local tgGiao = tgGiaoChay + C.THEM_GIAY_MOI_TANG * soTangLen -- giữ lại: nhận từ Chợ đơn thì tính lại phần tới quán
+	local tgChoPhep = (tgToiQuan + tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
+	local themTac = ((tgToiQuan - tgToiQuanThong) + (tgGiaoChay - tgGiaoThong)) * C.HE_SO_THOI_GIAN
 
 	soDon += 1
 	local khach = C.TEN_KHACH[math.random(1, #C.TEN_KHACH)]
@@ -500,6 +528,7 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 		quangToiQuan = tuyenToiQuan.dai, quangGiao = tuyenGiao.dai, km = km, xa = xa, goc = goc,
 		heSoTD = heSoTD, tenTD = tenTD, dacBiet = dacBiet, tenDacBiet = tenDacBiet, thuongChuoi = thuongChuoi, heSoTang = heSoTang,
 		uocTinh = lamTron100(uocTinh), tgChoPhep = tgChoPhep, tgGiao = tgGiao, vXe = vXe, gioNo = gio,
+		lach = lach, themTac = themTac,
 		hetHan = os.clock() + (if choCho then C.HET_HAN_CHO_TU + math.random() * (C.HET_HAN_CHO_DEN - C.HET_HAN_CHO_TU) else C.HET_HAN_NO),
 		tuCho = choCho == true, trangThai = "moi", tNhan = 0, tLay = 0, vach = C.SO_VACH,
 	}
@@ -527,6 +556,7 @@ local function goiChoClient(d: Don, chuoiHienTai: number): { [string]: any }
 		tienCong = d.uocTinh, tenTD = d.tenTD, heSoTD = d.heSoTD, tenDacBiet = d.tenDacBiet,
 		chuoi = chuoiHienTai + 1, thuongChuoi = d.thuongChuoi, tgChoPhep = d.tgChoPhep, hetHan = C.HET_HAN_NO,
 		gio = DongHo.DinhDang(d.gioNo), soVach = C.SO_VACH,
+		themTac = (d :: any).themTac, -- 4.2 (#125): giây đã cộng bù vì tắc
 	}
 end
 
@@ -723,6 +753,13 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 			break
 		end
 	end
+	-- 3.13 (#123): đang bị nghi hack thì không thưởng "giao nhanh"
+	local biNghi = hsGio > 1 and GiamSat.DangNghi(player)
+	-- 4.2 (#125): chạy quá nhanh trong đoạn tắc (nhanh hơn 1,5 × giới hạn) → cũng không tính giao nhanh
+	local vuotTac = hsGio > 1 and not biNghi and GiamSat.VuotTacTu(player, d.tNhan)
+	if biNghi or vuotTac then
+		hsGio, tenGio = 1.0, if vuotTac then "Đúng giờ (chạy quá nhanh trong đoạn tắc)" else "Đúng giờ"
+	end
 	local hsDacTinh, tenDacTinh = 1.0, nil
 	if d.coVach and d.vach <= 0 then
 		hsDacTinh, tenDacTinh = C.HANG_HU, "Hàng bị hư ×" .. soVN(C.HANG_HU)
@@ -737,6 +774,9 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 			sao = math.max(2, 6 - i)
 			break
 		end
+	end
+	if biNghi then
+		sao = math.min(sao, 4)
 	end
 	local hu = d.coVach and d.vach <= 0
 	if hu then
@@ -774,7 +814,11 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 		den = if d.nha.ten ~= "" and d.nha.diaChi ~= "" then d.nha.ten .. ", " .. d.nha.diaChi elseif d.nha.ten ~= "" then d.nha.ten else d.nha.diaChi,
 		thuHo = if d.cod then d.mon.giaTri else 0, tg = tg, quang = d.quangGiao,
 	}
-	if EconomyService.CongTien(player, tong, "Giao đơn: " .. d.mon.ten) then
+	-- 3.13 (#123): trần tiền công 60 phút (vượt thì đơn này không trả tiền, ghi log)
+	if not GiamSat.DuocTraTien(player, tong) then
+		bien.tong = 0
+		table.insert(dong, "⚠️ Vượt trần thu nhập 60 phút · đơn này không tính tiền")
+	elseif EconomyService.CongTien(player, tong, "Giao đơn: " .. d.mon.ten) then
 		local daGiao = player:GetAttribute("SoDonDaGiao")
 		DuLieuNguoiChoi.DatSo(player, "SoDonDaGiao", (if typeof(daGiao) == "number" then daGiao else 0) + 1)
 		-- 3.11 (#113): +10 EXP mỗi đơn, khách chấm 5 sao +5
@@ -1014,7 +1058,7 @@ local function xuLy(player: Player, lenh: any, a: any)
 			local kq = TimDuong.Tim(Vector2.new(h.Position.X, h.Position.Z), d.quan.ra, Vector2.new(lv.X, lv.Z))
 			if kq then
 				d.quangToiQuan = kq.dai
-				d.tgChoPhep = (thoiGianHopLe(kq.diem, d.vXe) + d.tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
+				d.tgChoPhep = (thoiGianHopLe(kq.diem, d.vXe, (d :: any).lach) + d.tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
 			end
 		end
 		if s.moi then -- đang có đơn nổ: rút đi, không tính bỏ qua
@@ -1083,6 +1127,11 @@ local function xuLy(player: Player, lenh: any, a: any)
 		if os.clock() - d.tLay < toiThieu then
 			warn(string.format("[OrderService] %s giao nhanh bất thường (%.1f s < %.1f s)", player.Name, os.clock() - d.tLay, toiThieu))
 			gui(player, "Loi", d.id, "Chưa tới đúng nơi giao")
+			return
+		end
+		-- 3.13 (#123): tối đa 3 đơn giao xong mỗi phút (chạy thật không thể nhanh hơn)
+		if not GiamSat.DuocGiaoDon(player) then
+			gui(player, "Loi", d.id, "Giao đơn nhanh bất thường · chờ một chút rồi gọi cửa lại")
 			return
 		end
 		s.dangChay = nil -- bỏ đơn ra TRƯỚC khi trả tiền: bấm 2 lần cũng chỉ trả 1 lần

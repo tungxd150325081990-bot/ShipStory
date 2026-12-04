@@ -31,6 +31,7 @@ local KhungXe = require(ServerModules:WaitForChild("KhungXe")) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local BienSo = require(Shared:WaitForChild("BienSo") :: ModuleScript) :: any
+local GiamSat = require(ServerModules:WaitForChild("GiamSat")) :: any -- 3.13 (#123)
 
 local CuaHangXe = {}
 
@@ -694,6 +695,7 @@ function CuaHangXe.BatDau()
 			local d = if lenh == "DenGara" then gara elseif lenh == "DenCuaHang" then cuaHang else nil
 			if d and player.Character then
 				local y = matDat(d.dung)
+				GiamSat.ChoPhepDichChuyen(player, 5)
 				player.Character:PivotTo(CFrame.lookAt(Vector3.new(d.dung.X, y + 3, d.dung.Z), Vector3.new(d.dung.X, y + 3, d.dung.Z) - d.ra))
 				return "đã tới " .. lenh
 			end

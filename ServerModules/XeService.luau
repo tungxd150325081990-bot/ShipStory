@@ -28,6 +28,7 @@ local KhungXe = require(ServerModules:WaitForChild("KhungXe"))
 local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local ThongSoXe = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ThongSoXe"))
 local TramXang = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TramXang"))
+local GiamSat = require(ServerModules:WaitForChild("GiamSat")) -- 3.13 (#123): miễn kiểm tra khi game tự đưa người đi
 
 local XeService = {}
 
@@ -1072,6 +1073,7 @@ function XeService.KetThucLaiThu(player: Player, lyDo: string)
 	XeService._capNhatXang(player)
 	player:SetAttribute("LaiThuMau", nil)
 	player:SetAttribute("LaiThuDen", nil)
+	GiamSat.ChoPhepDichChuyen(player, 8) -- máy người chơi sắp đưa người về trước cửa hàng (LaiThuVe)
 	bao(player, "LaiThuXong", { lyDo = lyDo })
 	task.delay(5, function()
 		if player.Parent == Players and not laiThu[player] then

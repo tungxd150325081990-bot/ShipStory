@@ -15,11 +15,13 @@ export type DiemTuyen = { p: Vector2, ten: string }
 export type KetQua = {
 	diem: { DiemTuyen }, -- polyline tuyến (điểm đầu = chỗ đứng), kèm tên phố từng đoạn
 	dai: number, -- tổng chiều dài (studs)
-	giay: number, -- thời gian dự kiến (giây, chưa tính tắc, chưa tính đèn đỏ)
+	giay: number, -- thời gian dự kiến (giây, đã tính tắc nếu Shared/TacDuong đã nạp; chưa tính đèn đỏ)
 	diemDen: Vector2, -- điểm đến đã chiếu lên đường
 }
 
 local TimDuong = {}
+-- 4.2 (#125): hàm (doan, xuoi) → hệ số thời gian ≥ 1 do tắc; Shared/TacDuong gắn vào khi được nạp (tránh nạp vòng)
+TimDuong.HeSoCanh = nil :: ((number, boolean) -> number)?
 
 -- ===================== DỰNG ĐỒ THỊ (1 lần khi nạp module) =====================
 local diemDoan: { [number]: { Vector2 } } = {} -- polyline mỗi đoạn theo chiều a → b
@@ -223,7 +225,9 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?): KetQua?
 		end
 		for _, id in canhRa[n] or {} do
 			local e = dsCanh[id]
-			local c = best + phatRe(vao, e.dauRa) + e.giay
+			-- 4.2 (#125): đoạn đang tắc thì tốn thời gian hơn → tự chọn đường tránh (hệ số do Shared/TacDuong gắn vào)
+			local hs = if TimDuong.HeSoCanh then TimDuong.HeSoCanh(e.doan, e.xuoi) else 1
+			local c = best + phatRe(vao, e.dauRa) + e.giay * hs
 			if not chiPhi[id] or c < chiPhi[id] then
 				chiPhi[id] = c
 				truoc[id] = u

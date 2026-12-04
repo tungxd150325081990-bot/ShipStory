@@ -32,6 +32,7 @@ local SO_VAT_MO = 3
 local thamSo = RaycastParams.new()
 thamSo.FilterType = Enum.RaycastFilterType.Exclude
 thamSo.RespectCanCollide = true -- bỏ qua bậc thang trang trí (không va chạm), chỉ lấy dốc vô hình bên dưới
+thamSo.CollisionGroup = "NguoiChoi" -- #123: bỏ qua người chơi khác (không coi người khác là sàn / tường)
 
 local VUNG_CHET = 0.2 -- cần lái đẩy dưới 20% theo 1 chiều thì coi như không đẩy chiều đó
 local TOC_XOAY = math.rad(150) -- xoay người 150°/giây khi giữ trái / phải hết cỡ
@@ -394,6 +395,7 @@ function DiTrongNha.KhoiTao(dangLai: () -> boolean)
 	local thamSoNT = RaycastParams.new()
 	thamSoNT.FilterType = Enum.RaycastFilterType.Exclude
 	thamSoNT.RespectCanCollide = true
+	thamSoNT.CollisionGroup = "NguoiChoi" -- #123
 	local thamSoMo = RaycastParams.new()
 	thamSoMo.FilterType = Enum.RaycastFilterType.Exclude
 	thamSoMo.RespectCanCollide = false -- làm mờ cả cửa, cửa sổ, biển số phòng (không va chạm) dán trên tường
