@@ -516,21 +516,31 @@ local function dungOtoChetMay(doan: number, s: number, h: number): Model
 	end
 	-- nắp ca-pô mở (bản lề phía kính, nghiêng lên)
 	khoi(m, "NapCapo", Vector3.new(5.4, 0.2, 4.2), goc * CFrame.new(0, 3.3, -3.6) * CFrame.new(0, 0, 2.1) * CFrame.Angles(math.rad(-48), 0, 0) * CFrame.new(0, 0, -2.1), mau)
-	-- 4 đèn khẩn cấp màu cam (Neon, máy người chơi tự nháy theo Tag)
-	for _, v in { Vector3.new(-2.5, 2.7, -6.55), Vector3.new(2.5, 2.7, -6.55), Vector3.new(-2.5, 2.8, 6.55), Vector3.new(2.5, 2.8, 6.55) } do
-		local den = khoi(m, "DenKhanCap", Vector3.new(0.8, 0.45, 0.2), goc * CFrame.new(v), Color3.fromRGB(255, 140, 20))
+	-- đèn khẩn cấp màu cam: 4 góc (to, dễ thấy từ xa) + 2 đèn ở gương chiếu hậu (Neon, máy người chơi tự nháy theo Tag)
+	for _, v in { Vector3.new(-2.35, 2.75, -6.56), Vector3.new(2.35, 2.75, -6.56), Vector3.new(-2.35, 2.85, 6.56), Vector3.new(2.35, 2.85, 6.56) } do
+		local den = khoi(m, "DenKhanCap", Vector3.new(1.3, 0.6, 0.25), goc * CFrame.new(v), Color3.fromRGB(255, 140, 20))
 		den.Material = Enum.Material.Neon
 		CollectionService:AddTag(den, "DenKhanCap")
 	end
-	-- tam giác cảnh báo đỏ cách đuôi xe ~3 m
-	local tg = Instance.new("WedgePart")
-	tg.Name = "TamGiac"
-	tg.Size = Vector3.new(0.15, 1.5, 1.6)
-	tg.CFrame = goc * CFrame.new(0, 0.75, 17) * CFrame.Angles(0, math.rad(90), 0)
-	tg.Color = Color3.fromRGB(220, 30, 30)
-	tg.Material = Enum.Material.Neon
-	tg.Anchored, tg.CanCollide, tg.CanTouch, tg.CastShadow = true, false, false, false
-	tg.Parent = m
+	for _, x in { -3.15, 3.15 } do
+		khoi(m, "Guong", Vector3.new(0.5, 0.45, 0.7), goc * CFrame.new(x, 3.55, -2.4), mau)
+		local den = khoi(m, "DenKhanCap", Vector3.new(0.12, 0.25, 0.6), goc * CFrame.new(x + (if x > 0 then 0.28 else -0.28), 3.5, -2.4), Color3.fromRGB(255, 140, 20))
+		den.Material = Enum.Material.Neon
+		CollectionService:AddTag(den, "DenKhanCap")
+	end
+	-- tam giác cảnh báo cách đuôi xe ~3 m: tấm phản quang đỏ đứng thẳng quay về phía xe tới (không tự phát sáng,
+	-- chỉ bóng nhẹ khi có đèn chiếu), 3 thanh viền + chân đế đen
+	local tgGoc = goc * CFrame.new(0, 0, 17)
+	local canh = 1.6
+	for k = 0, 2 do
+		local goc1 = math.rad(90 + k * 120)
+		local tam = Vector3.new(math.cos(goc1), math.sin(goc1), 0) * (canh / (2 * math.sqrt(3)))
+		local thanh = khoi(m, "TamGiac", Vector3.new(canh, 0.22, 0.08),
+			tgGoc * CFrame.new(0, 0.95 + canh / (2 * math.sqrt(3)), 0) * CFrame.new(-tam) * CFrame.Angles(0, 0, goc1 - math.rad(90) + math.rad(180)),
+			Color3.fromRGB(215, 30, 30))
+		thanh.Reflectance = 0.35
+	end
+	khoi(m, "ChanTamGiac", Vector3.new(1.4, 0.12, 0.5), tgGoc * CFrame.new(0, 0.06, 0.15), Color3.fromRGB(30, 30, 32))
 	-- tài xế đứng cạnh cửa, tay cầm điện thoại
 	local tx = goc * CFrame.new(-4.2, 0, -1) * CFrame.Angles(0, math.rad(60), 0)
 	nguoi(m, tx, Color3.fromRGB(240, 240, 235))
@@ -559,35 +569,191 @@ local function dungBaGac(doan: number, s: number, h: number): Model
 	-- hàng còn trên xe
 	khoi(m, "HangDo", Vector3.new(1.8, 1.4, 1.8), goc * CFrame.new(-1, 2.5, 2.5), Color3.fromRGB(190, 150, 95), true)
 	khoi(m, "HangDo", Vector3.new(1.8, 1.4, 1.8), goc * CFrame.new(1, 2.5, 0.2), Color3.fromRGB(200, 160, 100), true)
-	-- hàng đổ xuống đường (thùng méo, bao tải) lấn ra làn bên cạnh
+	-- hàng đổ xuống đường (thùng méo, bao tải) lấn ra làn bên cạnh. Attribute "Roi" = số thứ tự để máy người chơi
+	-- cho người phụ xe nhặt từng món bốc lại lên thùng
 	local roi = { Vector3.new(-3.4, 0.6, 3.8), Vector3.new(-4.6, 0.55, 1.6), Vector3.new(-2.8, 0.5, 6.2), Vector3.new(-5.4, 0.6, 4.6) }
 	for k, v in roi do
 		local cf = goc * CFrame.new(v) * CFrame.Angles(0, math.rad(k * 37), math.rad(if k % 2 == 0 then 12 else 0))
+		local hang: Part
 		if k % 2 == 0 then
-			khoi(m, "HangDo", Vector3.new(1.4, 1.0, 2.0), cf, Color3.fromRGB(230, 225, 205), true) -- bao tải
+			hang = khoi(m, "HangDo", Vector3.new(1.4, 1.0, 2.0), cf, Color3.fromRGB(230, 225, 205), true) -- bao tải
 		else
-			khoi(m, "HangDo", Vector3.new(1.6, 1.2, 1.6), cf, Color3.fromRGB(185, 145, 90), true) -- thùng giấy
+			hang = khoi(m, "HangDo", Vector3.new(1.6, 1.2, 1.6), cf, Color3.fromRGB(185, 145, 90), true) -- thùng giấy
 		end
+		hang:SetAttribute("Roi", k)
 	end
-	-- người cúi nhặt hàng
+	-- người phụ xe (Model riêng "NguoiNhat": 2 chân, thân, đầu, 2 tay) — dáng cúi nhặt; máy người chơi cho cử động
+	local nn = Instance.new("Model")
+	nn.Name = "NguoiNhat"
 	local cn = goc * CFrame.new(-4.2, 0, 3.0) * CFrame.Angles(0, math.rad(-80), 0)
-	khoi(m, "Than", Vector3.new(1.6, 2.0, 0.9), cn * CFrame.new(0, 1.3, 0) * CFrame.Angles(math.rad(-35), 0, 0), Color3.fromRGB(110, 120, 90))
-	khoi(m, "Dau", Vector3.new(1.0, 1.0, 1.0), cn * CFrame.new(0, 2.4, -0.9), Color3.fromRGB(214, 170, 130))
+	local hong = cn * CFrame.new(0, 1.4, 0) * CFrame.Angles(math.rad(-60), 0, 0)
+	local mauQuan, mauAo = Color3.fromRGB(70, 75, 85), Color3.fromRGB(110, 120, 90)
+	khoi(nn, "Chan1", Vector3.new(0.6, 1.4, 0.7), cn * CFrame.new(-0.35, 0.7, 0), mauQuan)
+	khoi(nn, "Chan2", Vector3.new(0.6, 1.4, 0.7), cn * CFrame.new(0.35, 0.7, 0), mauQuan)
+	khoi(nn, "Than", Vector3.new(1.5, 1.8, 0.9), hong * CFrame.new(0, 0.9, 0), mauAo)
+	khoi(nn, "Dau", Vector3.new(1.0, 1.0, 1.0), hong * CFrame.new(0, 2.3, 0), Color3.fromRGB(214, 170, 130))
+	khoi(nn, "Tay1", Vector3.new(0.45, 1.5, 0.45), hong * CFrame.new(-0.95, 1.6, 0) * CFrame.Angles(math.rad(60), 0, 0) * CFrame.new(0, -0.75, 0), mauAo)
+	khoi(nn, "Tay2", Vector3.new(0.45, 1.5, 0.45), hong * CFrame.new(0.95, 1.6, 0) * CFrame.Angles(math.rad(60), 0, 0) * CFrame.new(0, -0.75, 0), mauAo)
+	nn.Parent = m
+	m:SetAttribute("GocXe", goc)
+	CollectionService:AddTag(m, "BaGacDo")
 	m.PrimaryPart = m:FindFirstChild("BaGac") :: BasePart
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	return m
 end
 
+-- 🔧 hàng vá xe vỉa hè (sự cố "thủng lốp"): xe đang vá + 2 xe khách đỗ sát bó vỉa dưới đường, thợ ngồi ghế đẩu trên vỉa hè
+-- nhúng săm vào chậu nước / ra máy bơm / ráp săm; 2 khách ngồi ghế nhựa chờ. Người là Model riêng (Tag "NguoiDong",
+-- Attribute "Kieu" = "Tho" | "Khach", "GocNgoi" = chỗ đặt chân lúc ngồi + hướng nhìn), máy người chơi cho cử động.
+-- Khung F: x = 0 ở mép bó vỉa, +X là vỉa hè, −Z dọc phố theo chiều xe chạy.
+local function nguoiKhop(ten: string, F: CFrame, mauAo: Color3, mauQuan: Color3, H: number, coMu: Color3?): Model
+	-- dáng ngồi ban đầu (máy người chơi sẽ đặt lại mỗi khung hình); khớp hông cao H so với mặt đất
+	local nm = Instance.new("Model")
+	nm.Name = ten
+	local da = Color3.fromRGB(214, 170, 130)
+	local f = math.sqrt(math.max(0, 1.69 - (1.3 - H) ^ 2))
+	for k, x in { -0.38, 0.38 } do
+		local hong = F * CFrame.new(x, H, 0)
+		local goi = F * CFrame.new(x, 1.3, -f)
+		local giua = (hong.Position + goi.Position) / 2
+		khoi(nm, "Dui" .. k, Vector3.new(0.65, 1.3, 0.65), CFrame.lookAt(giua, goi.Position) * CFrame.Angles(-math.pi / 2, 0, 0), mauQuan)
+		khoi(nm, "Cang" .. k, Vector3.new(0.6, 1.3, 0.6), F * CFrame.new(x, 0.65, -f), mauQuan)
+	end
+	khoi(nm, "Than", Vector3.new(1.5, 1.8, 0.8), F * CFrame.new(0, H + 0.9, 0), mauAo)
+	khoi(nm, "Dau", Vector3.new(1.0, 1.0, 1.0), F * CFrame.new(0, H + 2.3, 0), da)
+	khoi(nm, "Tay1", Vector3.new(0.45, 1.4, 0.45), F * CFrame.new(-0.95, H + 0.9, 0), mauAo)
+	khoi(nm, "Tay2", Vector3.new(0.45, 1.4, 0.45), F * CFrame.new(0.95, H + 0.9, 0), mauAo)
+	if coMu then
+		khoi(nm, "Mu", Vector3.new(1.05, 0.35, 1.05), F * CFrame.new(0, H + 2.9, 0), coMu)
+		khoi(nm, "Mu", Vector3.new(0.9, 0.1, 0.6), F * CFrame.new(0, H + 2.75, -0.7), coMu)
+	end
+	nm:SetAttribute("GocNgoi", F)
+	nm:SetAttribute("CaoHong", H)
+	return nm
+end
+
+-- xe máy đỗ chi tiết hơn: thân, yên, chắn bùn, tay lái, đèn; coBanhSau = false khi đang tháo săm
+local function xeMayVa(m: Model, goc: CFrame, mau: Color3)
+	local den = Color3.fromRGB(28, 28, 30)
+	khoi(m, "XeThan", Vector3.new(1.0, 1.0, 3.2), goc * CFrame.new(0, 1.35, 0.1), mau)
+	khoi(m, "Yen", Vector3.new(0.9, 0.3, 1.9), goc * CFrame.new(0, 2.0, 0.5), den)
+	khoi(m, "ChanBun", Vector3.new(0.7, 0.25, 1.4), goc * CFrame.new(0, 1.75, -1.75), mau)
+	khoi(m, "CoLai", Vector3.new(0.3, 1.4, 0.3), goc * CFrame.new(0, 2.0, -1.6) * CFrame.Angles(math.rad(-20), 0, 0), Color3.fromRGB(70, 70, 75))
+	khoi(m, "TayLai", Vector3.new(1.9, 0.18, 0.18), goc * CFrame.new(0, 2.7, -1.4), Color3.fromRGB(70, 70, 75))
+	khoi(m, "DenPha", Vector3.new(0.5, 0.4, 0.2), goc * CFrame.new(0, 2.45, -1.95), Color3.fromRGB(235, 235, 220))
+	khoi(m, "XeBanh", Vector3.new(0.4, 1.5, 1.5), goc * CFrame.new(0, 0.75, -1.75), den, false, Enum.PartType.Cylinder)
+	khoi(m, "XeBanh", Vector3.new(0.4, 1.5, 1.5), goc * CFrame.new(0, 0.75, 1.75), den, false, Enum.PartType.Cylinder)
+	khoi(m, "ChanChong", Vector3.new(0.15, 0.9, 0.15), goc * CFrame.new(0.4, 0.45, 0.4) * CFrame.Angles(0, 0, math.rad(25)), Color3.fromRGB(60, 60, 60))
+end
+
 local function dungThungLop(doan: number, s: number, h: number): Model
 	local m = Instance.new("Model")
-	local goc = gocLe(doan, s, h, 2.2)
-	xeMayDo(m, goc, Color3.fromRGB(40, 80, 160))
-	-- người ngồi xổm sửa bánh sau + bánh xe tháo ra + hộp đồ nghề
-	khoi(m, "Than", Vector3.new(1.6, 1.6, 1.2), goc * CFrame.new(-1.6, 0.8, 1.6), Color3.fromRGB(90, 120, 90))
-	khoi(m, "Dau", Vector3.new(1.0, 1.0, 1.0), goc * CFrame.new(-1.6, 2.1, 1.6), Color3.fromRGB(214, 170, 130))
-	khoi(m, "BanhThao", Vector3.new(0.4, 1.6, 1.6), goc * CFrame.new(-2.6, 0.2, 3.2) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(30, 30, 32), false, Enum.PartType.Cylinder)
-	khoi(m, "DoNghe", Vector3.new(1.4, 0.7, 0.8), goc * CFrame.new(-3.0, 0.35, 0.8), Color3.fromRGB(200, 60, 40))
-	m.PrimaryPart = m:FindFirstChildWhichIsA("BasePart")
+	local d = BanDo.doan[doan]
+	local via = d[8] or 0
+	local F0 = gocLe(doan, s, h, 0)
+	-- vỉa hè hẹp thì cả hàng lùi xuống mép đường cho khỏi đè vào nhà
+	local lui = math.max(0, 5.2 - via)
+	local F = F0 * CFrame.new(-lui, 0, 0)
+	local function tai(x: number, z: number, yaw: number?): CFrame
+		local w = F * CFrame.new(x, 0, z)
+		local y = matDat(w.X, w.Z)
+		return CFrame.new(w.X, y, w.Z) * F.Rotation * CFrame.Angles(0, yaw or 0, 0)
+	end
+	local den = Color3.fromRGB(28, 28, 30)
+	-- 3 xe dưới đường sát bó vỉa
+	xeMayVa(m, tai(-1.0, 0, 0), Color3.fromRGB(40, 80, 160))
+	xeMayVa(m, tai(-1.1, -6.2, math.rad(4)), Color3.fromRGB(170, 35, 40))
+	xeMayVa(m, tai(-1.2, 6.6, math.rad(-5)), Color3.fromRGB(225, 225, 220))
+	-- ghế đẩu thợ + chậu nước + săm
+	khoi(m, "Ghe", Vector3.new(1.0, 0.8, 1.0), tai(1.9, 1.9) * CFrame.new(0, 0.4, 0), Color3.fromRGB(40, 110, 190))
+	local chau = tai(0.75, 1.9)
+	khoi(m, "Chau", Vector3.new(0.55, 1.5, 1.5), chau * CFrame.new(0, 0.28, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(175, 178, 182), false, Enum.PartType.Cylinder).Reflectance = 0.2
+	local nuoc = khoi(m, "Nuoc", Vector3.new(0.06, 1.3, 1.3), chau * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(120, 150, 160), false, Enum.PartType.Cylinder)
+	nuoc.Transparency = 0.35
+	-- máy bơm hơi: bình đỏ nằm ngang, mô-tơ, đồng hồ, bánh nhỏ, dây hơi
+	local bom = tai(3.7, -0.9)
+	khoi(m, "MayBom", Vector3.new(2.2, 1.1, 1.1), bom * CFrame.new(0, 0.75, 0) * CFrame.Angles(0, math.pi / 2, 0), Color3.fromRGB(190, 40, 35), false, Enum.PartType.Cylinder)
+	khoi(m, "MayBom", Vector3.new(0.8, 0.7, 0.9), bom * CFrame.new(0, 1.6, 0.2), Color3.fromRGB(70, 75, 80))
+	khoi(m, "DongHo", Vector3.new(0.12, 0.45, 0.45), bom * CFrame.new(-0.45, 1.6, -0.5) * CFrame.Angles(0, 0, 0), Color3.fromRGB(240, 240, 235), false, Enum.PartType.Cylinder)
+	for _, z in { -0.9, 0.9 } do
+		khoi(m, "BanhBom", Vector3.new(0.25, 0.4, 0.4), bom * CFrame.new(0.5, 0.2, z), den, false, Enum.PartType.Cylinder)
+	end
+	local dayA = (bom * CFrame.new(-0.5, 1.1, -0.9)).Position
+	local dayB = (tai(2.6, 0.6) * CFrame.new(0, 0.08, 0)).Position
+	local dayC = (tai(2.2, 1.0) * CFrame.new(0, 0.08, 0)).Position
+	for _, cap in { { dayA, dayB }, { dayB, dayC } } do
+		local a, b = cap[1], cap[2]
+		khoi(m, "DayHoi", Vector3.new(0.12, 0.12, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b), den)
+	end
+	-- hộp đồ nghề mở nắp + vài dụng cụ
+	local hop = tai(1.0, 3.7)
+	khoi(m, "DoNghe", Vector3.new(1.4, 0.6, 0.8), hop * CFrame.new(0, 0.3, 0), Color3.fromRGB(200, 50, 40))
+	khoi(m, "NapHop", Vector3.new(1.4, 0.08, 0.8), hop * CFrame.new(0, 0.85, 0.55) * CFrame.Angles(math.rad(70), 0, 0), Color3.fromRGB(200, 50, 40))
+	for k, x in { -0.4, 0, 0.35 } do
+		khoi(m, "DungCu", Vector3.new(0.12, 0.7, 0.12), hop * CFrame.new(x, 0.75, -0.1) * CFrame.Angles(0, 0, math.rad(k * 9 - 9)), Color3.fromRGB(190, 192, 198)).Reflectance = 0.3
+	end
+	khoi(m, "CayNay", Vector3.new(0.15, 0.08, 1.0), hop * CFrame.new(-0.2, 0.05, -1.0) * CFrame.Angles(0, math.rad(30), 0), Color3.fromRGB(40, 90, 170))
+	-- ghế gỗ bày dụng cụ (cờ lê, kìm, tuýp, cuộn keo)
+	local ban = tai(3.4, 3.5)
+	khoi(m, "BanGo", Vector3.new(1.0, 0.12, 1.8), ban * CFrame.new(0, 0.9, 0), Color3.fromRGB(150, 110, 70))
+	for _, z in { -0.7, 0.7 } do
+		khoi(m, "ChanBan", Vector3.new(0.9, 0.85, 0.12), ban * CFrame.new(0, 0.42, z), Color3.fromRGB(130, 95, 60))
+	end
+	khoi(m, "DungCu", Vector3.new(0.15, 0.1, 0.9), ban * CFrame.new(-0.2, 1.0, -0.4) * CFrame.Angles(0, math.rad(20), 0), Color3.fromRGB(190, 192, 198)).Reflectance = 0.3
+	khoi(m, "DungCu", Vector3.new(0.15, 0.1, 0.7), ban * CFrame.new(0.25, 1.0, 0.1) * CFrame.Angles(0, math.rad(-15), 0), Color3.fromRGB(30, 30, 30))
+	khoi(m, "DungCu", Vector3.new(0.3, 0.3, 0.3), ban * CFrame.new(0, 1.1, 0.6), Color3.fromRGB(240, 200, 60), false, Enum.PartType.Cylinder)
+	-- chồng lốp cũ + lốp dựng tường + tấm bìa "VÁ XE · BƠM HƠI"
+	for k = 0, 2 do
+		local t = tai(4.0, 6.0) * CFrame.new(0, 0.2 + k * 0.38, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		khoi(m, "Lop", Vector3.new(0.36, 2.0, 2.0), t, den, false, Enum.PartType.Cylinder)
+		khoi(m, "Lop", Vector3.new(0.38, 1.1, 1.1), t, Color3.fromRGB(90, 90, 95), false, Enum.PartType.Cylinder)
+	end
+	local lopTuong = tai(math.min(via + lui, 9) - 0.6, -3.2) * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(-8))
+	khoi(m, "Lop", Vector3.new(0.4, 2.0, 2.0), lopTuong, den, false, Enum.PartType.Cylinder)
+	khoi(m, "Lop", Vector3.new(0.42, 1.1, 1.1), lopTuong, Color3.fromRGB(150, 150, 155), false, Enum.PartType.Cylinder)
+	local bia = khoi(m, "BienVa", Vector3.new(0.1, 1.6, 2.4), tai(math.min(via + lui, 9) - 1.0, -0.6) * CFrame.new(0, 0.85, 0) * CFrame.Angles(0, 0, math.rad(-10)), Color3.fromRGB(196, 160, 110))
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Left -- mặt quay ra đường
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 1
+	local tl = Instance.new("TextLabel")
+	tl.Size = UDim2.fromScale(1, 1)
+	tl.BackgroundTransparency = 1
+	tl.Text = "VÁ XE\nBƠM HƠI"
+	tl.TextScaled = true
+	tl.Font = Enum.Font.GothamBlack
+	tl.TextColor3 = Color3.fromRGB(150, 25, 25)
+	tl.Parent = sg
+	sg.Parent = bia
+	-- thợ: ngồi ghế đẩu, quay mặt ra bánh sau xe đang vá
+	local tho = nguoiKhop("ThoVa", tai(1.9, 1.9, math.pi / 2), Color3.fromRGB(85, 95, 110), Color3.fromRGB(50, 55, 65), 1.1, Color3.fromRGB(40, 60, 90))
+	tho:SetAttribute("Kieu", "Tho")
+	-- 8 khúc săm (vòng tròn đen), lúc đầu nằm trong chậu nước
+	for k = 1, 8 do
+		local g = math.rad(k * 45)
+		khoi(tho, "Sam", Vector3.new(0.14, 0.14, 0.62), chau * CFrame.new(0, 0.55, 0) * CFrame.Angles(0, g, 0) * CFrame.new(0.55, 0, 0), den)
+	end
+	tho:SetAttribute("ChauNuoc", chau * CFrame.new(0, 0.55, 0))
+	tho:SetAttribute("DiemBom", tai(2.6, -0.9, -math.pi / 2)) -- đứng cạnh máy bơm, quay mặt vào máy
+	tho.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	tho.Parent = m
+	CollectionService:AddTag(tho, "NguoiDong")
+	-- 2 khách ngồi ghế nhựa đỏ chờ, cầm điện thoại
+	local khach = {
+		{ x = 2.2, z = -6.0, yaw = math.rad(112), ao = Color3.fromRGB(220, 200, 90), quan = Color3.fromRGB(40, 60, 110) },
+		{ x = 2.6, z = 6.4, yaw = math.rad(68), ao = Color3.fromRGB(230, 230, 235), quan = Color3.fromRGB(60, 60, 60) },
+	}
+	for k, kh in khach do
+		khoi(m, "Ghe", Vector3.new(1.1, 1.2, 1.1), tai(kh.x, kh.z) * CFrame.new(0, 0.6, 0), Color3.fromRGB(205, 40, 40))
+		local nk = nguoiKhop("KhachCho" .. k, tai(kh.x, kh.z, kh.yaw), kh.ao, kh.quan, 1.5, nil)
+		khoi(nk, "DienThoai", Vector3.new(0.35, 0.6, 0.08), tai(kh.x, kh.z) * CFrame.new(0, 2.6, -0.8), Color3.fromRGB(20, 20, 25))
+		nk:SetAttribute("Kieu", "Khach")
+		nk:SetAttribute("XemXe", tai(0.5, if k == 1 then -3.4 else 3.8, math.pi / 2))
+		nk.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+		nk.Parent = m
+		CollectionService:AddTag(nk, "NguoiDong")
+	end
+	m.PrimaryPart = m:FindFirstChild("XeThan") :: BasePart
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	return m
 end
@@ -714,11 +880,74 @@ local function dungNgap(doan: number, s0: number, s1: number): Model
 	return m
 end
 
-local MAU_BAT = { Color3.fromRGB(40, 110, 200), Color3.fromRGB(220, 60, 50), Color3.fromRGB(60, 150, 80), Color3.fromRGB(240, 180, 40) }
+-- 🧺 chợ họp (chợ cóc) – 3 kiểu sạp xen nhau cho khỏi đều tăm tắp (#126, làm đẹp 05/12):
+--   A (~55%) bàn sạp + bạt nghiêng thấp dần ra phía đường, 2 cột chống; B (~25%) ô dù tròn sọc màu, mẹt hàng trên kệ thấp;
+--   C (~20%) mẹt hàng để sát đất, người bán đội nón ngồi ghế đẩu. Hàng có màu: rau, cà chua, cam, chuối, bắp cải, hành tím, trứng.
+local MAU_BAT = { Color3.fromRGB(40, 110, 200), Color3.fromRGB(220, 60, 50), Color3.fromRGB(60, 150, 80), Color3.fromRGB(240, 180, 40),
+	Color3.fromRGB(230, 120, 40), Color3.fromRGB(120, 80, 160) }
+local MAU_HANG = { Color3.fromRGB(70, 150, 60), Color3.fromRGB(210, 50, 40), Color3.fromRGB(240, 140, 30), Color3.fromRGB(240, 210, 60),
+	Color3.fromRGB(160, 205, 120), Color3.fromRGB(150, 80, 130), Color3.fromRGB(240, 232, 212), Color3.fromRGB(110, 170, 70) }
+local MAU_AO_CHO = { Color3.fromRGB(180, 70, 90), Color3.fromRGB(90, 130, 170), Color3.fromRGB(200, 170, 110), Color3.fromRGB(120, 150, 90),
+	Color3.fromRGB(230, 200, 200), Color3.fromRGB(140, 110, 160) }
+local MAU_ME = Color3.fromRGB(200, 168, 108) -- mẹt tre
+local DA_CHO = Color3.fromRGB(214, 170, 130)
+
+-- mẹt tre tròn nằm ngang + 3–4 đống hàng màu trên mặt
+local function metHang(m: Model, goc: CFrame, y: number, duongKinh: number, k: number)
+	khoi(m, "Met", Vector3.new(0.22, duongKinh, duongKinh), goc * CFrame.new(0, y, 0) * CFrame.Angles(0, 0, math.rad(90)), MAU_ME, false, Enum.PartType.Cylinder)
+	local r = duongKinh * 0.24
+	for i = 0, 3 do
+		local gocI = math.rad(i * 90 + k * 23)
+		local mau = MAU_HANG[((k * 3 + i) % #MAU_HANG) + 1]
+		local cf = goc * CFrame.new(math.cos(gocI) * r, y + 0.35, math.sin(gocI) * r)
+		if i % 2 == 0 then
+			khoi(m, "Hang", Vector3.new(0.9, 0.65, 0.9), cf, mau, false, Enum.PartType.Ball) -- đống quả tròn
+		else
+			khoi(m, "Hang", Vector3.new(1.0, 0.45, 0.7), cf * CFrame.Angles(0, gocI, 0), mau) -- bó rau / túi hàng
+		end
+	end
+end
+
+-- người bán ngồi ghế nhựa đỏ thấp, quay mặt ra phía đường. Người bán là 1 Model riêng (Tag "NguoiBanCho", Attribute
+-- "GocNgoi") để máy người chơi cho cử động: ngồi đung đưa, thỉnh thoảng đứng dậy đi vòng ra trước sạp xếp hàng / chào khách
+local function nguoiBan(m: Model, goc: CFrame, k: number, coNon: boolean)
+	khoi(m, "Ghe", Vector3.new(1.2, 0.9, 1.2), goc * CFrame.new(0, 0.45, 0), Color3.fromRGB(200, 40, 40))
+	local nb = Instance.new("Model")
+	nb.Name = "NguoiBanCho"
+	khoi(nb, "Chan", Vector3.new(1.3, 1.5, 0.9), goc * CFrame.new(0, 0.15, 0), Color3.fromRGB(55, 55, 65))
+	local than = khoi(nb, "NguoiBan", Vector3.new(1.6, 1.9, 1.1), goc * CFrame.new(0, 1.85, 0), MAU_AO_CHO[(k % #MAU_AO_CHO) + 1])
+	khoi(nb, "Dau", Vector3.new(1.0, 1.0, 1.0), goc * CFrame.new(0, 3.3, 0), DA_CHO)
+	if coNon then
+		-- nón lá: vành rộng + chóp nhỏ
+		khoi(nb, "Non", Vector3.new(0.12, 2.2, 2.2), goc * CFrame.new(0, 3.85, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(225, 205, 150), false, Enum.PartType.Cylinder)
+		khoi(nb, "Non", Vector3.new(0.4, 0.9, 0.9), goc * CFrame.new(0, 4.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(225, 205, 150), false, Enum.PartType.Cylinder)
+	end
+	nb.PrimaryPart = than
+	nb.WorldPivot = goc
+	nb:SetAttribute("GocNgoi", goc)
+	nb.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	nb.Parent = m
+	CollectionService:AddTag(nb, "NguoiBanCho")
+end
+
+-- bóng đèn treo (Neon vàng ấm, Tag "DenSap": máy người chơi bật khi trời tối) + dây điện + vũng sáng mờ trên mặt đất
+local function denTreo(m: Model, goc: CFrame, x: number, z: number, yTreo: number, coVung: boolean)
+	khoi(m, "Day", Vector3.new(0.06, 0.7, 0.06), goc * CFrame.new(x, yTreo - 0.35, z), Color3.fromRGB(25, 25, 25))
+	local bong = khoi(m, "BongDen", Vector3.new(0.5, 0.6, 0.5), goc * CFrame.new(x, yTreo - 0.95, z), Color3.fromRGB(200, 195, 170), false, Enum.PartType.Ball)
+	CollectionService:AddTag(bong, "DenSap")
+	if coVung then
+		local vung = khoi(m, "VungSangSap", Vector3.new(0.05, 7.5, 7.5), goc * CFrame.new(x, 0.08, z) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 205, 130), false, Enum.PartType.Cylinder)
+		vung.Transparency = 1
+		vung.Material = Enum.Material.Neon
+		CollectionService:AddTag(vung, "VungDenSap")
+	end
+end
+
 local function dungChoHop(doan: number): Model
 	local m = Instance.new("Model")
 	local d = BanDo.doan[doan]
 	local rong = d[7] or 20
+	local via = d[8] or 0
 	local s0, s1 = haiDau(doan)
 	local k = 0
 	local s = s0 + 4
@@ -726,19 +955,64 @@ local function dungChoHop(doan: number): Model
 		k += 1
 		for _, ben in { 1, -1 } do
 			if (k + (if ben == 1 then 0 else 1)) % 3 ~= 0 then
-				local p, huong = diemTai(doan, s)
+				local kk = k * 2 + (if ben == 1 then 0 else 1)
+				local sk = s + ((kk * 7) % 5 - 2) * 0.6
+				local p, huong = diemTai(doan, sk)
 				local phai = Vector2.new(-huong.Y, huong.X) * ben
-				-- sạp lấn khoảng 1/3 nửa lòng đường từ mép bó vỉa
-				local q = p + phai * (rong / 2 - 2.6)
+				local kieu = (kk * 7) % 20
+				-- sạp A / B bày trên vỉa hè (đủ rộng); kiểu C (mẹt sát đất) lấn xuống mép lòng đường như chợ cóc
+				local lat: number
+				if kieu >= 16 or via < 4.5 then
+					lat = rong / 2 - 1.8
+				else
+					lat = rong / 2 + via / 2
+				end
+				-- +X của goc là phía nhà (người bán ngồi), −X là phía đường
+				local q = p + phai * lat
 				local y = matDat(q.X, q.Y)
-				local goc = CFrame.lookAt(Vector3.new(q.X, y, q.Y), Vector3.new(q.X + huong.X, y, q.Y + huong.Y))
-				khoi(m, "Sap", Vector3.new(3.4, 2.2, 4.2), goc * CFrame.new(0, 1.1, 0), Color3.fromRGB(150, 110, 70), true)
-				khoi(m, "Bat", Vector3.new(5, 0.2, 5.4), goc * CFrame.new(0, 5.6, 0), MAU_BAT[(k % #MAU_BAT) + 1])
-				khoi(m, "Cot", Vector3.new(0.25, 5.5, 0.25), goc * CFrame.new(ben * 2.2, 2.75, 0), Color3.fromRGB(90, 90, 95))
-				khoi(m, "Thung", Vector3.new(1.4, 0.8, 1.4), goc * CFrame.new(-ben * 2.6, 0.4, 1.2), Color3.fromRGB(190, 150, 80), false, Enum.PartType.Cylinder)
-				-- người bán ngồi trên ghế nhựa thấp sau sạp
-				khoi(m, "NguoiBan", Vector3.new(1.6, 2.0, 1.2), goc * CFrame.new(ben * 2.8, 1.0, -0.8), MAU_BAT[((k + 2) % #MAU_BAT) + 1])
-				khoi(m, "Dau", Vector3.new(1.0, 1.0, 1.0), goc * CFrame.new(ben * 2.8, 2.5, -0.8), Color3.fromRGB(214, 170, 130))
+				local goc = CFrame.lookAt(Vector3.new(q.X, y, q.Y), Vector3.new(q.X + huong.X * ben, y, q.Y + huong.Y * ben))
+				local mauBat = MAU_BAT[(kk % #MAU_BAT) + 1]
+				local sauGhe = math.min(2.6, math.max(1.6, via / 2 - 0.9))
+				if kieu < 11 then
+					-- A: bàn sạp + bạt nghiêng 2 cột, 2 bóng đèn treo dưới bạt
+					khoi(m, "Sap", Vector3.new(3.0, 2.1, 4.0), goc * CFrame.new(-0.2, 1.05, 0), Color3.fromRGB(150, 110, 70), true)
+					metHang(m, goc * CFrame.new(-0.2, 0, 0), 2.2, 3.0, kk)
+					local caoDuong, caoVia = 4.4, 6.0
+					khoi(m, "Cot", Vector3.new(0.22, caoDuong, 0.22), goc * CFrame.new(-2.1, caoDuong / 2, -2.2), Color3.fromRGB(90, 90, 95))
+					khoi(m, "Cot", Vector3.new(0.22, caoVia, 0.22), goc * CFrame.new(2.0, caoVia / 2, 2.2), Color3.fromRGB(90, 90, 95))
+					local nghieng = math.atan2(caoVia - caoDuong, 4.1)
+					khoi(m, "Bat", Vector3.new(5.0, 0.12, 5.6), goc * CFrame.new(0, (caoDuong + caoVia) / 2, 0) * CFrame.Angles(0, 0, nghieng), mauBat)
+					denTreo(m, goc, -0.9, -1.0, caoDuong + 0.55, true)
+					denTreo(m, goc, 0.6, 1.2, caoDuong + 1.0, false)
+					nguoiBan(m, goc * CFrame.new(sauGhe, 0, -0.6) * CFrame.Angles(0, math.rad(90), 0), kk, false)
+				elseif kieu < 16 then
+					-- B: ô dù tròn sọc màu, mẹt trên kệ thấp, 1 bóng đèn treo dưới dù
+					khoi(m, "Sap", Vector3.new(2.8, 0.9, 2.8), goc * CFrame.new(-0.5, 0.45, 0), Color3.fromRGB(120, 90, 60), true)
+					metHang(m, goc * CFrame.new(-0.5, 0, 0), 1.0, 3.0, kk)
+					khoi(m, "CotDu", Vector3.new(0.2, 6.2, 0.2), goc * CFrame.new(1.2, 3.1, 0), Color3.fromRGB(220, 220, 220))
+					khoi(m, "Du", Vector3.new(0.25, 7.0, 7.0), goc * CFrame.new(0.4, 6.0, 0) * CFrame.Angles(0, 0, math.rad(90)), mauBat, false, Enum.PartType.Cylinder)
+					khoi(m, "Du", Vector3.new(0.25, 4.0, 4.0), goc * CFrame.new(0.4, 6.25, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 245, 240), false, Enum.PartType.Cylinder)
+					khoi(m, "Du", Vector3.new(0.25, 1.4, 1.4), goc * CFrame.new(0.4, 6.5, 0) * CFrame.Angles(0, 0, math.rad(90)), mauBat, false, Enum.PartType.Cylinder)
+					denTreo(m, goc, 0.2, 0, 5.9, true)
+					nguoiBan(m, goc * CFrame.new(sauGhe, 0, 0) * CFrame.Angles(0, math.rad(90), 0), kk, false)
+				else
+					-- C: mẹt sát đất lấn mép đường, người bán đội nón ngồi ghế đẩu sát bó vỉa
+					khoi(m, "Sap", Vector3.new(2.6, 0.3, 2.6), goc * CFrame.new(-0.6, 0.15, 0), Color3.fromRGB(110, 85, 55), true)
+					metHang(m, goc * CFrame.new(-0.6, 0, 0), 0.4, 2.8, kk)
+					metHang(m, goc * CFrame.new(-0.4, 0, 2.6), 0.2, 2.0, kk + 1)
+					nguoiBan(m, goc * CFrame.new(1.8, 0, 0.8) * CFrame.Angles(0, math.rad(90), 0), kk, true)
+				end
+				-- khách dừng xe máy sát mép đường mua hàng (chính là cái làm phố tắc)
+				if kk % 3 == 1 then
+					local qx = p + phai * (rong / 2 - 3.4)
+					local yx = matDat(qx.X, qx.Y)
+					local hx = if kk % 2 == 0 then huong else -huong
+					local gocX = CFrame.lookAt(Vector3.new(qx.X, yx, qx.Y), Vector3.new(qx.X + hx.X, yx, qx.Y + hx.Y))
+					xeMayDo(m, gocX, MAU_BAT[((kk + 3) % #MAU_BAT) + 1])
+					local nk = p + phai * (rong / 2 - 1.2) + huong * 1.2
+					local yk = matDat(nk.X, nk.Y)
+					nguoi(m, CFrame.lookAt(Vector3.new(nk.X, yk, nk.Y), Vector3.new(q.X, yk, q.Y)), MAU_AO_CHO[((kk + 2) % #MAU_AO_CHO) + 1])
+				end
 			end
 		end
 		s += 9

@@ -30,6 +30,9 @@ function TramXang.TgSacGara(thieu: number): number
 	return math.max(20, math.ceil(TramXang.SAC_GARA.giay * thieu / 100))
 end
 
+-- dời trạm dọc phố (studs, theo hướng "doc" = (−phap.Y, phap.X); trụ sạc vốn lệch +7 theo hướng này) — #129
+TramXang.DOI_DOC_PHO = { [25] = 30, [26] = 30 } :: { [number]: number }
+
 local DS: { Tram } = {}
 for _, d in DiemKhu1.diem do
 	local ten = tostring(d[3])
@@ -38,6 +41,12 @@ for _, d in DiemKhu1.diem do
 		local phap = Vector2.new(d[8], d[9])
 		phap = if phap.Magnitude > 0.01 then phap.Unit else Vector2.new(0, 1)
 		local mat = Vector2.new(d[6], d[7])
+		-- #129: 2 trạm sạc cạnh quán trà đá (bờ hồ, Trần Nhật Duật) dời dọc phố ~30 studs (≈ 8,4 m) cho khỏi chồng lên
+		-- quán (trước đây nút "cắm sạc" và "ngồi uống trà" đè nhau). Vẫn "cạnh quán trà đá" theo #40.
+		local lechDoc = TramXang.DOI_DOC_PHO[d[1]]
+		if lechDoc then
+			mat += Vector2.new(-phap.Y, phap.X) * lechDoc
+		end
 		table.insert(DS, {
 			so = d[1],
 			loai = loai,

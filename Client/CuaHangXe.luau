@@ -25,6 +25,7 @@ local BienSo = require(Shared:WaitForChild("BienSo") :: ModuleScript) :: any
 
 local nguoiChoi = Players.LocalPlayer
 local CuaHangXe = {}
+local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
 
 local GAN_MO = 12 -- studs (≈ 3,4 m): đứng gần vòng thế này mới hiện nút mở
 local XA_DONG = 22 -- đi xa hơn thì tự đóng bảng
@@ -1151,6 +1152,7 @@ end
 local tg = 0
 local nutLoai = ""
 local function moPhimE(bat: boolean)
+	bat = false -- #129: phím E mở cửa hàng / nhà xe do Client/HanhDong giữ (nút hành động chung)
 	if bat then
 		ContextActionService:BindActionAtPriority("CuaHangXe_Mo", function(_, trangThai: Enum.UserInputState): Enum.ContextActionResult
 			if trangThai == Enum.UserInputState.Begin and nutLoai ~= "" and che == "" then
@@ -1199,8 +1201,17 @@ local function capNhat(dt: number)
 		nutLoai = loai
 		moPhimE(loai ~= "")
 	end
-	ui.nutMo.Visible = loai ~= "" and che == ""
-	ui.nutMo.Text = if loai == "CuaHang" then "🛵 Cửa hàng xe" else "🎫 Đưa vé lấy xe"
+	-- #129: nút hành động chung (ưu tiên 60, chạm là mở)
+	ui.nutMo.Visible = false
+	if loai ~= "" and che == "" then
+		HanhDong.Dat("CuaHangXe", if loai == "CuaHang" then "🛵 Cửa hàng xe" else "🎫 Đưa vé lấy xe", MAU.xanh, false, function()
+			if nutLoai ~= "" and che == "" then
+				mo(nutLoai)
+			end
+		end, 60, if loai == "CuaHang" then kcCH else kcGara)
+	else
+		HanhDong.Dat("CuaHangXe", nil)
+	end
 end
 
 -- ===================== SERVER BÁO =====================

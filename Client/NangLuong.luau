@@ -1,0 +1,663 @@
+--!strict
+-- NangLuong (ModuleScript, StarterPlayerScripts/Client) — bước 4.5 (#128), chỉ hiển thị + gửi ý định; server tính hết.
+--   • Thanh ⚡ năng lượng dưới dòng giờ (dưới bản đồ nhỏ): xanh / vàng (< 30) / đỏ (< 15); nhắc nghỉ chân.
+--   • GD.heSoMet (xe tối đa 85% khi < 15, 70% khi 0) và GD.heSoBoc (Sấm Sét: tăng tốc ×1,5) cho Client/LaiThuXe.
+--   • Nút hành động khi đi bộ gần: ghế trà đá "🍵 Ngồi uống trà" · quầy "🛒 Mua đồ" · quán "🍜 Ăn tại quán" (giữ 0,5 giây / giữ E).
+--   • Ngồi quán: camera nhìn ra phố, bảng 🍵 Trà đá · 🌻 + hướng dương (tin đồn) · 🛒 Mua đồ · 🥤 Cụng ly · Đứng dậy.
+--   • Túi 🎒 (khăn lạnh phím K, Sấm Sét phím T), cụng ly "1, 2, 3, Dô!" (cả nhóm giơ cốc, tiếng cốc chạm).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
+local TweenService = game:GetService("TweenService")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local N = require(Shared:WaitForChild("NangLuongChung") :: ModuleScript) :: any
+local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
+local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
+local nguoiChoi = Players.LocalPlayer
+
+local NangLuong = {}
+
+type NgCanh = { gui: ScreenGui, GD: any, dangLai: () -> boolean }
+local nc: NgCanh
+local R: RemoteEvent
+
+local ui: { [string]: any } = {}
+local MAU = {
+	nen = Color3.fromRGB(22, 24, 30), xanh = Color3.fromRGB(70, 190, 110), vang = Color3.fromRGB(240, 185, 50),
+	do_ = Color3.fromRGB(215, 65, 55), trang = Color3.new(1, 1, 1), cam = Color3.fromRGB(232, 120, 10),
+}
+
+local function bo(o: GuiObject, r: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, r)
+	c.Parent = o
+end
+local function nut(ten: string, chu: string, cha: Instance, kt: UDim2, mau: Color3): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = ten
+	b.Size = kt
+	b.BackgroundColor3 = mau
+	b.TextColor3 = MAU.trang
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 15
+	b.TextWrapped = true
+	b.RichText = true
+	b.Text = chu
+	b.AutoButtonColor = true
+	b.Parent = cha
+	bo(b, 10)
+	return b
+end
+local function nhac(chu: string)
+	if nc and nc.GD.ship and nc.GD.ship.Nhac then
+		nc.GD.ship.Nhac(chu)
+	end
+end
+local function gioServer(): number
+	return workspace:GetServerTimeNow()
+end
+
+-- ===================== THANH NĂNG LƯỢNG =====================
+local daNhacMuc = 100
+local function taoThanh()
+	local dong = nc.gui:FindFirstChild("DongHoGame")
+	local f = Instance.new("Frame")
+	f.Name = "NangLuong"
+	f.BackgroundTransparency = 1
+	f.Size = UDim2.new(1, -10, 0, 16)
+	f.LayoutOrder = 3
+	f.Visible = false
+	if dong then
+		f.Parent = dong
+	else
+		f.Position = UDim2.fromOffset(12, 172)
+		f.Size = UDim2.fromOffset(118, 16)
+		f.Parent = nc.gui
+	end
+	local icon = Instance.new("TextLabel")
+	icon.BackgroundTransparency = 1
+	icon.Size = UDim2.fromOffset(16, 16)
+	icon.Text = "⚡"
+	icon.TextSize = 12
+	icon.Parent = f
+	local ray = Instance.new("Frame")
+	ray.Name = "Ray"
+	ray.Position = UDim2.fromOffset(18, 4)
+	ray.Size = UDim2.new(1, -46, 0, 8)
+	ray.BackgroundColor3 = Color3.fromRGB(60, 64, 72)
+	ray.Parent = f
+	bo(ray, 4)
+	local day = Instance.new("Frame")
+	day.Name = "Day"
+	day.Size = UDim2.fromScale(1, 1)
+	day.BackgroundColor3 = MAU.xanh
+	day.Parent = ray
+	bo(day, 4)
+	local so = Instance.new("TextLabel")
+	so.BackgroundTransparency = 1
+	so.AnchorPoint = Vector2.new(1, 0)
+	so.Position = UDim2.new(1, 0, 0, 0)
+	so.Size = UDim2.fromOffset(26, 16)
+	so.Font = Enum.Font.GothamBold
+	so.TextSize = 11
+	so.TextColor3 = MAU.trang
+	so.TextXAlignment = Enum.TextXAlignment.Right
+	so.Parent = f
+	ui.thanh, ui.day, ui.so = f, day, so
+end
+local function capNhatThanh()
+	local v = nguoiChoi:GetAttribute("NangLuong")
+	if typeof(v) ~= "number" then
+		ui.thanh.Visible = false
+		nc.GD.heSoMet = 1
+		return
+	end
+	ui.thanh.Visible = true
+	local mau = if v < N.MUC_DO then MAU.do_ elseif v < N.MUC_VANG then MAU.vang else MAU.xanh
+	ui.day.BackgroundColor3 = mau
+	TweenService:Create(ui.day, TweenInfo.new(0.4), { Size = UDim2.fromScale(math.clamp(v / N.TOI_DA, 0.02, 1), 1) }):Play()
+	ui.so.Text = tostring(v)
+	ui.so.TextColor3 = if v < N.MUC_DO then MAU.do_ elseif v < N.MUC_VANG then MAU.vang else MAU.trang
+	nc.GD.heSoMet = if v <= 0 then N.HE_SO_CAN elseif v < N.MUC_DO then N.HE_SO_DO else 1
+	-- nhắc 1 lần mỗi khi tụt qua mốc
+	if v < N.MUC_DO and daNhacMuc >= N.MUC_DO then
+		nhac("🥵 Kiệt sức rồi! Xe chạy chậm lại · ghé quán trà đá, ăn tại quán hoặc dùng khăn lạnh")
+	elseif v < N.MUC_VANG and daNhacMuc >= N.MUC_VANG then
+		nhac("😓 Mệt rồi đấy · ghé quán trà đá nghỉ chân một lát")
+	elseif v <= 0 and daNhacMuc > 0 then
+		nhac("😵 Hết sạch năng lượng · xe chỉ còn 70% tốc độ")
+	end
+	daNhacMuc = v
+end
+
+-- ===================== ĐIỂM ĂN / MUA (server gửi 1 lần) =====================
+local diemAnMua: { { [string]: any } } = {}
+local function napDiem()
+	local s = R:GetAttribute("DiemAnMua")
+	if typeof(s) == "string" then
+		local ok, kq = pcall(HttpService.JSONDecode, HttpService, s)
+		if ok and typeof(kq) == "table" then
+			diemAnMua = kq
+		end
+	end
+end
+
+-- ===================== NÚT HÀNH ĐỘNG (giữ 0,5 giây / giữ E / giữ X tay cầm) =====================
+type ViecGan = { kieu: string, ghe: Seat?, diem: number?, chu: string, kc: number }
+local hanhDong: ViecGan? = nil
+local function taoNutHanhDong()
+	local b = nut("NutNangLuong", "", nc.gui, UDim2.fromOffset(250, 52), MAU.cam)
+	b.AnchorPoint = Vector2.new(0.5, 1)
+	b.Position = UDim2.new(0.5, 0, 1, -120)
+	b.TextSize = 17
+	b.Visible = false
+	b.AutoButtonColor = false
+	local day = Instance.new("Frame")
+	day.Name = "DangGiu"
+	day.Size = UDim2.fromScale(0, 1)
+	day.BackgroundColor3 = MAU.trang
+	day.BackgroundTransparency = 0.6
+	day.ZIndex = 0
+	day.Parent = b
+	bo(day, 10)
+	ui.nutHD, ui.giuHD = b, day
+end
+
+local function moCuaHang(diem: number)
+	ui.cuaHang:SetAttribute("Diem", diem)
+	ui.cuaHang.Visible = true
+end
+local function thucHien(hd: ViecGan)
+	if hd.kieu == "ghe" and hd.ghe then
+		R:FireServer("Ngoi", hd.ghe)
+	elseif hd.kieu == "an" and hd.diem then
+		R:FireServer("An", hd.diem)
+	elseif hd.kieu == "mua" and hd.diem then
+		moCuaHang(hd.diem)
+	end
+end
+
+local giuTu: number? = nil
+local function batDauGiu()
+	local hd = hanhDong
+	if not hd or giuTu then
+		return
+	end
+	local batDau = os.clock()
+	giuTu = batDau
+	task.spawn(function()
+		while giuTu == batDau do
+			local t = (os.clock() - batDau) / 0.5
+			ui.giuHD.Size = UDim2.fromScale(math.min(t, 1), 1)
+			if t >= 1 then
+				giuTu = nil
+				ui.giuHD.Size = UDim2.fromScale(0, 1)
+				if hanhDong then
+					thucHien(hanhDong)
+				end
+				return
+			end
+			task.wait()
+		end
+		ui.giuHD.Size = UDim2.fromScale(0, 1)
+	end)
+end
+local function thaGiu()
+	giuTu = nil
+end
+
+local function timHanhDong(): ViecGan?
+	local nv = nguoiChoi.Character
+	local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp or nc.dangLai() or nguoiChoi:GetAttribute("NgoiQuan") or nc.GD.coDonChay or ui.cuaHang.Visible then
+		return nil
+	end
+	local p = hrp.Position
+	-- ghế trà đá trống gần nhất
+	local totG, kcG = nil, 5.5
+	for _, g in CollectionService:GetTagged("GheTraDa") do
+		if g:IsA("Seat") and not g.Occupant then
+			local kc = (g.Position - p).Magnitude
+			if kc < kcG then
+				totG, kcG = g, kc
+			end
+		end
+	end
+	if totG then
+		return { kieu = "ghe", ghe = totG, chu = "🍵 Ngồi uống trà", kc = kcG }
+	end
+	local tot, kcT = nil, 7
+	for _, d in diemAnMua do
+		local kc = (Vector3.new(d.x, d.y, d.z) - p).Magnitude
+		if kc < kcT then
+			tot, kcT = d, kc
+		end
+	end
+	if tot then
+		if tot.loai == "an" then
+			return { kieu = "an", diem = tot.diem, chu = string.format("%s Ăn %s · %s (+%d⚡)", tot.icon, tot.mon, DonVi.DinhDangTien(tot.gia), tot.hoi), kc = kcT }
+		else
+			return { kieu = "mua", diem = tot.diem, chu = "🛒 Mua khăn lạnh / Sấm Sét", kc = kcT }
+		end
+	end
+	return nil
+end
+
+-- ===================== CỬA HÀNG NHỎ (khăn lạnh, Sấm Sét) =====================
+local function taoCuaHang()
+	local f = Instance.new("Frame")
+	f.Name = "MuaDoNangLuong"
+	f.AnchorPoint = Vector2.new(0.5, 1)
+	f.Position = UDim2.new(0.5, 0, 1, -110)
+	f.Size = UDim2.fromOffset(330, 150)
+	f.BackgroundColor3 = MAU.nen
+	f.BackgroundTransparency = 0.08
+	f.Visible = false
+	f.ZIndex = 20
+	f.Parent = nc.gui
+	bo(f, 14)
+	local tieuDe = Instance.new("TextLabel")
+	tieuDe.BackgroundTransparency = 1
+	tieuDe.Position = UDim2.fromOffset(14, 8)
+	tieuDe.Size = UDim2.new(1, -60, 0, 24)
+	tieuDe.Font = Enum.Font.GothamBold
+	tieuDe.TextSize = 16
+	tieuDe.TextColor3 = MAU.trang
+	tieuDe.TextXAlignment = Enum.TextXAlignment.Left
+	tieuDe.Text = "🛒 Mua đồ mang theo (tối đa 3 mỗi loại)"
+	tieuDe.ZIndex = 21
+	tieuDe.Parent = f
+	local dong = nut("Dong", "✕", f, UDim2.fromOffset(32, 28), Color3.fromRGB(70, 74, 82))
+	dong.AnchorPoint = Vector2.new(1, 0)
+	dong.Position = UDim2.new(1, -8, 0, 6)
+	dong.ZIndex = 21
+	dong.Activated:Connect(function()
+		f.Visible = false
+	end)
+	local dongMon: { [string]: TextLabel } = {}
+	for k, ma in { "KhanLanh", "SamSet" } do
+		local mon = N.DO[ma]
+		local chu = Instance.new("TextLabel")
+		chu.BackgroundTransparency = 1
+		chu.Position = UDim2.fromOffset(14, 40 + (k - 1) * 52)
+		chu.Size = UDim2.new(1, -120, 0, 46)
+		chu.Font = Enum.Font.GothamMedium
+		chu.TextSize = 13
+		chu.TextColor3 = MAU.trang
+		chu.TextXAlignment = Enum.TextXAlignment.Left
+		chu.TextWrapped = true
+		chu.RichText = true
+		chu.ZIndex = 21
+		chu.Parent = f
+		dongMon[ma] = chu
+		local b = nut("Mua" .. ma, "Mua · " .. DonVi.DinhDangTien(mon.gia), f, UDim2.fromOffset(96, 38), MAU.cam)
+		b.AnchorPoint = Vector2.new(1, 0)
+		b.Position = UDim2.new(1, -10, 0, 44 + (k - 1) * 52)
+		b.TextSize = 13
+		b.ZIndex = 21
+		b.Activated:Connect(function()
+			local d = f:GetAttribute("Diem")
+			if typeof(d) == "number" then
+				R:FireServer("Mua", ma, d)
+			end
+		end)
+	end
+	local function veLai()
+		local khan = nguoiChoi:GetAttribute("TuiKhanLanh") or 0
+		local sam = nguoiChoi:GetAttribute("TuiSamSet") or 0
+		dongMon.KhanLanh.Text = string.format("<b>%s</b>  · trong túi %d/%d\n+%d⚡, dùng cả trên xe (phím K)", N.DO.KhanLanh.ten, khan, N.TUI_TOI_DA, N.DO.KhanLanh.hoi)
+		dongMon.SamSet.Text = string.format("<b>%s</b>  · %d/%d\n%d giây tăng tốc ×1,5, hết thì −%d⚡ (phím T)", N.DO.SamSet.ten, sam, N.TUI_TOI_DA, N.DO.SamSet.giay, N.DO.SamSet.mat)
+	end
+	veLai()
+	nguoiChoi:GetAttributeChangedSignal("TuiKhanLanh"):Connect(veLai)
+	nguoiChoi:GetAttributeChangedSignal("TuiSamSet"):Connect(veLai)
+	ui.cuaHang = f
+end
+
+-- ===================== TÚI 🎒 =====================
+local function dung(ma: string)
+	R:FireServer("Dung", ma)
+end
+local function taoTui()
+	local b = nut("NutTui", "🎒", nc.gui, UDim2.fromOffset(44, 44), MAU.nen)
+	b.AnchorPoint = Vector2.new(1, 1)
+	b.Position = UDim2.new(1, -116, 1, -12)
+	b.BackgroundTransparency = 0.35
+	b.TextSize = 20
+	b.Visible = false
+	bo(b, 22)
+	local khung = Instance.new("Frame")
+	khung.Name = "TuiDo"
+	khung.AnchorPoint = Vector2.new(1, 1)
+	khung.Position = UDim2.new(1, -116, 1, -62)
+	khung.Size = UDim2.fromOffset(200, 96)
+	khung.BackgroundTransparency = 1
+	khung.Visible = false
+	khung.Parent = nc.gui
+	local bk = nut("DungKhan", "", khung, UDim2.new(1, 0, 0, 44), Color3.fromRGB(40, 120, 170))
+	local bs = nut("DungSamSet", "", khung, UDim2.new(1, 0, 0, 44), Color3.fromRGB(200, 120, 20))
+	bs.Position = UDim2.fromOffset(0, 50)
+	bk.TextSize, bs.TextSize = 14, 14
+	bk.Activated:Connect(function()
+		dung("KhanLanh")
+		khung.Visible = false
+	end)
+	bs.Activated:Connect(function()
+		dung("SamSet")
+		khung.Visible = false
+	end)
+	b.Activated:Connect(function()
+		khung.Visible = not khung.Visible
+	end)
+	local function veLai()
+		local khan = nguoiChoi:GetAttribute("TuiKhanLanh") or 0
+		local sam = nguoiChoi:GetAttribute("TuiSamSet") or 0
+		b.Visible = (khan + sam) > 0
+		if not b.Visible then
+			khung.Visible = false
+		end
+		bk.Text = string.format("🧊 Khăn lạnh ×%d%s", khan, if UserInputService.KeyboardEnabled then "  [K]" else "")
+		bs.Text = string.format("⚡ Sấm Sét ×%d%s", sam, if UserInputService.KeyboardEnabled then "  [T]" else "")
+		bk.Visible, bs.Visible = khan > 0, sam > 0
+		bs.Position = if khan > 0 then UDim2.fromOffset(0, 50) else UDim2.fromOffset(0, 0)
+	end
+	veLai()
+	nguoiChoi:GetAttributeChangedSignal("TuiKhanLanh"):Connect(veLai)
+	nguoiChoi:GetAttributeChangedSignal("TuiSamSet"):Connect(veLai)
+	ui.nutTui = b
+end
+
+-- ===================== NGỒI QUÁN: bảng + camera nhìn ra phố =====================
+local camDangNgoi = false
+local function taoBangNgoi()
+	local f = Instance.new("Frame")
+	f.Name = "BangTraDa"
+	f.AnchorPoint = Vector2.new(0.5, 1)
+	f.Position = UDim2.new(0.5, 0, 1, -16)
+	f.Size = UDim2.fromOffset(560, 64)
+	f.BackgroundTransparency = 1
+	f.Visible = false
+	f.Parent = nc.gui
+	local lo = Instance.new("UIListLayout")
+	lo.FillDirection = Enum.FillDirection.Horizontal
+	lo.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	lo.Padding = UDim.new(0, 8)
+	lo.Parent = f
+	local function them(ten: string, chu: string, mau: Color3, rong: number, fn: () -> ()): TextButton
+		local b = nut(ten, chu, f, UDim2.fromOffset(rong, 58), mau)
+		b.TextSize = 13
+		b.Activated:Connect(fn)
+		return b
+	end
+	them("TraDa", string.format("🍵 Trà đá\n%s · +%d⚡", DonVi.DinhDangTien(N.TRA_DA.gia), N.TRA_DA.hoi), Color3.fromRGB(150, 95, 45), 118, function()
+		R:FireServer("Uong", "TraDa")
+	end)
+	them("HuongDuong", string.format("🌻 + hướng dương\n%s · +%d⚡ · tin đồn", DonVi.DinhDangTien(N.HUONG_DUONG.gia), N.HUONG_DUONG.hoi), Color3.fromRGB(170, 120, 30), 140, function()
+		R:FireServer("Uong", "HuongDuong")
+	end)
+	them("MuaDo", "🛒 Mua đồ\nkhăn · Sấm Sét", Color3.fromRGB(60, 90, 140), 92, function()
+		local q = nguoiChoi:GetAttribute("NgoiQuan")
+		if typeof(q) == "number" then
+			moCuaHang(q)
+		end
+	end)
+	ui.nutCung = them("CungLy", "🥤 Cụng ly\n\"1, 2, 3, Dô!\"", Color3.fromRGB(200, 70, 60), 96, function()
+		R:FireServer("CungLy")
+	end)
+	them("DungDay", "⬆ Đứng dậy" .. (if UserInputService.KeyboardEnabled then "\n[Space]" else ""), Color3.fromRGB(70, 74, 82), 82, function()
+		R:FireServer("DungDay")
+		local hum = nguoiChoi.Character and nguoiChoi.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.Sit = false
+			hum.Jump = true
+		end
+	end)
+	ui.bangNgoi = f
+	-- dòng tin đồn (bà chủ quán nói)
+	local t = Instance.new("TextLabel")
+	t.Name = "TinDon"
+	t.AnchorPoint = Vector2.new(0.5, 1)
+	t.Position = UDim2.new(0.5, 0, 1, -92)
+	t.Size = UDim2.fromOffset(560, 0)
+	t.AutomaticSize = Enum.AutomaticSize.Y
+	t.BackgroundColor3 = Color3.fromRGB(250, 245, 230)
+	t.TextColor3 = Color3.fromRGB(40, 35, 30)
+	t.Font = Enum.Font.GothamMedium
+	t.TextSize = 15
+	t.TextWrapped = true
+	t.Visible = false
+	t.Parent = nc.gui
+	bo(t, 12)
+	local dem = Instance.new("UIPadding")
+	dem.PaddingTop, dem.PaddingBottom, dem.PaddingLeft, dem.PaddingRight = UDim.new(0, 8), UDim.new(0, 8), UDim.new(0, 12), UDim.new(0, 12)
+	dem.Parent = t
+	ui.tinDon = t
+	-- "1… 2… 3… Dô!" giữa màn hình
+	local d = Instance.new("TextLabel")
+	d.Name = "CungLyDem"
+	d.AnchorPoint = Vector2.new(0.5, 0.5)
+	d.Position = UDim2.fromScale(0.5, 0.35)
+	d.Size = UDim2.fromOffset(300, 80)
+	d.BackgroundTransparency = 1
+	d.Font = Enum.Font.GothamBlack
+	d.TextSize = 54
+	d.TextColor3 = Color3.fromRGB(255, 220, 90)
+	d.TextStrokeTransparency = 0.3
+	d.Visible = false
+	d.Parent = nc.gui
+	ui.dem = d
+end
+
+local function camNgoi(ghe: Seat?)
+	local cam = workspace.CurrentCamera
+	if ghe and not camDangNgoi then
+		camDangNgoi = true
+		cam.CameraType = Enum.CameraType.Scriptable
+		-- sau lưng, hơi cao, nhìn ra phố (#44)
+		local dich = CFrame.lookAt((ghe.CFrame * CFrame.new(1.2, 4.2, 6.5)).Position, (ghe.CFrame * CFrame.new(0, 2.2, -18)).Position)
+		TweenService:Create(cam, TweenInfo.new(0.7, Enum.EasingStyle.Sine), { CFrame = dich }):Play()
+	elseif not ghe and camDangNgoi then
+		camDangNgoi = false
+		cam.CameraType = Enum.CameraType.Custom
+	end
+end
+
+local tinDonDen = 0
+local function hienTinDon(chu: string)
+	ui.tinDon.Text = "💬 Bà chủ quán: \"" .. chu .. "\""
+	ui.tinDon.Visible = true
+	tinDonDen = os.clock() + 8
+end
+
+-- ===================== DÁNG CẦM CỐC / CỤNG LY (mọi máy cùng thấy, giống dáng bê hàng #98) =====================
+local function datKhop(nv: Model, ten: string, cf: CFrame)
+	local khop = nv:FindFirstChild(ten, true)
+	if khop and (khop:IsA("AnimationConstraint") or khop:IsA("Motor6D")) then
+		(khop :: any).Transform = cf
+	end
+end
+local function giuDangCoc()
+	local bayGio = gioServer()
+	local t = os.clock()
+	for _, pl in Players:GetPlayers() do
+		local nv = pl.Character
+		if nv and nv:GetAttribute("CamCoc") then
+			local cung = nv:GetAttribute("CungLyDen")
+			local vai, khuyu
+			if typeof(cung) == "number" and bayGio < cung then
+				vai, khuyu = 150, 15 -- giơ cao cụng ly
+			else
+				-- cầm cốc trước ngực, cứ ~6 giây nhấp 1 ngụm (đưa lên miệng 1,2 giây)
+				local pha = (t + pl.UserId % 7) % 6
+				local nhap = if pha < 1.2 then math.sin(pha / 1.2 * math.pi) else 0
+				vai, khuyu = 55 + 25 * nhap, 70 + 45 * nhap
+			end
+			datKhop(nv, "RightShoulder", CFrame.Angles(math.rad(vai), 0, 0))
+			datKhop(nv, "RightElbow", CFrame.Angles(math.rad(khuyu), 0, 0))
+			datKhop(nv, "Right Shoulder", CFrame.Angles(0, 0, math.rad(math.min(vai + 20, 170))))
+		end
+	end
+end
+local ketNoiCoc: RBXScriptConnection? = nil
+local function noiLaiCoc()
+	if ketNoiCoc then
+		ketNoiCoc:Disconnect()
+	end
+	ketNoiCoc = RunService.Stepped:Connect(giuDangCoc)
+end
+local amCoc: Sound
+local function cungLy(ids: { number })
+	-- đếm "1… 2… 3… Dô!" rồi tiếng cốc chạm
+	task.spawn(function()
+		ui.dem.Visible = true
+		for _, chu in { "1…", "2…", "3…", "Dô! 🥤" } do
+			ui.dem.Text = chu
+			ui.dem.TextSize = 40
+			TweenService:Create(ui.dem, TweenInfo.new(0.25, Enum.EasingStyle.Back), { TextSize = 58 }):Play()
+			if chu == "Dô! 🥤" then
+				amCoc.TimePosition = 0
+				amCoc:Play()
+			end
+			task.wait(0.55)
+		end
+		task.wait(0.4)
+		ui.dem.Visible = false
+	end)
+	noiLaiCoc()
+end
+
+-- ===================== KHỞI TẠO =====================
+function NangLuong.KhoiTao(c: NgCanh)
+	nc = c
+	R = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("NangLuong") :: RemoteEvent
+	c.GD.heSoMet, c.GD.heSoBoc = 1, 1
+	taoThanh()
+	taoNutHanhDong()
+	taoCuaHang()
+	taoTui()
+	taoBangNgoi()
+	amCoc = Instance.new("Sound")
+	amCoc.Name = "CungLy"
+	amCoc.SoundId = "rbxassetid://9114619050" -- Glass Tinks (Pro Sound Effects, dùng tự do trên Roblox)
+	amCoc.Volume = 0.8
+	amCoc.Parent = c.gui
+	napDiem()
+	R:GetAttributeChangedSignal("DiemAnMua"):Connect(napDiem)
+	capNhatThanh()
+	nguoiChoi:GetAttributeChangedSignal("NangLuong"):Connect(capNhatThanh)
+	-- dáng cầm cốc: nối lại bước Stepped khi có ai bắt đầu / thôi cầm cốc (chạy sau bộ hoạt ảnh của nhân vật)
+	local function theoDoiNhanVat(nv: Model)
+		nv:GetAttributeChangedSignal("CamCoc"):Connect(noiLaiCoc)
+		nv:GetAttributeChangedSignal("CungLyDen"):Connect(noiLaiCoc)
+	end
+	local function theoDoiNguoi(pl: Player)
+		if pl.Character then
+			theoDoiNhanVat(pl.Character)
+		end
+		pl.CharacterAdded:Connect(theoDoiNhanVat)
+	end
+	for _, pl in Players:GetPlayers() do
+		theoDoiNguoi(pl)
+	end
+	Players.PlayerAdded:Connect(theoDoiNguoi)
+	noiLaiCoc()
+
+	R.OnClientEvent:Connect(function(loai: string, a: any, b: any)
+		if loai == "Nhac" then
+			nhac(tostring(a))
+		elseif loai == "TinDon" then
+			hienTinDon(tostring(a))
+		elseif loai == "CungLy" and typeof(a) == "table" then
+			cungLy(a)
+		elseif loai == "MoiCungLy" then
+			nhac("🥤 " .. tostring(a) .. " rủ cụng ly! Bấm 🥤 Cụng ly trong 5 giây")
+			if ui.nutCung then
+				TweenService:Create(ui.nutCung, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 5, true), { BackgroundColor3 = Color3.fromRGB(255, 150, 60) }):Play()
+			end
+		elseif loai == "DaAn" and typeof(a) == "table" then
+			nhac(string.format("%s Ăn %s ngon quá · −%s · +%d⚡", a.icon, a.ten, DonVi.DinhDangTien(a.gia), a.hoi))
+		end
+	end)
+
+	-- phím: E giữ (hành động gần) · K khăn lạnh · T Sấm Sét · 1 / 2 gọi trà khi đang ngồi · C cụng ly
+	UserInputService.InputBegan:Connect(function(input: InputObject, daXuLy: boolean)
+		if daXuLy then
+			return
+		end
+		local k = input.KeyCode
+		if k == Enum.KeyCode.K then
+			dung("KhanLanh")
+		elseif k == Enum.KeyCode.T then
+			dung("SamSet")
+		elseif nguoiChoi:GetAttribute("NgoiQuan") then
+			if k == Enum.KeyCode.One then
+				R:FireServer("Uong", "TraDa")
+			elseif k == Enum.KeyCode.Two then
+				R:FireServer("Uong", "HuongDuong")
+			elseif k == Enum.KeyCode.C then
+				R:FireServer("CungLy")
+			end
+		end
+	end)
+	ui.nutHD.InputBegan:Connect(function(input: InputObject)
+		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			batDauGiu()
+		end
+	end)
+	ui.nutHD.InputEnded:Connect(thaGiu)
+
+	local tichHD = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		-- Sấm Sét: tăng tốc ×1,5 (Client/LaiThuXe nhân vào gia tốc)
+		local den = nguoiChoi:GetAttribute("SamSetDen")
+		c.GD.heSoBoc = if typeof(den) == "number" and gioServer() < den then N.SAM_SET_BOC else 1
+		-- đang ngồi quán?
+		local q = nguoiChoi:GetAttribute("NgoiQuan")
+		local hum = nguoiChoi.Character and nguoiChoi.Character:FindFirstChildOfClass("Humanoid")
+		local ghe = if q and hum and hum.SeatPart and hum.SeatPart:IsA("Seat") then hum.SeatPart :: Seat else nil
+		ui.bangNgoi.Visible = ghe ~= nil
+		camNgoi(ghe)
+		if ui.tinDon.Visible and (os.clock() > tinDonDen or not ghe) then
+			ui.tinDon.Visible = false
+		end
+		-- nút hành động gần (5 lần / giây)
+		tichHD += dt
+		if tichHD > 0.2 then
+			tichHD = 0
+			-- #129: gửi đề xuất vào nút hành động chung (ngồi trà / ăn 50, mua 45; HanhDong tự ghi [E] / [R])
+			local hd = timHanhDong()
+			hanhDong = hd
+			ui.nutHD.Visible = false
+			if hd then
+				HanhDong.Dat("NangLuong", hd.chu, if hd.kieu == "ghe" then Color3.fromRGB(150, 95, 45)
+					elseif hd.kieu == "an" then MAU.cam else Color3.fromRGB(60, 90, 140),
+					hd.kieu ~= "mua", function()
+						thucHien(hd)
+					end, if hd.kieu == "mua" then 45 else 50, hd.kc)
+			else
+				HanhDong.Dat("NangLuong", nil)
+				giuTu = nil
+			end
+			-- đi xa quầy thì đóng bảng mua
+			if ui.cuaHang.Visible and not ghe then
+				local d = ui.cuaHang:GetAttribute("Diem")
+				local nv = nguoiChoi.Character
+				local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local gan = false
+				for _, dm in diemAnMua do
+					if dm.diem == d and dm.loai == "mua" and hrp and (Vector3.new(dm.x, dm.y, dm.z) - hrp.Position).Magnitude < 16 then
+						gan = true
+					end
+				end
+				if not gan or c.dangLai() then
+					ui.cuaHang.Visible = false
+				end
+			end
+		end
+	end)
+end
+
+return NangLuong

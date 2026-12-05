@@ -93,6 +93,9 @@ export type HoSo = {
 	KhoBien: { { so: string, nhom: string, ngay: number } },
 	-- 3.13 (#123): sổ vi phạm do GiamSat ghi (số lần, số lần bị mời ra, lần cuối, lý do cuối) — để chủ game xem lại
 	ViPham: { Tong: number, BiMoiRa: number, LanCuoi: number, LyDoCuoi: string },
+	-- 4.5 (#128): thanh năng lượng 0–100 (NangLuong ghi) + túi đồ mang theo (mỗi loại tối đa 3)
+	NangLuong: number,
+	TuiDo: { KhanLanh: number, SamSet: number },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -115,6 +118,8 @@ local MAU_HO_SO: HoSo = {
 	SoChoGara = 3,
 	KhoBien = {},
 	ViPham = { Tong = 0, BiMoiRa = 0, LanCuoi = 0, LyDoCuoi = "" },
+	NangLuong = 100,
+	TuiDo = { KhanLanh = 0, SamSet = 0 },
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)

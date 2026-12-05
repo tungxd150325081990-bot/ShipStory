@@ -17,6 +17,8 @@
 --                                ("DaHuy", id) · ("DaLay", id, vach) · ("Vach", id, vach) · ("DaGiao", id, bienNhan) · ("Loi", id, chu)
 --                                ("Cho", {don…}) · ("DaNhanCho", don)
 --   Chợ đơn (#97), client gửi thêm: ("ChoXem") · ("ChoMoi") · ("NhanCho", id)
+--   Ngõ cụt (4.4, #127): client gửi ("NgoCut", ma) khi tới cuối ngõ cụt; server trả ("NgoMoi", ma, {ten, so, tong}),
+--                        ("BuNgo", id, {giay, tgChoPhep, ten}), ("HuyHieu", ma, ten)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,6 +47,7 @@ local HinhHang = require(Shared:WaitForChild("HinhHang") :: ModuleScript) :: any
 local KinhNghiem = require(Shared:WaitForChild("KinhNghiem") :: ModuleScript) :: any -- 3.11 (#113): EXP / cấp shipper
 local GiamSat = require(ServerModules:WaitForChild("GiamSat") :: ModuleScript) :: any -- 3.13 (#123): chống hack
 local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any -- 4.2 (#125): tắc đường
+local NgoCut = require(Shared:WaitForChild("NgoCut") :: ModuleScript) :: any -- 4.4 (#127): ngõ cụt
 
 local OrderService = {}
 
@@ -260,6 +263,7 @@ type TrangThai = {
 	cho: { Don }, choTao: boolean, choMoiDen: number, choXemDen: number, -- Chợ đơn (#97)
 	-- 3.10 bom hàng (#103): luật công bằng + hàng đang mang trả về quán
 	bomTruoc: boolean, codKeTuBom: number, traHang: { d: Don, hetHan: number, thuong: number }?,
+	donTuNgo: number, -- 4.4 (#127): số đơn đã giao kể từ lần bị dẫn nhầm vào ngõ cụt gần nhất
 }
 local ds: { [Player]: TrangThai } = {}
 local soDon = 0
@@ -273,7 +277,8 @@ local function tt(player: Player): TrangThai
 	if not s then
 		s = { nghi = false, choDu = 0, canCho = C.CHO_NO_TU + math.random() * (C.CHO_NO_DEN - C.CHO_NO_TU), chuoi = 0,
 			khoaDen = 0, moi = nil, dangChay = nil, vPrev = nil, vachNghiDen = 0, dangTao = false,
-			cho = {}, choTao = false, choMoiDen = 0, choXemDen = 0, bomTruoc = false, codKeTuBom = 99, traHang = nil }
+			cho = {}, choTao = false, choMoiDen = 0, choXemDen = 0, bomTruoc = false, codKeTuBom = 99, traHang = nil,
+			donTuNgo = C.NGO_CUT_CACH_DON }
 		ds[player] = s
 	end
 	return s :: TrangThai
@@ -325,6 +330,52 @@ local function nhaNgauNhien(goc: Vector2, tu: number, den: number, soLanThu: num
 end
 
 local epLenTang = false -- chỉ Studio (_KiemTraDon "EpLenTang"): đơn kế tiếp giao lên tầng
+local epNgoCut: string? = nil -- chỉ Studio (_KiemTraDon "EpNgoCut"): đơn kế tiếp lấy hàng tại chỗ, giao bên kia ngõ cụt
+
+-- ===================== 4.4 NGÕ CỤT (#41, #52, #127) =====================
+-- mã các ngõ cụt người chơi đã biết (đánh dấu vĩnh viễn trong hồ sơ: SoTay.NgoCut)
+local function ngoDaBiet(player: Player): { [string]: boolean }
+	local hs = DuLieuNguoiChoi.LayHoSo(player)
+	return if hs and hs.SoTay and hs.SoTay.NgoCut then hs.SoTay.NgoCut else {}
+end
+local function capNhatAttrNgo(player: Player)
+	local ds2 = {}
+	for ma in ngoDaBiet(player) do
+		table.insert(ds2, ma)
+	end
+	table.sort(ds2)
+	player:SetAttribute("NgoCutDaBiet", table.concat(ds2, ","))
+end
+-- khoảng cách từ điểm p tới đoạn thẳng a–b
+local function kcDoanThang(p: Vector2, a: Vector2, b: Vector2): number
+	local ab = b - a
+	local L2 = ab:Dot(ab)
+	local t = if L2 > 0 then math.clamp((p - a):Dot(ab) / L2, 0, 1) else 0
+	return (p - (a + ab * t)).Magnitude
+end
+-- có dẫn nhầm đơn này vào ngõ cụt không? Chỉ khi: không phải người mới, không phải hàng sống, ≥ 10 đơn từ lần trước,
+-- còn ngõ chưa biết ở gần tuyến, và tuyến qua "lối tắt giả" nhanh hơn tuyến thật (app tin là đường tắt).
+local function xetNgoCut(player: Player, s: TrangThai, tu: Vector2, den: Vector2, giayThat: number, laSong: boolean): string?
+	local daGiao = player:GetAttribute("SoDonDaGiao")
+	if laSong or (typeof(daGiao) == "number" and daGiao or 0) < C.NGO_CUT_TU_DON or s.donTuNgo < C.NGO_CUT_CACH_DON then
+		return nil
+	end
+	local biet = ngoDaBiet(player)
+	local ungVien = {}
+	for _, n in NgoCut.DS do
+		if n.nutGia and not biet[n.ma] and kcDoanThang(n.cuoi, tu, den) < 450 then
+			table.insert(ungVien, n.ma)
+		end
+	end
+	if #ungVien == 0 then
+		return nil
+	end
+	local kq = TimDuong.Tim(tu, den, nil, NgoCut.CanhGia(ungVien))
+	if kq and kq.loiGia and kq.giay < giayThat - C.NGO_CUT_LOI_TOI_THIEU then
+		return kq.loiGia
+	end
+	return nil
+end
 -- choCho = true: đơn cho Chợ đơn (#97) — sống ~3 phút, không tính thưởng chuỗi
 local function taoDon(player: Player, choCho: boolean?): Don?
 	local h = hrp(player)
@@ -387,7 +438,10 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 
 	-- 2. nơi lấy hàng
 	local quan: ViTri
-	if typeof(mon.lay) == "string" then
+	local ngoThu = if epNgoCut and not choCho then NgoCut.TheoMa[epNgoCut] else nil
+	if ngoThu then -- chỉ Studio: lấy hàng ngay chỗ đang đứng
+		quan = { mat = p, ra = p, cua = p, trong = p + Vector2.new(0, 4), diaChi = "", ten = "Quán thử ngõ cụt" }
+	elseif typeof(mon.lay) == "string" then
 		local nha = nhaNgauNhien(p, C.QUAN_GAN_TU, C.QUAN_GAN_DEN + 200, 60)
 		if not nha then
 			return nil
@@ -409,7 +463,31 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 	task.wait() -- nhường khung hình: tìm đường tốn ~5–10 ms/lần, không dồn hết vào 1 khung
 	local nhan: ViTri?, tuyenGiao: any = nil, nil
 	local nguoiNhan: string? = nil
-	if mon.giao == "truong" or mon.giao == "benhvien" then
+	if ngoThu and ngoThu.giaP then -- chỉ Studio: giao nhà phố bên kia ngõ cụt mà tuyến có "lối tắt giả" đi qua ngõ
+		local gan: { { h: ViTri, kc: number } } = {}
+		for _, h2 in NHA do
+			local kc = (h2.mat - ngoThu.giaP).Magnitude
+			if kc > 20 and kc < 300 then
+				table.insert(gan, { h = h2, kc = kc })
+			end
+		end
+		table.sort(gan, function(x, y)
+			return x.kc < y.kc
+		end)
+		local canh = NgoCut.CanhGia({ ngoThu.ma })
+		for k = 1, math.min(40, #gan) do
+			local kq = TimDuong.Tim(quan.ra, gan[k].h.ra, nil, canh)
+			task.wait()
+			if kq and kq.loiGia == ngoThu.ma then
+				nhan = gan[k].h
+				tuyenGiao = TimDuong.Tim(quan.ra, gan[k].h.ra)
+				break
+			end
+		end
+		if not nhan then
+			warn("[NgoCut] không tìm được nhà để thử " .. ngoThu.ten .. " từ chỗ đang đứng — đứng gần đầu ngõ hơn")
+		end
+	elseif mon.giao == "truong" or mon.giao == "benhvien" then
 		local dsDiem = if mon.giao == "truong" then TRUONG else BENH_VIEN
 		local i = dsDiem[math.random(1, #dsDiem)]
 		nhan = DIEM[i]
@@ -519,6 +597,14 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 	local tgGiao = tgGiaoChay + C.THEM_GIAY_MOI_TANG * soTangLen -- giữ lại: nhận từ Chợ đơn thì tính lại phần tới quán
 	local tgChoPhep = (tgToiQuan + tgGiao) * C.HE_SO_THOI_GIAN + C.CONG_THEM_GIAY + C.THEM_GIAY_DI_BO
 	local themTac = ((tgToiQuan - tgToiQuanThong) + (tgGiaoChay - tgGiaoThong)) * C.HE_SO_THOI_GIAN
+	-- 4.4 (#127): đoạn quán → nơi giao có bị app chỉ đường dẫn nhầm vào ngõ cụt không (tiền + giờ vẫn theo tuyến thật)
+	local bayNgo: string? = nil
+	if ngoThu then
+		bayNgo = ngoThu.ma
+		epNgoCut = nil
+	elseif not choCho then
+		bayNgo = xetNgoCut(player, s, quan.ra, nhanV.ra, tuyenGiao.giay, laSong)
+	end
 
 	soDon += 1
 	local khach = C.TEN_KHACH[math.random(1, #C.TEN_KHACH)]
@@ -528,7 +614,7 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 		quangToiQuan = tuyenToiQuan.dai, quangGiao = tuyenGiao.dai, km = km, xa = xa, goc = goc,
 		heSoTD = heSoTD, tenTD = tenTD, dacBiet = dacBiet, tenDacBiet = tenDacBiet, thuongChuoi = thuongChuoi, heSoTang = heSoTang,
 		uocTinh = lamTron100(uocTinh), tgChoPhep = tgChoPhep, tgGiao = tgGiao, vXe = vXe, gioNo = gio,
-		lach = lach, themTac = themTac,
+		lach = lach, themTac = themTac, bayNgo = bayNgo, buNgo = nil,
 		hetHan = os.clock() + (if choCho then C.HET_HAN_CHO_TU + math.random() * (C.HET_HAN_CHO_DEN - C.HET_HAN_CHO_TU) else C.HET_HAN_NO),
 		tuCho = choCho == true, trangThai = "moi", tNhan = 0, tLay = 0, vach = C.SO_VACH,
 	}
@@ -557,6 +643,7 @@ local function goiChoClient(d: Don, chuoiHienTai: number): { [string]: any }
 		chuoi = chuoiHienTai + 1, thuongChuoi = d.thuongChuoi, tgChoPhep = d.tgChoPhep, hetHan = C.HET_HAN_NO,
 		gio = DongHo.DinhDang(d.gioNo), soVach = C.SO_VACH,
 		themTac = (d :: any).themTac, -- 4.2 (#125): giây đã cộng bù vì tắc
+		bayNgo = d.bayNgo, -- 4.4 (#127): client dùng "lối tắt giả" này khi tìm đường đi giao
 	}
 end
 
@@ -697,6 +784,7 @@ local function boHangTay(player: Player)
 	end
 	h.nv:SetAttribute("DangBeHang", nil)
 	h.nv:SetAttribute("BeHangRong", nil)
+	h.nv:SetAttribute("HangNang", nil) -- 4.5 (#128)
 	h.hop:Destroy()
 end
 local function capNhatHangTay(player: Player, s: TrangThai)
@@ -738,6 +826,7 @@ local function capNhatHangTay(player: Player, s: TrangThai)
 	if nang and hum then
 		goc = hum.WalkSpeed
 		hum.WalkSpeed = goc * C.DI_BO_NANG
+		nv:SetAttribute("HangNang", true) -- 4.5 (#128): leo cầu thang tốn năng lượng ×2
 	end
 	hangTay[player] = { hop = hop, hum = hum, tocDoGoc = goc, goc = datDangTay(nv), nv = nv }
 end
@@ -807,6 +896,9 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 		table.insert(dong, string.format("Thu hộ %s đã chuyển cho quán (không vào ví)", DonVi.DinhDangTien(d.mon.giaTri)))
 	end
 	table.insert(dong, string.format("Thời gian %s / cho phép %s", DonVi.DinhDangThoiGian(tg), DonVi.DinhDangThoiGian(d.tgChoPhep)))
+	if d.buNgo then
+		table.insert(dong, "↩️ Bị dẫn nhầm vào ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(d.buNgo))
+	end
 
 	local bien = {
 		tong = tong, dong = dong, ten = d.mon.icon .. " " .. d.mon.ten, sao = sao, nhanXet = nhanXet,
@@ -821,6 +913,7 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 	elseif EconomyService.CongTien(player, tong, "Giao đơn: " .. d.mon.ten) then
 		local daGiao = player:GetAttribute("SoDonDaGiao")
 		DuLieuNguoiChoi.DatSo(player, "SoDonDaGiao", (if typeof(daGiao) == "number" then daGiao else 0) + 1)
+		s.donTuNgo += 1 -- 4.4 (#127)
 		-- 3.11 (#113): +10 EXP mỗi đơn, khách chấm 5 sao +5
 		local exp = KinhNghiem.EXP_MOI_DON + (if sao >= 5 then KinhNghiem.EXP_THEM_5_SAO else 0)
 		local capMoi, lenCap = DuLieuNguoiChoi.CongEXP(player, exp)
@@ -947,6 +1040,9 @@ chotBom = function(player: Player, s: TrangThai, d: Don)
 	})
 	if an then
 		boHangTay(player)
+		if OrderService.KhiBomAn then -- 4.5 (#128): ăn luôn cho đỡ phí → hồi năng lượng
+			OrderService.KhiBomAn(player)
+		end
 	else
 		d.trangThai = "traHang"
 		s.traHang = { d = d, hetHan = os.clock() + C.BOM_TRA_GIAY, thuong = thuong }
@@ -980,6 +1076,46 @@ local function xuLy(player: Player, lenh: any, a: any)
 				gui(player, "Rut", s.moi.id)
 				s.moi = nil
 			end
+		end
+		return
+	elseif lenh == "NgoCut" then
+		-- 4.4 (#127): client báo đã đi tới cuối ngõ cụt. Server kiểm tra vị trí rồi đánh dấu vĩnh viễn; nếu đơn đang
+		-- giao bị app dẫn nhầm vào đúng ngõ này thì cộng bù thời gian (1 lần / đơn)
+		if not RemoteGuard.LaChuoi(a, 4) then
+			return
+		end
+		local n = NgoCut.TheoMa[a]
+		local p = viTri2(player)
+		if not n or not p or (p - n.cuoi).Magnitude > C.NGO_CUT_KC_KIEM then
+			return
+		end
+		local hs = DuLieuNguoiChoi.LayHoSo(player)
+		if hs and hs.SoTay then
+			hs.SoTay.NgoCut = hs.SoTay.NgoCut or {}
+			if not hs.SoTay.NgoCut[a] then
+				hs.SoTay.NgoCut[a] = true
+				capNhatAttrNgo(player)
+				local dem = 0
+				for _ in hs.SoTay.NgoCut do
+					dem += 1
+				end
+				gui(player, "NgoMoi", a, { ten = n.ten, so = dem, tong = NgoCut.TONG })
+				hs.SoTay.HuyHieu = hs.SoTay.HuyHieu or {}
+				if dem >= NgoCut.TONG and not hs.SoTay.HuyHieu[NgoCut.HUY_HIEU] then
+					hs.SoTay.HuyHieu[NgoCut.HUY_HIEU] = os.time()
+					gui(player, "HuyHieu", NgoCut.HUY_HIEU, NgoCut.TEN_HUY_HIEU)
+					print(string.format("[NgoCut] %s (%d) đạt huy hiệu %s", player.Name, player.UserId, NgoCut.HUY_HIEU))
+				end
+			end
+		end
+		local d = s.dangChay
+		if d and d.bayNgo == a and not d.buNgo and d.trangThai == "diGiao" then
+			local vNgo = TimDuong.TocDoDoan(n.doan)
+			local bu = math.clamp(math.floor(n.dai * 4 / 3 / vNgo + 12 + 0.5), C.NGO_CUT_BU_TU, C.NGO_CUT_BU_DEN)
+			d.buNgo = bu
+			d.tgChoPhep += bu
+			s.donTuNgo = 0
+			gui(player, "BuNgo", d.id, { giay = bu, tgChoPhep = d.tgChoPhep, ten = n.ten })
 		end
 		return
 	elseif lenh == "GoiThu" then
@@ -1285,11 +1421,18 @@ end
 -- ===================== KHỞI ĐỘNG =====================
 function OrderService.BatDau()
 	RemoteGuard.KetNoi(remoteYeuCau, { ten = "DonYeuCau", soLan = 20, trongGiay = 5 }, xuLy)
-	Players.PlayerAdded:Connect(function(player)
+	local function vao(player: Player)
 		tt(player)
-	end)
+		-- 4.4 (#127): gửi danh sách ngõ cụt đã biết (bản đồ to ghim ⛔, client không tự báo dẫn nhầm ngõ đã biết)
+		task.spawn(function()
+			if DuLieuNguoiChoi.ChoSanSang(player, 90) then
+				capNhatAttrNgo(player)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(vao)
 	for _, player in Players:GetPlayers() do
-		tt(player)
+		vao(player)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		boHangTay(player)
@@ -1316,6 +1459,23 @@ function OrderService.BatDau()
 			if lenh == "EpBom" then
 				epBom = if typeof(a2) == "string" and C.TINH_HUONG_BOM[a2] then a2 else "KhongNghe"
 				return "đơn thu hộ kế tiếp bị bom: " .. epBom
+			end
+			if lenh == "EpNgoCut" then
+				local ma = if typeof(a2) == "string" and NgoCut.TheoMa[a2] then a2 else "C2"
+				epNgoCut = ma
+				local n = NgoCut.TheoMa[ma]
+				return string.format("đơn kế tiếp (phím O) lấy hàng tại chỗ, giao bên kia %s · đầu ngõ (%.0f, %.0f)", n.ten, n.dau.X, n.dau.Y)
+			end
+			if lenh == "QuenNgoCut" then -- xóa các ngõ đã biết (để thử lại)
+				local hs = DuLieuNguoiChoi.LayHoSo(player)
+				if hs and hs.SoTay then
+					hs.SoTay.NgoCut = {}
+					if hs.SoTay.HuyHieu then
+						hs.SoTay.HuyHieu[NgoCut.HUY_HIEU] = nil
+					end
+				end
+				capNhatAttrNgo(player)
+				return "đã quên hết ngõ cụt"
 			end
 			if lenh == "EpLenTang" then
 				epLenTang = true
@@ -1351,6 +1511,12 @@ function OrderService.CoDon(player: Player): boolean
 	local s = ds[player]
 	return s ~= nil and (s.dangChay ~= nil or s.traHang ~= nil)
 end
+
+-- 4.5 (#128): vị trí cửa quán / điểm (NangLuong vẽ nút "Ăn tại quán", "Mua đồ")
+function OrderService.ViTriDiem(i: number): ViTri?
+	return DIEM[i]
+end
+OrderService.KhiBomAn = nil :: ((Player) -> ())?
 
 -- cho bài tự kiểm tra trong Studio
 OrderService._taoDon = taoDon

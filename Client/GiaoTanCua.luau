@@ -28,6 +28,7 @@ type NgCanh = {
 }
 
 local GiaoTanCua = {}
+local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
 GiaoTanCua.kcCua = math.huge -- studs từ người chơi tới chỗ đứng trước cửa (LaiThuXe đọc để ghi lên thẻ đơn)
 
 local BAN_KINH_NUT = 10 -- studs ≈ 2,8 m: đứng trong tầm này thì hiện nút (server cho tới 14 studs, trừ hao trễ mạng)
@@ -492,7 +493,7 @@ local function taoGiaoDien(gui: ScreenGui)
 	local nhac = Instance.new("TextLabel")
 	nhac.Name = "NhacDiBo"
 	nhac.AnchorPoint = Vector2.new(0.5, 1)
-	nhac.Position = UDim2.new(0.5, 0, 1, -112)
+	nhac.Position = UDim2.new(0.5, 0, 1, -166) -- #129: nằm trên nút hành động chung, không đè
 	nhac.Size = UDim2.fromOffset(60, 34)
 	nhac.AutomaticSize = Enum.AutomaticSize.X
 	nhac.BackgroundColor3 = Color3.fromRGB(22, 24, 30)
@@ -536,6 +537,7 @@ local function capNhat()
 			boKhachRa()
 		end
 		ui.nut.Visible, ui.nhac.Visible = false, false
+		HanhDong.Dat("GiaoHang", nil)
 		GiaoTanCua.kcCua = math.huge
 		if giu.dang then
 			thaGiu()
@@ -577,16 +579,20 @@ local function capNhat()
 	local diBo = not c.dangLai()
 	local gan = diBo and dungTang and kc <= (if yTang then BAN_KINH_NUT_PHONG else BAN_KINH_NUT)
 	local dangCho = os.clock() < choServerDen
-	ui.nut.Visible = gan
+	-- #129: nút hành động chung (ưu tiên cao nhất 100); không tự vẽ nút / bắt phím E nữa
+	ui.nut.Visible = false
 	if gan then
-		local phim = if UserInputService.KeyboardEnabled then "  [E]" else ""
-		ui.nut.Text = if dangCho then "⏳ Đang chờ…"
-			elseif laQuan and d.traHang then "↩️ Giữ để trả hàng" .. phim
-			elseif laQuan then "📦 Giữ để lấy hàng" .. phim
-			else "🔔 Giữ để gọi cửa" .. phim
-		ui.nut.BackgroundColor3 = if laQuan then Color3.fromRGB(215, 110, 20) else Color3.fromRGB(40, 150, 70)
-	elseif giu.dang then
-		thaGiu()
+		local chu = if dangCho then "⏳ Đang chờ…"
+			elseif laQuan and d.traHang then "↩️ Giữ để trả hàng"
+			elseif laQuan then "📦 Giữ để lấy hàng"
+			else "🔔 Giữ để gọi cửa"
+		HanhDong.Dat("GiaoHang", chu, if laQuan then Color3.fromRGB(215, 110, 20) else Color3.fromRGB(40, 150, 70), not dangCho,
+			if dangCho then function() end else lamHanhDong, 100, kc)
+	else
+		HanhDong.Dat("GiaoHang", nil)
+		if giu.dang then
+			thaGiu()
+		end
 	end
 	ui.nhac.Visible = diBo and not gan
 	if ui.nhac.Visible and yTang then
@@ -688,20 +694,7 @@ function GiaoTanCua.KhoiTao(c: NgCanh)
 		theoDoiNguoi(pl)
 	end
 	Players.PlayerAdded:Connect(theoDoiNguoi)
-	-- máy tính: giữ E · tay cầm: giữ X (khi đang đi bộ; lúc lái xe phím E dành cho đổ xăng)
-	UserInputService.InputBegan:Connect(function(input: InputObject, daXuLy: boolean)
-		if daXuLy or c.dangLai() then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
-			batDauGiu()
-		end
-	end)
-	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
-			thaGiu()
-		end
-	end)
+	-- #129: phím E / X do Client/HanhDong giữ (nút hành động chung)
 end
 
 return GiaoTanCua

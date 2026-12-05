@@ -19,6 +19,8 @@ local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local nguoiChoi = Players.LocalPlayer
 
 local XangXe = {}
+-- #129: nút / phím E dùng chung (Client/HanhDong); thẻ trạng thái → dòng nhỏ dưới dòng giờ
+local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any
 XangXe.khoa = false -- true: xe phải đứng yên (đang đổ xăng / đang sạc)
 
 type NgCanh = {
@@ -195,6 +197,9 @@ local function nhanThongBao(loai: string, d: { [string]: any })
 	elseif loai == "XongSac" and d.motPhan then
 		-- #115: ô sạc nhà trọ, lên xe khi chưa đầy → được phần đã sạc
 		thongBao(string.format("🔌 Đã rút sạc · pin %d%% · %s", math.floor((d.xang or 0) + 0.5), tien(d.tien or 0)), 3)
+	elseif loai == "RutSac" then
+		-- #130: lên xe khi xe đã sạc xong còn cắm → tự rút dây
+		thongBao("🔌 " .. tostring(d.lyDo or "Đã rút sạc"), 2)
 	elseif loai == "HuySac" then
 		if d.lyDo then
 			thongBao("🔌 " .. tostring(d.lyDo), 2) -- vd lên xe khi đang sạc: tự rút sạc
@@ -267,26 +272,15 @@ end
 
 -- ===================== MỖI KHUNG HÌNH =====================
 local function datNut(chu: string?, mau: Color3?, giu: boolean?, lam: (() -> ())?)
-	if not chu or not lam then
-		nutHienTai = nil
-		ui.nut.Visible = false
-		return
-	end
-	if not nutHienTai or nutHienTai.chu ~= chu then
-		thaGiu()
-		ui.giu.Size = UDim2.fromScale(0, 1)
-	end
-	nutHienTai = { chu = chu, giu = giu == true, lam = lam }
-	ui.nut.Text = chu
-	ui.nut.BackgroundColor3 = mau or Color3.fromRGB(232, 120, 20)
-	ui.nut.Visible = true
+	-- #129: không tự vẽ nút nữa — gửi đề xuất vào nút hành động chung (ưu tiên 90)
+	nutHienTai = if chu and lam then { chu = chu, giu = giu == true, lam = lam } else nil
+	ui.nut.Visible = false
+	HanhDong.Dat("Xang", chu, mau or Color3.fromRGB(232, 120, 20), giu == true, lam, 90)
 end
 
 local function datThe(chu: string?)
-	ui.the.Visible = chu ~= nil
-	if chu then
-		ui.the.Text = chu
-	end
+	ui.the.Visible = false
+	HanhDong.TrangThai("Xang", chu)
 end
 
 local function khoangCachTram(viTri: Vector3, loai: string): string
@@ -487,14 +481,7 @@ function XangXe.BatDau()
 	local x = nguoiChoi:GetAttribute("Xang")
 	xangCu = if typeof(x) == "number" then x else 100
 	XangXe.DoiXe()
-	ContextActionService:BindAction("XangXe_HanhDong", function(_, tt: Enum.UserInputState): Enum.ContextActionResult
-		if tt == Enum.UserInputState.Begin then
-			batDauGiu()
-		elseif tt == Enum.UserInputState.End or tt == Enum.UserInputState.Cancel then
-			thaGiu()
-		end
-		return Enum.ContextActionResult.Sink
-	end, false, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
+	-- #129: phím E do Client/HanhDong giữ
 end
 
 function XangXe.KetThuc()
@@ -508,7 +495,8 @@ function XangXe.KetThuc()
 		end
 	end
 	thaGiu()
-	ContextActionService:UnbindAction("XangXe_HanhDong")
+	HanhDong.Dat("Xang", nil)
+	HanhDong.TrangThai("Xang", nil)
 	if ui.nut then
 		ui.nut.Visible, ui.the.Visible, ui.vach.Visible = false, false, false
 	end

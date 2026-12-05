@@ -23,6 +23,8 @@ local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local MaTaiNguyen = require(Shared:WaitForChild("MaTaiNguyen") :: ModuleScript) :: any
+local NgoCut = require(Shared:WaitForChild("NgoCut") :: ModuleScript) :: any -- 4.4 (#127): ngõ cụt đã biết
+local TimDuongSP = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
 local ThuNhap = require(script.Parent:WaitForChild("ThuNhap") :: ModuleScript) :: any -- 3.9: tab 💰 Thu nhập
 
 local nguoiChoi = Players.LocalPlayer
@@ -520,6 +522,11 @@ local function taoTabBanDo(trang: Frame)
 	for i = 1, 16 do
 		ui.dauTac[i] = dau("Nghen" .. i, "🚦", 20, 18)
 	end
+	-- 4.4 (#127): ⛔ ở cuối các ngõ cụt đã biết
+	ui.dauNgo = {}
+	for i = 1, NgoCut.TONG do
+		ui.dauNgo[i] = dau("NgoCut" .. i, "⛔", 18, 17)
+	end
 	-- mũi tên vị trí (giống chấm GPS bản đồ nhỏ)
 	local toi = Instance.new("Frame")
 	toi.Name = "ToiODay"
@@ -693,6 +700,49 @@ local function veTac()
 	end
 end
 
+-- 4.4 (#127): ngõ cụt đã biết — nét gạch đỏ dọc lòng ngõ + ⛔ ở cuối ngõ (đánh dấu vĩnh viễn, server gửi qua Attribute)
+local khoaNgo: string? = nil
+local function veNgoCut()
+	local chuoi = nguoiChoi:GetAttribute("NgoCutDaBiet")
+	local biet = NgoCut.DocDaBiet(chuoi)
+	local khoa = if typeof(chuoi) == "string" then chuoi else ""
+	if khoa ~= khoaNgo then
+		khoaNgo = khoa
+		local cu = ui.to:FindFirstChild("NgoCut")
+		if cu then
+			cu:Destroy()
+		end
+		local noi = Instance.new("Folder")
+		noi.Name = "NgoCut"
+		noi.Parent = ui.to
+		for _, n in NgoCut.DS do
+			if biet[n.ma] then
+				local ds = TimDuongSP.DiemDoan[n.doan]
+				for k = 1, #ds - 1 do
+					local a, b = ds[k], ds[k + 1]
+					local L = (b - a).Magnitude
+					local so = math.max(1, math.floor(L / 9))
+					for j = 0, so - 1, 2 do -- nét gạch: vẽ 1 khúc, chừa 1 khúc
+						local p1, p2 = a:Lerp(b, j / so), a:Lerp(b, math.min(1, (j + 1) / so))
+						local x1, y1 = px(p1.X, p1.Y)
+						local x2, y2 = px(p2.X, p2.Y)
+						net(noi, x1, y1, x2, y2, 3, Color3.fromRGB(200, 50, 45), 6)
+					end
+				end
+			end
+		end
+	end
+	for i, n in NgoCut.DS do
+		local d = ui.dauNgo[i]
+		if d then
+			d.Visible = biet[n.ma] == true
+			if d.Visible then
+				d.Position = lenKhung(n.cuoi.X, n.cuoi.Y)
+			end
+		end
+	end
+end
+
 local function capNhatBanDo()
 	local c = nc :: NgCanh
 	if not BD.daVe then
@@ -718,6 +768,7 @@ local function capNhatBanDo()
 		veTuyen()
 	end
 	catTuyenDaDi(c.GD.quangDaDi or 0)
+	veNgoCut()
 	if ui.ghimDen.Visible then
 		ui.ghimDen.Position = lenKhung(ui.ghimDen:GetAttribute("X") or 0, ui.ghimDen:GetAttribute("Z") or 0)
 	end

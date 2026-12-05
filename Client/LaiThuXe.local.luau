@@ -1154,6 +1154,11 @@ end
 -- Thuật toán tìm đường nằm ở Shared/TimDuong (dùng chung với server, bước 3.5 #87)
 local TD = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
 local chieuLenDuong = TD.ChieuLenDuong
+-- 4.4 (#127): ngõ cụt. Đơn bị "dính" (server quyết định, gửi kèm mã ngõ) thì lúc đi giao, app tìm đường có thêm
+-- "lối tắt giả" xuyên cuối ngõ → tuyến dẫn vào ngõ; tới ~2/3 ngõ thì báo ⛔ Ngõ cụt, tìm đường khác, server cộng bù giờ.
+-- (để trong bảng GD cho khỏi vượt giới hạn 200 biến local của file)
+GD.NgoCut = require(Shared:WaitForChild("NgoCut") :: ModuleScript) :: any
+GD.ngoBay = nil :: string? -- mã ngõ cụt app đang "tưởng là thông" cho đơn đang giao (nil = tìm đường bình thường)
 
 type DiemTuyen = { p: Vector2, ten: string }
 local tuyen: { DiemTuyen } = {} -- tuyến hiện tại (rỗng = không chỉ đường)
@@ -1167,7 +1172,7 @@ local tuXuLyDen = false -- true: đơn thử tự xử lý lúc tới nơi (khô
 local tgTuyen = 0 -- thời gian dự kiến của tuyến (giây, chưa tính tắc)
 
 local function timDuong(tu: Vector2, den: Vector2, huongXe: Vector2?): boolean
-	local kq = TD.Tim(tu, den, huongXe)
+	local kq = TD.Tim(tu, den, huongXe, if GD.ngoBay then GD.NgoCut.CanhGia({ GD.ngoBay }) else nil)
 	if not kq then
 		return false
 	end
@@ -1406,6 +1411,51 @@ local function benCua(p: Vector2): string?
 	return if cheo > 0 then "phai" else "trai"
 end
 
+-- 4.4 (#127): 2,5 lần / giây xem mình có đang ở phần cuối ngõ cụt không (lái xe hay đi bộ đều tính)
+--   • đơn đang bị dẫn nhầm vào đúng ngõ này: biển ⛔ 3 giây, giọng "Đang tìm đường khác", tìm đường thật (bỏ lối tắt giả);
+--   • ngõ chưa biết: báo server ghi nhớ vĩnh viễn (server kiểm tra lại vị trí, cộng bù giờ nếu đơn bị dẫn nhầm).
+do
+	local daBaoNgo: { [string]: number } = {}
+	local yeuCau = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("DonYeuCau") :: RemoteEvent
+	local function kiemNgoCut()
+		local nv = nguoiChoi.Character
+		local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not hrp then
+			return
+		end
+		local p = Vector2.new(hrp.Position.X, hrp.Position.Z)
+		local ma = GD.NgoCut.OCuoiNgo(p, 2 / 3)
+		if not ma then
+			return
+		end
+		if GD.ngoBay == ma then
+			GD.ngoBay = nil
+			GD.ngoCutDen = os.clock() + 3
+			GD.giong.Noi("tim_lai")
+			GD.ship.Nhac("⛔ Ngõ cụt! Bản đồ app chưa cập nhật · đang tìm đường khác")
+			local den = diemDen
+			if den then
+				timDuong(p, den, Vector2.new(-math.sin(huong), -math.cos(huong)))
+				veTuyenLon()
+			end
+		end
+		local biet = GD.NgoCut.DocDaBiet(nguoiChoi:GetAttribute("NgoCutDaBiet"))
+		if not biet[ma] and os.clock() > (daBaoNgo[ma] or 0) then
+			daBaoNgo[ma] = os.clock() + 5 -- gửi lại sau 5 giây nếu server chưa ghi (vd đứng hơi xa)
+			yeuCau:FireServer("NgoCut", ma)
+		end
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.4)
+			local ok, loi = pcall(kiemNgoCut)
+			if not ok then
+				warn("[NgoCut] " .. tostring(loi))
+			end
+		end
+	end)
+end
+
 local ganCuaDiBo: number? = nil -- đang đỗ gần cửa quán / nhà khách, đi bộ vào được (số studs tới cửa), nil = chưa
 local tgTimLai = 0
 local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
@@ -1413,6 +1463,12 @@ local function capNhatChiDuong(dt: number, gocXoay: number, vMax: number)
 		return
 	end
 	local p = Vector2.new(viTri.X, viTri.Z)
+	if os.clock() < (GD.ngoCutDen or 0) then -- vừa gặp ngõ cụt: biển báo đứng 3 giây
+		muiTenRe.Text = "⛔"
+		chuKhoangCach.Text = "Ngõ cụt"
+		chuHuongDan.Text = "Quay đầu xe · đang tìm đường khác"
+		return
+	end
 	local s, lech = viTriTrenTuyen(p)
 	tgTimLai += dt
 	if lech > 35 and tgTimLai > 1.5 and diemDen then
@@ -1581,6 +1637,7 @@ type Don = {
 	maLoai: string, -- A / B / C (hộp hàng chủ quán ôm sẵn)
 	soMon: number?, iconMon: string?, -- #105: hình + biểu tượng món trên hộp chủ quán ôm
 	tangNha: number?, phongNha: string?, yNha: number?, chanNha: Vector2?, -- #100: giao lên phòng trên tầng nhà tập thể
+	bayNgo: string?, buNgo: number?, -- 4.4 (#127): mã ngõ cụt app dẫn nhầm vào · giây server đã cộng bù
 }
 local don: Don? = nil
 
@@ -1697,6 +1754,7 @@ local function hienDonNo(t: { [string]: any })
 		maLoai = t.maLoai or "A", soMon = t.soMon, iconMon = t.icon,
 		tangNha = t.tang, phongNha = t.phong, yNha = t.yNha,
 		chanNha = if t.chx and t.chz then Vector2.new(t.chx, t.chz) else nil,
+		bayNgo = if typeof(t.bayNgo) == "string" then t.bayNgo else nil,
 	}
 	don = d
 	menu.Visible = false
@@ -1937,6 +1995,9 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 			kyHieuDich = "🏠"
 			GD.moRong, GD.moDen = false, os.clock() + 4 -- đã lấy hàng: mở thẻ 4 giây cho thấy nơi giao
 			GD.cuaDich = d.nhaKhach
+			-- 4.4 (#127): đơn bị dính ngõ cụt (và ngõ đó mình chưa biết) → app tìm đường có "lối tắt giả"
+			local biet = GD.NgoCut.DocDaBiet(nguoiChoi:GetAttribute("NgoCutDaBiet"))
+			GD.ngoBay = if d.bayNgo and not biet[d.bayNgo] then d.bayNgo else nil
 			datDiemDen(d.nhaRa)
 		end
 	elseif loai == "Vach" then
@@ -1968,6 +2029,19 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 				end
 			end)
 		end
+	elseif loai == "NgoMoi" then -- 4.4 (#127): ngõ cụt mới được đánh dấu vĩnh viễn
+		if typeof(b) == "table" then
+			GD.ship.Nhac(string.format("⛔ Đã ghi nhớ: %s là ngõ cụt (%d/%d) · xem trên 🗺 bản đồ", tostring(b.ten), b.so or 0, b.tong or 0))
+		end
+	elseif loai == "BuNgo" then
+		if d and d.id == a and typeof(b) == "table" then
+			d.buNgo = b.giay
+			d.tgChoPhep = b.tgChoPhep
+			GD.moDen = os.clock() + 4 -- mở thẻ đầy đủ 4 giây cho thấy đã cộng giờ
+			GD.ship.Nhac("↩️ App dẫn nhầm vào ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(b.giay))
+		end
+	elseif loai == "HuyHieu" then
+		GD.ship.Nhac("🏅 Huy hiệu mới: " .. tostring(b) .. " · thuộc hết ngõ cụt phố cổ!")
 	elseif loai == "Loi" then
 		if d and (a == "" or d.id == a) then
 			d.choServer = 0
@@ -2177,8 +2251,9 @@ GD.vietChuDon = function(d: Don, diBo: boolean, gan: boolean, quang: number?)
 		elseif ganCua then "\n🚶 Tới vòng sáng trước " .. (if d.trangThai == "toiQuan" then "quán" else "cửa") .. ", giữ nút"
 		elseif diBo then "\n🛵 Lên xe chạy tới " .. (if d.trangThai == "toiQuan" then "quán" else "nơi giao")
 		else ""
-	chuTrangThai.Text = table.concat(phan, " › ") .. string.format('\n<font color="%s">⏱ %s / %s</font>%s%s', mau,
-		DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), vachChu(d), goiY)
+	local chuNgo = if d.buNgo then "\n↩️ Ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(d.buNgo) else "" -- 4.4 (#127)
+	chuTrangThai.Text = table.concat(phan, " › ") .. string.format('\n<font color="%s">⏱ %s / %s</font>%s%s%s', mau,
+		DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), vachChu(d), chuNgo, goiY)
 	-- thẻ thu gọn: 2 dòng (tới đâu · còn bao xa · còn bao lâu); trễ giờ lần đầu thì tự mở thẻ đầy đủ 4 giây
 	local conGio = d.tgChoPhep - daChay
 	if conGio < 0 and not GD.daBaoTre then
@@ -2729,6 +2804,10 @@ local function capNhat(dt: number)
 			if GD.tranTac then
 				tran = math.min(tran, GD.tranTac)
 			end
+			-- 4.5 (#128): mệt (năng lượng < 15: 85% · còn 0: 70% tốc độ tối đa của xe)
+			if GD.heSoMet and GD.heSoMet < 1 then
+				tran = math.min(tran, vMax * GD.heSoMet)
+			end
 			-- va chạm mềm: sát xe / người phía trước thì tự phanh hẳn (không chỉ thả ga)
 			local heSoGiam = THA_GA.heSo
 			if GD.tranVaCham and GD.tranVaCham < tran then
@@ -2740,7 +2819,8 @@ local function capNhat(dt: number)
 			else
 				-- tăng tốc "bốc đầu, êm dần" (#79): mạnh lúc mới nhấn ga, giảm dần khi gần tốc độ tối đa
 				-- (Lì Đòn 0 → 30 km/h ~2,2 giây; trước ~5 giây). tgBoc giữ thứ bậc giữa các xe.
-				vanToc = math.min(tran, vanToc + (vMax / cap.tgBoc) * (1.8 - 1.3 * vanToc / vMax) * ga * dt)
+				-- 4.5 (#128): nước tăng lực Sấm Sét 30 giây tăng tốc ×1,5 (không vượt trần: Ga giới hạn / tối đa của xe)
+				vanToc = math.min(tran, vanToc + (vMax / cap.tgBoc) * (1.8 - 1.3 * vanToc / vMax) * ga * dt * (GD.heSoBoc or 1))
 			end
 		end
 	elseif phanh > 0 then
@@ -3265,7 +3345,17 @@ GD.choXeCu.KhoiTao({
 GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
 -- Ngày / đêm, đèn đường, mưa, dòng giờ dưới bản đồ nhỏ (4.1, #124) + đèn xe tự bật
 ;(require(script.Parent:WaitForChild("NgayDem") :: ModuleScript) :: any).KhoiTao({ gui = gui, phoGanNhat = phoGanNhat })
+-- #129: nút hành động chung (giữ E / nút phụ R) + dòng trạng thái dưới dòng giờ — sau NgayDem để có khung dòng giờ
+;(require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any).KhoiTao(gui)
 ;(require(script.Parent:WaitForChild("DenXe") :: ModuleScript) :: any).KhoiTao()
+-- 4.5 (#128): thanh năng lượng, quán trà đá, ăn tại quán, túi 🎒 (khăn lạnh, Sấm Sét), cụng ly
+;(require(script.Parent:WaitForChild("NangLuong") :: ModuleScript) :: any).KhoiTao({
+	gui = gui,
+	GD = GD,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
 -- 4.2 (#125): tắc đường (giới hạn tốc độ theo tắc, xe máy NPC, va chạm mềm giữa người chơi)
 ;(require(script.Parent:WaitForChild("GiaoThong") :: ModuleScript) :: any).KhoiTao({ gui = gui, GD = GD })
 -- Đi bộ trong nhà tập thể (#106): đi thẳng theo hành lang / vế thang, camera tự ra sau lưng

@@ -137,4 +137,10 @@ C.TANG_HRP_TU, C.TANG_HRP_DEN = 1, 5.5 -- studs: HumanoidRootPart cao hơn mặt
 C.TEN_KHACH = { "Chị Lan", "Anh Tuấn", "Cô Mai", "Bác Hùng", "Em Linh", "Anh Minh", "Chị Hoa", "Chú Bình", "Bạn Nam", "Cô Thảo",
 	"Anh Dũng", "Chị Ngọc", "Bác Hưng", "Em Vy", "Cô Hằng", "Chú Tâm" }
 
+-- ===== 4.4 Ngõ cụt (#41, #52, #127) =====
+C.NGO_CUT_TU_DON = 10 -- người mới: phải giao xong ít nhất 10 đơn mới có thể bị chỉ đường dẫn nhầm vào ngõ cụt
+C.NGO_CUT_CACH_DON = 10 -- tối đa 1 lần dẫn nhầm mỗi 10 đơn
+C.NGO_CUT_LOI_TOI_THIEU = 8 -- giây: tuyến qua "lối tắt" phải nhanh hơn tuyến thật ít nhất ngần này mới tính là dính
+C.NGO_CUT_BU_TU, C.NGO_CUT_BU_DEN = 25, 60 -- giây cộng bù khi bị dẫn nhầm (tính theo quãng vào + ra ngõ)
+C.NGO_CUT_KC_KIEM = 70 -- studs: server chỉ nhận "đã vào ngõ cụt" khi người chơi đứng cách cuối ngõ ≤ ngần này
 return C

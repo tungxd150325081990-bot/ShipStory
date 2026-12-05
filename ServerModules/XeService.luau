@@ -87,6 +87,14 @@ local dangSac: { [Player]: number } = {} -- phiên sạc đang chờ (mã phiên
 type PhienSac = { bd: number, tg: number, thieu: number, gara: boolean }
 local thongTinSac: { [Player]: PhienSac } = {}
 local napMotPhan: (Player, PhienSac) -> boolean -- gán ở phần sạc bên dưới
+-- #130: sạc xong KHÔNG tự rút — xe vẫn cắm tới khi chủ xe rút (bấm Rút sạc / lên xe / dắt xe đi).
+-- Đầy mà để quá 3 phút chưa rút thì tự rút để nhường làn sạc cho người khác (15–20 người / phòng).
+local CHO_RUT = 180 -- giây
+local camXong: { [Player]: number } = {} -- os.clock() lúc sạc xong (xe vẫn cắm sạc)
+local daySac: { [Player]: { Instance } } = {} -- dây sạc đang nối từ trụ sạc vào xe (Beam + 2 Attachment)
+local rutSauSac: (Player, string?, boolean?) -> boolean -- gán ở phần sạc bên dưới
+local goDaySac: (Player) -> () -- gán ở phần sạc bên dưới
+local noiDaySac: (Player, any) -> () -- gán ở phần sạc bên dưới
 type XeDo = { mo: Model, cf: CFrame, maXe: string, mau: string, tgDo: number }
 local xeDo: { [Player]: XeDo } = {} -- xe đang đỗ ngoài đường (mỗi người tối đa 1 xe ngoài đường: hoặc đang lái, hoặc đang đỗ)
 local lanDat: { [Player]: number } = {}
@@ -143,12 +151,18 @@ local function catXe(player: Player)
 end
 
 local function huySac(player: Player, lyDo: string?)
+	if rutSauSac(player, lyDo) then
+		return -- xe đã sạc xong, đang còn cắm → rút dây
+	end
 	if dangSac[player] then
 		dangSac[player] = nil
 		local tt = thongTinSac[player]
 		thongTinSac[player] = nil
+		goDaySac(player)
 		if player.Parent == Players then
 			player:SetAttribute("XeSacDen", nil)
+			player:SetAttribute("XeSacBD", nil)
+			player:SetAttribute("XeSacPin", nil)
 		end
 		-- ô sạc nhà trọ: rút sớm thì vẫn được phần pin đã sạc, trả tiền đúng phần đó
 		if tt and tt.gara and player.Parent == Players and napMotPhan(player, tt) then
@@ -552,6 +566,81 @@ napMotPhan = function(player: Player, tt: PhienSac): boolean
 	return false
 end
 
+-- ===== #130: DÂY SẠC từ trụ sạc vào xe (mọi người đều thấy xe đang cắm sạc) =====
+local truSac: { BasePart } = {} -- trụ sạc trạm (TruSac) + trụ sạc nhà trọ (TruSacGara), tìm 1 lần rồi nhớ
+local function timTruSac(p: Vector3): BasePart?
+	local cu = #truSac == 0
+	for _, t in truSac do
+		if not t.Parent then
+			cu = true -- trạm được dựng lại → tìm lại
+			break
+		end
+	end
+	if cu then
+		table.clear(truSac)
+		for _, d in workspace:GetDescendants() do
+			if d:IsA("BasePart") and (d.Name == "TruSac" or d.Name == "TruSacGara") then
+				table.insert(truSac, d)
+			end
+		end
+	end
+	local tot: BasePart?, kcTot = nil, 40 -- studs: trụ xa hơn 40 thì không nối dây
+	for _, t in truSac do
+		local kc = (Vector3.new(t.Position.X - p.X, 0, t.Position.Z - p.Z)).Magnitude
+		if kc < kcTot then
+			tot, kcTot = t, kc
+		end
+	end
+	return tot
+end
+
+goDaySac = function(player: Player)
+	local ds = daySac[player]
+	daySac[player] = nil
+	if ds then
+		for _, i in ds do
+			i:Destroy()
+		end
+	end
+end
+
+noiDaySac = function(player: Player, x: XeDo)
+	goDaySac(player)
+	local tru = timTruSac(x.cf.Position)
+	local than = x.mo.PrimaryPart or x.mo:FindFirstChildWhichIsA("BasePart", true)
+	if not (tru and than) then
+		return
+	end
+	local xe = x.cf.Position
+	local ngang = Vector3.new(xe.X - tru.Position.X, 0, xe.Z - tru.Position.Z)
+	local huong = if ngang.Magnitude > 0.1 then ngang.Unit else Vector3.xAxis
+	local diemTru = tru.Position + huong * 0.7 + Vector3.new(0, tru.Size.Y / 2 - 1, 0) -- ổ cắm trên thân trụ
+	local diemXe = xe + Vector3.new(0, 2.3, 0) - x.cf.LookVector * 1.2 -- cổng sạc dưới yên xe
+	-- trục X của Attachment chĩa xuống: Beam cong võng xuống giữa như dây thật
+	local xuong = CFrame.fromMatrix(Vector3.zero, Vector3.new(0, -1, 0), Vector3.new(1, 0, 0))
+	local a0 = Instance.new("Attachment")
+	a0.Name = "DaySac_" .. player.UserId
+	a0.Parent = tru
+	a0.WorldCFrame = CFrame.new(diemTru) * xuong
+	local a1 = Instance.new("Attachment")
+	a1.Name = "DaySac"
+	a1.Parent = than
+	a1.WorldCFrame = CFrame.new(diemXe) * xuong
+	local b = Instance.new("Beam")
+	b.Name = "DaySac"
+	b.Attachment0, b.Attachment1 = a0, a1
+	b.Width0, b.Width1 = 0.16, 0.16
+	b.Color = ColorSequence.new(Color3.fromRGB(28, 30, 34))
+	b.Transparency = NumberSequence.new(0)
+	b.LightInfluence = 1
+	b.FaceCamera = true
+	b.Segments = 12
+	local vong = math.clamp((diemXe - diemTru).Magnitude * 0.35, 1, 4)
+	b.CurveSize0, b.CurveSize1 = vong, -vong
+	b.Parent = a0
+	daySac[player] = { b, a0, a1 }
+end
+
 -- Sạc ở trạm (#86): xe ĐỖ trong làn trạm sạc, chủ xe đứng cạnh bấm "Cắm sạc" → 15 giây sau đầy pin.
 -- Trong lúc sạc chủ xe đi lại tự do; lên xe / dắt xe / xe về gara thì rút sạc, không mất tiền.
 -- Ô sạc dưới mái che sân nhà trọ (#115): sạc chậm (đầy từ cạn trong 3 phút), nửa giá; rút sớm thì được phần đã sạc.
@@ -581,7 +670,11 @@ local function batDauSac(player: Player)
 	local phien = os.clock()
 	dangSac[player] = phien
 	thongTinSac[player] = { bd = phien, tg = tg, thieu = thieu, gara = gara }
-	player:SetAttribute("XeSacDen", workspace:GetServerTimeNow() + tg)
+	local bayGio = workspace:GetServerTimeNow()
+	player:SetAttribute("XeSacBD", bayGio) -- #130: client tự tính % pin đang sạc để hiện nhãn trên xe
+	player:SetAttribute("XeSacPin", math.floor(banGhi.Xang + 0.5))
+	player:SetAttribute("XeSacDen", bayGio + tg)
+	noiDaySac(player, x)
 	bao(player, "BatDauSac", { giay = tg, gara = gara })
 	task.delay(tg, function()
 		if dangSac[player] ~= phien then
@@ -590,11 +683,15 @@ local function batDauSac(player: Player)
 		dangSac[player] = nil
 		thongTinSac[player] = nil
 		if player.Parent ~= Players then
+			goDaySac(player)
 			return
 		end
 		player:SetAttribute("XeSacDen", nil)
+		player:SetAttribute("XeSacBD", nil)
+		player:SetAttribute("XeSacPin", nil)
 		local _, bg2, _, nl2 = hoSoXe(player)
 		if xeDo[player] ~= x or not (bg2 and nl2) then
+			goDaySac(player)
 			bao(player, "HuySac")
 			return
 		end
@@ -602,9 +699,29 @@ local function batDauSac(player: Player)
 			then muaNhienLieu(player, bg2, nl2, "SacGara", SAC_GARA.heSoGia)
 			else muaNhienLieu(player, bg2, nl2, "SacPin")
 		if tien then
-			bao(player, "XongSac", { tien = tien, xang = bg2.Xang, gara = gara })
+			-- #130: sạc xong vẫn để cắm, chờ chủ xe quay lại rút (tối đa 3 phút)
+			camXong[player] = os.clock()
+			player:SetAttribute("XeSacDay", math.floor(bg2.Xang + 0.5))
+			bao(player, "XongSac", { tien = tien, xang = bg2.Xang, gara = gara, conCam = true })
+		else
+			goDaySac(player)
 		end
 	end)
+end
+
+-- #130: rút dây khi xe đã sạc xong (chủ xe bấm Rút sạc / lên xe / dắt xe đi / để quá 3 phút / xe về gara)
+rutSauSac = function(player: Player, lyDo: string?, tuRut: boolean?): boolean
+	if not camXong[player] then
+		return false
+	end
+	camXong[player] = nil
+	goDaySac(player)
+	if player.Parent == Players then
+		local pin = player:GetAttribute("XeSacDay")
+		player:SetAttribute("XeSacDay", nil)
+		bao(player, "RutSac", { lyDo = lyDo or "Đã rút sạc", pin = pin, tu = tuRut == true })
+	end
+	return true
 end
 
 -- ========== XE ĐỖ: TÌM XE, DẮT XE LẠI GẦN, TỰ VỀ GARA (#86) ==========
@@ -707,8 +824,13 @@ end
 task.spawn(function()
 	while true do
 		task.wait(5)
+		for player, tg in camXong do
+			if os.clock() - tg > CHO_RUT then
+				rutSauSac(player, "Xe đầy pin để quá 3 phút · đã tự rút sạc nhường chỗ", true)
+			end
+		end
 		for player, x in xeDo do
-			if not dangSac[player] and os.clock() - x.tgDo > XE_DO.veGara then
+			if not dangSac[player] and not camXong[player] and os.clock() - x.tgDo > XE_DO.veGara then
 				veGara(player, "Rời xe lâu")
 			end
 		end
@@ -998,6 +1120,8 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	mauThu[player] = nil
 	laiThu[player] = nil
 	dangSac[player] = nil
+	camXong[player] = nil
+	goDaySac(player)
 	cuuHo[player] = nil
 	lanCuuMienPhi[player] = nil
 	lanThuongDay[player] = nil

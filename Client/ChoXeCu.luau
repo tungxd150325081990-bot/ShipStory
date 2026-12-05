@@ -21,6 +21,7 @@ local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 
 local nguoiChoi = Players.LocalPlayer
 local ChoXeCu = {}
+local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
 
 local GAN_MO = 12 -- studs: đứng gần vạch thế này mới hiện nút
 local XA_DONG = 24 -- đi xa hơn thì tự đóng bảng (chế độ ở chợ)
@@ -535,7 +536,7 @@ local function capNhat(dt: number)
 	local gan = not dangLai and kc <= GAN_MO
 	if gan ~= ganCho then
 		ganCho = gan
-		if gan then
+		if false then -- #129: phím E mở bảng do Client/HanhDong giữ (nút hành động chung)
 			ContextActionService:BindActionAtPriority("ChoXeCu_Mo", function(_, tt: Enum.UserInputState): Enum.ContextActionResult
 				if tt == Enum.UserInputState.Begin and ganCho and not moBang then
 					mo(false)
@@ -547,7 +548,16 @@ local function capNhat(dt: number)
 			ContextActionService:UnbindAction("ChoXeCu_Mo")
 		end
 	end
-	ui.nutMo.Visible = gan and not moBang
+	ui.nutMo.Visible = false
+	if gan and not moBang then
+		HanhDong.Dat("ChoXeCu", "🤝 Bán xe cho Chú Tư", MAU.nau, false, function()
+			if ganCho and not moBang then
+				mo(false)
+			end
+		end, 60, kc)
+	else
+		HanhDong.Dat("ChoXeCu", nil)
+	end
 end
 
 -- ===================== SERVER BÁO =====================

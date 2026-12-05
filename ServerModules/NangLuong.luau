@@ -1,0 +1,582 @@
+--!strict
+-- NangLuong (ModuleScript, ServerStorage/ServerModules) — bước 4.5 (#128): thanh năng lượng, trà đá chém gió,
+-- ăn tại quán, khăn lạnh, nước tăng lực Sấm Sét, cụng ly "1, 2, 3, Dô!". SERVER tính hết, trừ tiền qua EconomyService;
+-- client chỉ gửi ý định. Mọi con số ở Shared/NangLuongChung.
+--   • Tụt: lái xe ~4 / phút (đoạn Tắc / Tắc cứng ×1,2); leo cầu thang −1 mỗi tầng trong nhà tập thể / nhà trọ (bê hàng nặng ×2).
+--   • Đi bộ trên phố, đứng yên, ngồi quán: không tụt. Lưu trong hồ sơ (NangLuong, TuiDo).
+--   • Attribute cho client: NangLuong (số nguyên), TuiKhanLanh, TuiSamSet, SamSetDen, KhanChoDen (giờ server), NgoiQuan.
+-- Remote NangLuong (client → server): ("Ngoi", seat) · ("Uong", "TraDa" | "HuongDuong") · ("DungDay") · ("CungLy")
+--   · ("Mua", "KhanLanh" | "SamSet") · ("Dung", "KhanLanh" | "SamSet") · ("An", soDiem)
+-- Server → client (chỉ hiển thị): ("Nhac", chu) · ("TinDon", chu) · ("CungLy", { userId… }, soQuan) · ("MoiCungLy", ten)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ServerModules = ServerStorage:WaitForChild("ServerModules")
+local N = require(Shared:WaitForChild("NangLuongChung") :: ModuleScript) :: any
+local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
+local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any
+local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any
+local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard") :: ModuleScript) :: any
+local EconomyService = require(ServerModules:WaitForChild("EconomyService") :: ModuleScript) :: any
+local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi") :: ModuleScript) :: any
+local XeService = require(ServerModules:WaitForChild("XeService") :: ModuleScript) :: any
+local OrderService = require(ServerModules:WaitForChild("OrderService") :: ModuleScript) :: any
+local QuanTraDa = require(ServerModules:WaitForChild("QuanTraDa") :: ModuleScript) :: any
+
+local NangLuong = {}
+
+local remote = ReplicatedStorage:WaitForChild("Remotes"):FindFirstChild("NangLuong") :: RemoteEvent?
+if not remote then
+	local r = Instance.new("RemoteEvent")
+	r.Name = "NangLuong"
+	r.Parent = ReplicatedStorage:WaitForChild("Remotes")
+	remote = r
+end
+local R = remote :: RemoteEvent
+
+type TT = {
+	nl: number, tich: number, sanY: number?, uongCon: number, uongToc: number, quan: number?, ghe: Seat?,
+	cungLuc: number, cungCho: number, tacLuc: number, laTac: boolean, khoa: boolean,
+}
+local ds: { [Player]: TT } = {}
+
+local function gui(player: Player, ...: any)
+	R:FireClient(player, ...)
+end
+local function hoSo(player: Player): any
+	return DuLieuNguoiChoi.LayHoSo(player)
+end
+local function hrp(player: Player): BasePart?
+	local nv = player.Character
+	return nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+-- đặt năng lượng (lưu hồ sơ + Attribute số nguyên cho client)
+local function datNL(player: Player, s: TT, nl: number)
+	s.nl = math.clamp(nl, 0, N.TOI_DA)
+	local du = hoSo(player)
+	if du then
+		du.NangLuong = s.nl
+	end
+	local so = math.floor(s.nl + 0.5)
+	if player:GetAttribute("NangLuong") ~= so then
+		player:SetAttribute("NangLuong", so)
+	end
+end
+-- cộng năng lượng (server gọi: ăn, trà, khăn lạnh, đồ ăn bị bom, cụng ly)
+function NangLuong.Cong(player: Player, so: number)
+	local s = ds[player]
+	if s then
+		datNL(player, s, s.nl + so)
+	end
+end
+function NangLuong.Lay(player: Player): number
+	local s = ds[player]
+	return if s then s.nl else N.TOI_DA
+end
+
+local function tui(player: Player): { [string]: number }
+	local du = hoSo(player)
+	if not du then
+		return {}
+	end
+	du.TuiDo = du.TuiDo or { KhanLanh = 0, SamSet = 0 }
+	return du.TuiDo
+end
+local function dayTui(player: Player)
+	local t = tui(player)
+	player:SetAttribute("TuiKhanLanh", t.KhanLanh or 0)
+	player:SetAttribute("TuiSamSet", t.SamSet or 0)
+end
+
+-- ===================== CHỖ ĂN / MUA (gửi cho client vẽ nút) =====================
+-- danh sách điểm: { loai = "an" | "mua", diem, x, y, z, ten, icon, mon, gia, hoi }
+local DIEM_AN_MUA: { [number]: { [string]: any } } = {}
+local function dungDanhSachDiem()
+	local ds2 = {}
+	local function them(loai: string, i: number, vt: Vector3, ten: string, them2: { [string]: any }?)
+		local t: { [string]: any } = { loai = loai, diem = i, x = vt.X, y = vt.Y, z = vt.Z, ten = ten }
+		for k, v in them2 or {} do
+			t[k] = v
+		end
+		table.insert(ds2, t)
+		DIEM_AN_MUA[i * 10 + (if loai == "an" then 1 else 2)] = t
+	end
+	local function oCua(i: number): Vector3?
+		local vt = OrderService.ViTriDiem(i)
+		if not vt then
+			return nil
+		end
+		local kq = workspace:Raycast(Vector3.new(vt.cua.X, 60, vt.cua.Y), Vector3.new(0, -100, 0))
+		return Vector3.new(vt.cua.X, if kq then kq.Position.Y else 4, vt.cua.Y)
+	end
+	for i, b in N.AN_TAI_QUAN do
+		local vt = oCua(i)
+		if vt then
+			them("an", i, vt, OrderService.ViTriDiem(i).ten, { icon = b.icon, mon = b.ten, gia = b.gia, hoi = b.hoi })
+		end
+	end
+	for _, i in N.CHO_MUA do
+		local vt = oCua(i)
+		if vt then
+			them("mua", i, vt, OrderService.ViTriDiem(i).ten)
+		end
+	end
+	for i, q in QuanTraDa.DS do
+		them("mua", i, q.choMua, "Quầy bà chủ · " .. tostring(q.ten))
+	end
+	-- client đọc 1 lần (Attribute chuỗi JSON trên thư mục Remotes, có sẵn ở mọi máy)
+	R:SetAttribute("DiemAnMua", HttpService:JSONEncode(ds2))
+end
+
+-- ===================== TIN ĐỒN QUÁN TRÀ ĐÁ (chỉ giao thông, không bao giờ nói về CSGT — #30) =====================
+local CAU_DON: { [string]: { string } } = {
+	DaoDuong = { "Đang đào đường ở %s đấy, cấm đi luôn. Đi lối khác mà đi!", "Thằng em vừa phải quay đầu ở %s, đào đường chắn hết rồi." },
+	CayDo = { "Vừa nãy cây đổ chắn ngang %s, đừng đi đường ấy.", "Cây to đổ ở %s, công nhân đang cưa, cấm đi đấy." },
+	Ngap = { "Mưa xong %s ngập lút bánh, xe đạp lội khổ lắm.", "%s đang ngập đấy, chạy chậm kẻo tóe nước người ta." },
+	ChoHop = { "Sáng nay chợ họp kín %s, chạy chậm thôi.", "Chợ họp %s đông lắm, đi lối khác cho nhanh." },
+	OtoChetMay = { "Có cái ô tô chết máy ở %s, dồn xe một đoạn dài.", "Ô tô chết máy giữa %s, tránh ra đường khác đi." },
+	BaGac = { "Ba gác đổ hàng ở %s, đang nhặt mãi chưa xong.", "Đi qua %s thấy ba gác đổ hàng, dồn xe lắm." },
+	XeTai = { "Xe tải đỗ bốc hàng ở %s, chiều ấy hơi tắc.", "%s có xe tải đang bốc hàng, chỉ còn một làn." },
+	CaoDiem = { "Ngã tư %s đang giờ cao điểm, tắc dài lắm.", "Giờ này %s tắc cứng, đi ngõ cho nhanh." },
+	TanTruong = { "Trường %s đang tan học, phụ huynh đỗ kín cổng.", "Qua %s chạy chậm thôi, giờ tan trường đông lắm." },
+}
+local CAU_CHUNG = {
+	"Giờ này phố cổ thông thoáng, chạy cho mát!",
+	"Trà đá hôm nay mát lắm, uống thêm cốc nữa không?",
+	"Ship thì cứ đi đúng luật, đội mũ đàng hoàng là yên tâm.",
+	"Đơn nào nhiều đồ dễ vỡ thì phanh nhẹ thôi, hỏng là mất tiền.",
+	"Mấy ngõ cụt phố cổ đi một lần là nhớ cả đời đấy!",
+}
+local function tinDon(): string
+	local gio = DongHo.Gio()
+	local ung: { string } = {}
+	for _, n in TacDuong.DiemNghen() do
+		local mau = CAU_DON[n.loai]
+		if mau and typeof(n.ten) == "string" and n.ten ~= "" then
+			table.insert(ung, string.format(mau[math.random(1, #mau)], n.ten))
+		end
+	end
+	if #ung > 0 and math.random() < 0.85 then
+		local cau = ung[math.random(1, #ung)]
+		return string.upper(string.sub(cau, 1, 1)) .. string.sub(cau, 2) -- "phố …" đầu câu → "Phố …"
+	end
+	if (gio >= 9.3 and gio < 10) or (gio >= 16.3 and gio < 17) then
+		return if gio < 12 then "Sắp trưa rồi, mấy ngã tư lớn bắt đầu tắc đấy. Đi sớm đi!"
+			else "Sắp 5 giờ chiều, đường lớn sắp tắc rồi, tranh thủ mà chạy."
+	end
+	if (gio >= 10.4 and gio < 10.75) or (gio >= 16.4 and gio < 16.75) then
+		return "Sắp tan trường đấy, qua cổng trường nhớ đi chậm."
+	end
+	return CAU_CHUNG[math.random(1, #CAU_CHUNG)]
+end
+
+-- ===================== NGỒI QUÁN TRÀ ĐÁ =====================
+local function dungDay(player: Player, s: TT)
+	local g = s.ghe
+	s.ghe, s.quan, s.uongCon = nil, nil, 0
+	player:SetAttribute("NgoiQuan", nil)
+	local nv = player.Character
+	if nv then
+		nv:SetAttribute("CamCoc", nil)
+		local coc = nv:FindFirstChild("CocTraDa")
+		if coc then
+			coc:Destroy()
+		end
+	end
+	if g then
+		local han = g:FindFirstChild("SeatWeld")
+		if han then
+			han:Destroy()
+		end
+	end
+end
+
+local function camCoc(nv: Model)
+	if nv:FindFirstChild("CocTraDa") then
+		return
+	end
+	local tay = (nv:FindFirstChild("RightHand") or nv:FindFirstChild("Right Arm")) :: BasePart?
+	if not tay then
+		return
+	end
+	local coc = Instance.new("Part")
+	coc.Name = "CocTraDa"
+	coc.Shape = Enum.PartType.Cylinder
+	coc.Size = Vector3.new(0.55, 0.36, 0.36)
+	coc.Color = Color3.fromRGB(150, 95, 45)
+	coc.Transparency = 0.15
+	coc.Material = Enum.Material.SmoothPlastic
+	coc.Massless = true
+	coc.CanCollide = false
+	coc.CanTouch = false
+	coc.CanQuery = false
+	coc.CastShadow = false
+	-- cốc đứng thẳng trong lòng bàn tay
+	local dayTay = if tay.Name == "RightHand" then tay.Size.Y / 2 + 0.05 else tay.Size.Y / 2 - 0.1
+	coc.CFrame = tay.CFrame * CFrame.new(0, -dayTay, -0.15) * CFrame.Angles(0, 0, math.pi / 2)
+	local han = Instance.new("WeldConstraint")
+	han.Part0, han.Part1 = tay, coc
+	han.Parent = coc
+	coc.Parent = nv
+	nv:SetAttribute("CamCoc", true)
+end
+
+local function ngoi(player: Player, s: TT, ghe: any)
+	if typeof(ghe) ~= "Instance" or not ghe:IsA("Seat") or ghe.Occupant then
+		return
+	end
+	local q = ghe:GetAttribute("Quan")
+	if typeof(q) ~= "number" or not QuanTraDa.DS[q] or XeService.DangLai(player) or OrderService.CoDon(player) then
+		if OrderService.CoDon(player) then
+			gui(player, "Nhac", "Đang chạy đơn: giao xong rồi hãy ngồi uống trà nhé")
+		end
+		return
+	end
+	local h = hrp(player)
+	local nv = player.Character
+	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
+	if not h or not hum or hum.Health <= 0 or (h.Position - ghe.Position).Magnitude > 9 then
+		return
+	end
+	if s.ghe then
+		dungDay(player, s)
+	end
+	ghe:Sit(hum)
+	s.ghe, s.quan = ghe, q
+	player:SetAttribute("NgoiQuan", q)
+end
+
+local function uong(player: Player, s: TT, ma: any)
+	local goi = if ma == "TraDa" then N.TRA_DA elseif ma == "HuongDuong" then N.HUONG_DUONG else nil
+	if not goi or not s.ghe or s.khoa then
+		return
+	end
+	if s.uongCon > 0.5 then
+		gui(player, "Nhac", "Uống hết cốc này đã nhé")
+		return
+	end
+	if s.nl >= N.TOI_DA - 0.5 and ma == "TraDa" then
+		gui(player, "Nhac", "Đang khỏe re, chưa cần uống đâu")
+		return
+	end
+	s.khoa = true
+	local ok = EconomyService.TruTien(player, goi.gia, "Quán trà đá: " .. goi.ten)
+	s.khoa = false
+	if not ok then
+		gui(player, "Nhac", "Không đủ tiền · " .. DonVi.DinhDangTien(goi.gia))
+		return
+	end
+	s.uongCon = goi.hoi
+	s.uongToc = goi.hoi / N.GIAY_UONG
+	local nv = player.Character
+	if nv then
+		camCoc(nv)
+	end
+	gui(player, "Nhac", string.format("%s · −%s · đang hồi +%d", goi.ten, DonVi.DinhDangTien(goi.gia), goi.hoi))
+	if ma == "HuongDuong" then
+		task.delay(2.5, function()
+			if s.ghe then
+				gui(player, "TinDon", tinDon())
+			end
+		end)
+	end
+end
+
+-- cụng ly: người bấm trong 5 giây gần nhất, cùng ngồi 1 quán
+local function cungLy(player: Player, s: TT)
+	if not s.ghe or not s.quan then
+		return
+	end
+	local bayGio = os.clock()
+	s.cungLuc = bayGio
+	local nhom: { Player } = {}
+	for p2, s2 in ds do
+		if s2.quan == s.quan and s2.ghe and bayGio - s2.cungLuc <= N.CUNG_LY_CUA_SO then
+			table.insert(nhom, p2)
+		end
+	end
+	if #nhom < 2 then
+		-- mời người cùng quán
+		for p2, s2 in ds do
+			if p2 ~= player and s2.quan == s.quan and s2.ghe then
+				gui(p2, "MoiCungLy", player.DisplayName)
+			end
+		end
+		gui(player, "Nhac", "🥤 Chờ người cùng quán bấm Cụng ly trong 5 giây…")
+		return
+	end
+	local ids = {}
+	for _, p2 in nhom do
+		local s2 = ds[p2]
+		s2.cungLuc = 0 -- xong nhóm này
+		table.insert(ids, p2.UserId)
+		local nv = p2.Character
+		if nv then
+			camCoc(nv)
+			nv:SetAttribute("CungLyDen", workspace:GetServerTimeNow() + 2.6)
+		end
+		if bayGio >= s2.cungCho then
+			s2.cungCho = bayGio + N.CUNG_LY_CHO
+			NangLuong.Cong(p2, N.CUNG_LY_HOI)
+		end
+	end
+	local q = QuanTraDa.DS[s.quan]
+	-- báo cho mọi người ở gần quán (để thấy cả nhóm giơ cốc, nghe "1, 2, 3, Dô!")
+	for _, p3 in Players:GetPlayers() do
+		local h3 = hrp(p3)
+		if h3 and q and (h3.Position - q.F.Position).Magnitude < 150 then
+			gui(p3, "CungLy", ids, s.quan)
+		end
+	end
+end
+
+-- ===================== MUA / DÙNG ĐỒ, ĂN TẠI QUÁN =====================
+local function ganDiem(player: Player, loai: string, i: number, banKinh: number): boolean
+	local t = DIEM_AN_MUA[i * 10 + (if loai == "an" then 1 else 2)]
+	local h = hrp(player)
+	return t ~= nil and h ~= nil and (h.Position - Vector3.new(t.x, t.y, t.z)).Magnitude <= banKinh
+end
+
+local function mua(player: Player, s: TT, ma: any, i: any)
+	local mon = if typeof(ma) == "string" then N.DO[ma] else nil
+	if not mon or typeof(i) ~= "number" or s.khoa then
+		return
+	end
+	-- đứng ở quầy (bà chủ quán trà đá / tạp hóa / siêu thị / 24h) hoặc đang ngồi trong quán trà đá
+	if not (ganDiem(player, "mua", i, 16) or (s.quan == i and s.ghe)) then
+		gui(player, "Nhac", "Ra quầy rồi hãy mua nhé")
+		return
+	end
+	local t = tui(player)
+	if (t[ma] or 0) >= N.TUI_TOI_DA then
+		gui(player, "Nhac", string.format("Túi đầy rồi (tối đa %d %s)", N.TUI_TOI_DA, mon.ten))
+		return
+	end
+	s.khoa = true
+	local ok = EconomyService.TruTien(player, mon.gia, "Mua " .. mon.ten)
+	s.khoa = false
+	if not ok then
+		gui(player, "Nhac", "Không đủ tiền · " .. DonVi.DinhDangTien(mon.gia))
+		return
+	end
+	t[ma] = (t[ma] or 0) + 1
+	dayTui(player)
+	gui(player, "Nhac", string.format("Đã mua %s · −%s · trong túi %d/%d", mon.ten, DonVi.DinhDangTien(mon.gia), t[ma], N.TUI_TOI_DA))
+end
+
+local function dung(player: Player, s: TT, ma: any)
+	local mon = if typeof(ma) == "string" then N.DO[ma] else nil
+	local t = tui(player)
+	if not mon or (t[ma] or 0) <= 0 then
+		return
+	end
+	local bayGio = workspace:GetServerTimeNow()
+	if ma == "KhanLanh" then
+		local cho = player:GetAttribute("KhanChoDen")
+		if typeof(cho) == "number" and bayGio < cho then
+			gui(player, "Nhac", string.format("Khăn lạnh: chờ %d giây nữa", math.ceil(cho - bayGio)))
+			return
+		end
+		t[ma] -= 1
+		player:SetAttribute("KhanChoDen", bayGio + mon.cho)
+		NangLuong.Cong(player, mon.hoi)
+		gui(player, "Nhac", string.format("🧊 Lau mặt mát lạnh · +%d năng lượng", mon.hoi))
+	elseif ma == "SamSet" then
+		local den = player:GetAttribute("SamSetDen")
+		if typeof(den) == "number" and bayGio < den then
+			gui(player, "Nhac", "Đang có tác dụng rồi, uống thêm không nhanh hơn đâu")
+			return
+		end
+		t[ma] -= 1
+		player:SetAttribute("SamSetDen", bayGio + mon.giay)
+		gui(player, "Nhac", string.format("⚡ Sấm Sét: %d giây tăng tốc nhanh gấp rưỡi · hết thì mệt hơn (−%d)", mon.giay, mon.mat))
+	end
+	dayTui(player)
+end
+
+local function an(player: Player, s: TT, i: any)
+	if typeof(i) ~= "number" or s.khoa then
+		return
+	end
+	local b = N.AN_TAI_QUAN[i]
+	if not b or XeService.DangLai(player) or not ganDiem(player, "an", i, 16) then
+		return
+	end
+	if OrderService.CoDon(player) then
+		gui(player, "Nhac", "Đang chạy đơn: giao xong rồi hãy ăn nhé")
+		return
+	end
+	if s.nl >= N.TOI_DA - 0.5 then
+		gui(player, "Nhac", "No căng rồi, để lúc khác ăn")
+		return
+	end
+	s.khoa = true
+	local ok = EconomyService.TruTien(player, b.gia, "Ăn tại quán: " .. b.ten)
+	s.khoa = false
+	if not ok then
+		gui(player, "Nhac", "Không đủ tiền · " .. DonVi.DinhDangTien(b.gia))
+		return
+	end
+	NangLuong.Cong(player, b.hoi)
+	gui(player, "DaAn", { icon = b.icon, ten = b.ten, gia = b.gia, hoi = b.hoi })
+end
+
+local function xuLy(player: Player, lenh: any, a: any, b: any)
+	if not RemoteGuard.LaChuoi(lenh, 12) then
+		return
+	end
+	local s = ds[player]
+	if not s then
+		return
+	end
+	if lenh == "Ngoi" then
+		ngoi(player, s, a)
+	elseif lenh == "Uong" then
+		uong(player, s, a)
+	elseif lenh == "DungDay" then
+		dungDay(player, s)
+	elseif lenh == "CungLy" then
+		cungLy(player, s)
+	elseif lenh == "Mua" then
+		mua(player, s, a, b)
+	elseif lenh == "Dung" then
+		dung(player, s, a)
+	elseif lenh == "An" then
+		an(player, s, a)
+	end
+end
+
+-- ===================== VÒNG TỤT / HỒI (2 lần / giây) =====================
+local thamSoSan = RaycastParams.new()
+thamSoSan.FilterType = Enum.RaycastFilterType.Exclude
+local khuNha = workspace:FindFirstChild("Khu1") and workspace.Khu1:FindFirstChild("Nha")
+local nhaTro = workspace:FindFirstChild("Khu1") and workspace.Khu1:FindFirstChild("NhaTro")
+local function trongNha(p: Instance): boolean
+	return (khuNha ~= nil and p:IsDescendantOf(khuNha)) or (nhaTro ~= nil and p:IsDescendantOf(nhaTro))
+end
+
+local function vong(dt: number)
+	local bayGio = workspace:GetServerTimeNow()
+	for player, s in ds do
+		local h = hrp(player)
+		local nl = s.nl
+		-- đang ngồi quán mà ghế không còn (nhảy khỏi ghế, xe tới đón…) → coi như đứng dậy
+		if s.ghe and s.ghe.Occupant == nil then
+			dungDay(player, s)
+		end
+		if s.ghe and s.uongCon > 0 then
+			local them = math.min(s.uongCon, s.uongToc * dt)
+			s.uongCon -= them
+			nl += them
+		end
+		if h then
+			if XeService.DangLai(player) then
+				if os.clock() - s.tacLuc > 2 then
+					s.tacLuc = os.clock()
+					local ok, muc = pcall(TacDuong.MucTai, h.Position, h.CFrame.LookVector)
+					s.laTac = ok and typeof(muc) == "number" and muc >= 2 and muc <= 3
+				end
+				nl -= N.TUT_MOI_PHUT_LAI / 60 * dt * (if s.laTac then N.TUT_TAC else 1)
+				s.sanY = nil
+			else
+				-- leo cầu thang: chỉ tính độ cao của SÀN dưới chân tăng lên trong nhà tập thể / nhà trọ (nhảy không tính)
+				thamSoSan.FilterDescendantsInstances = { player.Character :: Instance }
+				local kq = workspace:Raycast(h.Position, Vector3.new(0, -8, 0), thamSoSan)
+				if kq then
+					local y = kq.Position.Y
+					if s.sanY and y > s.sanY + 0.2 and trongNha(kq.Instance) then
+						s.tich += y - s.sanY
+						if s.tich >= N.CAO_MOI_TANG then
+							s.tich -= N.CAO_MOI_TANG
+							local nang = player.Character and player.Character:GetAttribute("HangNang")
+							nl -= N.TUT_MOI_TANG * (if nang then 2 else 1)
+						end
+					end
+					s.sanY = y
+				end
+			end
+		end
+		-- Sấm Sét hết tác dụng: mệt hơn
+		local den = player:GetAttribute("SamSetDen")
+		if typeof(den) == "number" and bayGio >= den then
+			player:SetAttribute("SamSetDen", nil)
+			nl -= N.DO.SamSet.mat
+			gui(player, "Nhac", string.format("⚡ Hết tác dụng Sấm Sét · mệt hơn (−%d năng lượng)", N.DO.SamSet.mat))
+		end
+		if nl ~= s.nl then
+			datNL(player, s, nl)
+		end
+	end
+end
+
+-- ===================== KHỞI ĐỘNG =====================
+local function vao(player: Player)
+	task.spawn(function()
+		if not DuLieuNguoiChoi.ChoSanSang(player, 90) then
+			return
+		end
+		local du = hoSo(player)
+		local nl = if du and typeof(du.NangLuong) == "number" then du.NangLuong else N.TOI_DA
+		local s: TT = { nl = nl, tich = 0, sanY = nil, uongCon = 0, uongToc = 0, quan = nil, ghe = nil,
+			cungLuc = 0, cungCho = 0, tacLuc = 0, laTac = false, khoa = false }
+		ds[player] = s
+		datNL(player, s, nl)
+		dayTui(player)
+	end)
+end
+
+function NangLuong.BatDau()
+	QuanTraDa.Dung()
+	dungDanhSachDiem()
+	RemoteGuard.KetNoi(R, { ten = "NangLuong", soLan = 12, trongGiay = 4 }, xuLy)
+	Players.PlayerAdded:Connect(vao)
+	for _, player in Players:GetPlayers() do
+		vao(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		local s = ds[player]
+		if s then
+			dungDay(player, s)
+		end
+		ds[player] = nil
+	end)
+	-- bị bom đơn đồ ăn: "ăn luôn cho đỡ phí" (+20)
+	OrderService.KhiBomAn = function(player: Player)
+		NangLuong.Cong(player, N.BOM_AN_HOI)
+	end
+	local tich = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		tich += dt
+		if tich >= 0.5 then
+			vong(tich)
+			tich = 0
+		end
+	end)
+	-- CHỈ TRONG STUDIO: _NangLuong:Invoke("Dat", userId, so) · ("Xem", userId) · ("TuiDay", userId)
+	if RunService:IsStudio() then
+		local bf = Instance.new("BindableFunction")
+		bf.Name = "_NangLuong"
+		bf.OnInvoke = function(lenh: string, userId: number, so: any): any
+			local player = Players:GetPlayerByUserId(userId)
+			local s = player and ds[player]
+			if not player or not s then
+				return "không có người chơi"
+			end
+			if lenh == "Dat" and typeof(so) == "number" then
+				datNL(player, s, so)
+			elseif lenh == "TuiDay" then
+				local t = tui(player)
+				t.KhanLanh, t.SamSet = N.TUI_TOI_DA, N.TUI_TOI_DA
+				dayTui(player)
+			end
+			return string.format("nl=%.1f quan=%s uong=%.1f tac=%s", s.nl, tostring(s.quan), s.uongCon, tostring(s.laTac))
+		end
+		bf.Parent = ServerStorage
+	end
+end
+
+return NangLuong

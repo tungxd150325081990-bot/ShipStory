@@ -49,6 +49,10 @@ CuaHangXe.BatDau()
 local ChoXeCu = require(ServerModules:WaitForChild("ChoXeCu"))
 ChoXeCu.BatDau()
 
+-- 4.5 (#128): thanh năng lượng, 3 quán trà đá chém gió, ăn tại quán, khăn lạnh, Sấm Sét, cụng ly
+local NangLuong = require(ServerModules:WaitForChild("NangLuong"))
+NangLuong.BatDau()
+
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
 local function kiemTra(ten: string, dung: boolean)

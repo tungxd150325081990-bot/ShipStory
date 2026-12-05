@@ -1672,6 +1672,555 @@ local function kiemTraDai()
 	end
 end
 
+-- ===================== 🧺 CHỢ HỌP: ĐÈN SẠP + NGƯỜI BÁN CỬ ĐỘNG (#126, 05/12) =====================
+-- Đèn treo ở sạp (Tag "DenSap") và vũng sáng dưới sạp ("VungDenSap") bật từ chạng vạng tới 06:10 sáng hoặc khi mưa.
+-- Người bán (Tag "NguoiBanCho", Attribute "GocNgoi"): chỉ máy mình cho cử động, chỉ trong ~22 m quanh camera:
+--   ngồi đung đưa, ngó nghiêng; thỉnh thoảng (10–25 giây) đứng dậy đi vòng ra trước sạp, cúi xếp hàng / chào khách rồi quay về ngồi.
+local function capNhatDenSap()
+	local g = DongHo.Gio()
+	local toi = g >= 17.75 or g < 6.2 or DongHo.DangMua()
+	for _, b in CollectionService:GetTagged("DenSap") do
+		if b:IsA("BasePart") then
+			local muon = if toi then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			if b.Material ~= muon then
+				b.Material = muon
+				b.Color = if toi then Color3.fromRGB(255, 214, 140) else Color3.fromRGB(200, 195, 170)
+			end
+		end
+	end
+	for _, v in CollectionService:GetTagged("VungDenSap") do
+		if v:IsA("BasePart") then
+			local muon = if toi then 0.84 else 1
+			if v.Transparency ~= muon then
+				v.Transparency = muon
+			end
+		end
+	end
+end
+
+type NguoiBanTT = { m: Model, goc: CFrame, cho: number, pha: number, di: boolean, t: number }
+local nguoiBanDs: { [Model]: NguoiBanTT } = {}
+local function themNguoiBan(inst: Instance)
+	if inst:IsA("Model") then
+		local g = inst:GetAttribute("GocNgoi")
+		if typeof(g) == "CFrame" then
+			nguoiBanDs[inst] = { m = inst, goc = g, cho = 4 + math.random() * 16, pha = math.random() * 6, di = false, t = 0 }
+		end
+	end
+end
+-- đường đi vòng ra trước sạp (toạ độ trong khung của người bán: −Z là phía sạp / đường, +X dọc phố)
+-- mỗi mốc: thời điểm (giây), vị trí, hướng nhìn, độ cúi (rad)
+local MOC_DI = {
+	{ 0.0, Vector3.new(0, 0, 0), Vector3.new(0, 0, -1), 0 },
+	{ 0.5, Vector3.new(0, 0.6, 0), Vector3.new(0, 0, -1), 0 },
+	{ 1.7, Vector3.new(2.2, 0.6, 0), Vector3.new(1, 0, 0), 0 },
+	{ 3.6, Vector3.new(2.2, 0.6, -4.6), Vector3.new(0, 0, -1), 0 },
+	{ 4.2, Vector3.new(2.2, 0.6, -4.6), Vector3.new(-2.2, 0, 2), 0 },
+	{ 4.8, Vector3.new(2.2, 0.6, -4.6), Vector3.new(-2.2, 0, 2), 0.45 },
+	{ 6.4, Vector3.new(2.2, 0.6, -4.6), Vector3.new(-2.2, 0, 2), 0.45 },
+	{ 6.9, Vector3.new(2.2, 0.6, -4.6), Vector3.new(0, 0, 1), 0 },
+	{ 8.8, Vector3.new(2.2, 0.6, 0), Vector3.new(0, 0, 1), 0 },
+	{ 10.0, Vector3.new(0, 0.6, 0), Vector3.new(-1, 0, 0), 0 },
+	{ 10.5, Vector3.new(0, 0, 0), Vector3.new(0, 0, -1), 0 },
+}
+local function viTriDi(t: number): (CFrame, boolean)
+	for k = 1, #MOC_DI - 1 do
+		local a, b = MOC_DI[k], MOC_DI[k + 1]
+		if t <= b[1] then
+			local u = math.clamp((t - a[1]) / (b[1] - a[1]), 0, 1)
+			local vt = (a[2] :: Vector3):Lerp(b[2], u)
+			local huong = (a[3] :: Vector3):Lerp(b[3], u)
+			huong = if huong.Magnitude > 0.01 then huong.Unit else Vector3.new(0, 0, -1)
+			local cui = (a[4] :: number) + ((b[4] :: number) - (a[4] :: number)) * u
+			local dangDi = ((b[2] :: Vector3) - (a[2] :: Vector3)).Magnitude > 1
+			return CFrame.lookAt(vt, vt + huong) * CFrame.Angles(-cui, 0, 0), dangDi
+		end
+	end
+	return CFrame.new(), false
+end
+local function chayNguoiBan(dt: number, camP: Vector3)
+	for m, nb in nguoiBanDs do
+		if not m.Parent then
+			nguoiBanDs[m] = nil
+			continue
+		end
+		if (nb.goc.Position - camP).Magnitude > 80 then
+			continue
+		end
+		local cf: CFrame
+		if nb.di then
+			nb.t += dt
+			if nb.t >= MOC_DI[#MOC_DI][1] then
+				nb.di, nb.cho = false, 10 + math.random() * 15
+				cf = nb.goc
+			else
+				local c, dangDi = viTriDi(nb.t)
+				if dangDi then
+					c = CFrame.new(0, math.abs(math.sin(nb.t * 9)) * 0.12, 0) * c -- nhún bước
+				end
+				cf = nb.goc * c
+			end
+		else
+			nb.cho -= dt
+			nb.pha += dt
+			-- ngồi: ngó nghiêng chậm + nhún nhẹ
+			cf = nb.goc * CFrame.Angles(0, math.sin(nb.pha * 0.5) * 0.3, 0) * CFrame.new(0, math.sin(nb.pha * 1.3) * 0.03, 0)
+			if nb.cho <= 0 then
+				nb.di, nb.t = true, 0
+			end
+		end
+		m:PivotTo(cf)
+	end
+end
+
+-- ===================== 🛺 BA GÁC ĐỔ HÀNG: NGƯỜI NHẶT HÀNG BỐC LÊN XE (#126, 05/12) =====================
+-- Server dựng xe ba gác (Tag "BaGacDo", Attribute "GocXe"), 4 món hàng rơi (Attribute "Roi") và người phụ xe "NguoiNhat".
+-- Chỉ máy mình cho cử động, khi camera trong ~30 m: đi tới món gần nhất → cúi nhặt → bê lên → đi về thành xe →
+-- nhấc qua thành, đặt lên thùng → món tiếp theo. Xếp xong thì đứng chằng dây. Đi xa rồi quay lại thì làm lại từ đầu.
+-- Toạ độ trong khung xe (goc): +X sang phải xe, −Z về đầu kéo; thùng xe rộng x −2,2…2,2, mặt thùng cao 1,8.
+type Buoc = { d: number, p0: Vector3, p1: Vector3, y0: number, y1: number, c0: number, c1: number, a0: number, a1: number, cam: number?, dat: number?, di: boolean, tu: CFrame?, toi: CFrame? }
+type BaGacTT = { m: Model, goc: CFrame, n: { [string]: BasePart }, hang: { [number]: BasePart }, goc0: { [number]: CFrame }, buoc: { Buoc }, tong: number, t: number, dang: boolean, xong: { [number]: boolean } }
+local baGacDs: { [Model]: BaGacTT } = {}
+local CHO_XEP = { Vector3.new(1, 0, 3.4), Vector3.new(-1, 0, -0.6), Vector3.new(1, 0, -1.6), Vector3.new(-1, 0, 4.35) }
+local X_DUNG_XEP = -2.95 -- chỗ đứng sát thành trái khi xếp hàng
+local XOAY_PHAI = math.pi / 2 -- yaw nhìn về +X (quay mặt vào thùng xe); yaw = atan2(x, z), xem huongYaw
+
+local function huongYaw(y: number): Vector3
+	return Vector3.new(math.sin(y), 0, math.cos(y))
+end
+local function yawCua(v: Vector3): number
+	return math.atan2(v.X, v.Z)
+end
+local function lerpGoc(a: number, b: number, u: number): number
+	local d = (b - a + math.pi) % (2 * math.pi) - math.pi
+	return a + d * u
+end
+local function muot(u: number): number
+	return u * u * (3 - 2 * u)
+end
+
+-- đặt dáng người: p (chân, khung xe), yaw, cui (gập người), a (góc tay giơ ra trước), pha bước chân → trả về CFrame chỗ 2 bàn tay
+local function datDang(tt: BaGacTT, p: Vector3, yaw: number, cui: number, a: number, pha: number, di: boolean): CFrame
+	local B = tt.goc * CFrame.lookAt(p, p + huongYaw(yaw))
+	local nhun = if di then math.abs(math.sin(pha)) * 0.1 else 0
+	local lac = if di then math.sin(pha) * 0.5 else 0
+	local hong = B * CFrame.new(0, 1.4 + nhun, 0) * CFrame.Angles(-cui, 0, 0)
+	local n = tt.n
+	n.Chan1.CFrame = B * CFrame.new(-0.35, 1.4 + nhun, 0) * CFrame.Angles(lac, 0, 0) * CFrame.new(0, -0.7, 0)
+	n.Chan2.CFrame = B * CFrame.new(0.35, 1.4 + nhun, 0) * CFrame.Angles(-lac, 0, 0) * CFrame.new(0, -0.7, 0)
+	n.Than.CFrame = hong * CFrame.new(0, 0.9, 0)
+	n.Dau.CFrame = hong * CFrame.new(0, 2.3, 0) * CFrame.Angles(math.min(cui, 0.7), 0, 0) -- ngẩng nhẹ khi cúi
+	local vai = hong * CFrame.new(0, 1.6, 0)
+	local aTay = if a < 0.05 and di then lac * 0.6 else a
+	n.Tay1.CFrame = vai * CFrame.new(-0.95, 0, 0) * CFrame.Angles(aTay, 0, 0) * CFrame.new(0, -0.75, 0)
+	n.Tay2.CFrame = vai * CFrame.new(0.95, 0, 0) * CFrame.Angles(if a < 0.05 and di then -aTay else aTay, 0, 0) * CFrame.new(0, -0.75, 0)
+	local tay = vai * CFrame.Angles(a, 0, 0) * CFrame.new(0, -1.5, 0)
+	return CFrame.new(tay.Position) * B.Rotation
+end
+
+local function taoBuocBaGac(tt: BaGacTT)
+	local ds: { Buoc } = {}
+	local p, yaw, cui, a = Vector3.new(-4.2, 0, 3.0), XOAY_PHAI, 1.1, 1.1
+	local function them(d: number, p1: Vector3, y1: number, c1: number, a1: number, cam: number?, di: boolean, dat: number?)
+		table.insert(ds, { d = d, p0 = p, p1 = p1, y0 = yaw, y1 = y1, c0 = cui, c1 = c1, a0 = a, a1 = a1, cam = cam, di = di, dat = dat })
+		p, yaw, cui, a = p1, y1, c1, a1
+	end
+	local function diToi(dich: Vector3, cam: number?, tocDo: number)
+		local v = dich - p
+		if v.Magnitude < 0.3 then
+			return
+		end
+		local yDi = yawCua(v)
+		them(0.35, p, yDi, if cam then 0.1 else 0, a, cam, false)
+		them(math.max(0.5, v.Magnitude / tocDo), dich, yDi, if cam then 0.1 else 0, a, cam, true)
+	end
+	-- thứ tự nhặt: món gần thành xe trước
+	local thuTu: { number } = {}
+	for k in tt.hang do
+		table.insert(thuTu, k)
+	end
+	local loCho = tt.goc:Inverse()
+	table.sort(thuTu, function(x, y)
+		-- món nằm gần thành trái xe (x lớn hơn) nhặt trước
+		return (loCho * tt.goc0[x]).Position.X > (loCho * tt.goc0[y]).Position.X
+	end)
+	for i, k in thuTu do
+		local q = (loCho * tt.goc0[k]).Position
+		local choDung = Vector3.new(q.X - 1.45, 0, q.Z)
+		if i > 1 then
+			diToi(choDung, nil, 4.5)
+		else
+			p = choDung
+		end
+		them(0.3, p, XOAY_PHAI, cui, a, nil, false)
+		them(0.8, p, XOAY_PHAI, 1.1, 1.1, nil, false) -- cúi xuống
+		them(0.6, p, XOAY_PHAI, 1.15, 1.15, nil, false) -- lựa tay ôm hàng
+		them(0.75, p, XOAY_PHAI, 0.12, 1.35, k, false) -- bê lên
+		local slot = CHO_XEP[((i - 1) % #CHO_XEP) + 1]
+		diToi(Vector3.new(X_DUNG_XEP, 0, slot.Z), k, 3.4)
+		them(0.35, p, XOAY_PHAI, 0.12, 1.35, k, false)
+		them(0.6, p, XOAY_PHAI, 0.2, 2.3, k, false) -- nhấc qua thành xe
+		them(0.6, p, XOAY_PHAI, 0.35, 1.7, nil, false, k) -- đặt lên thùng
+		them(0.45, p, XOAY_PHAI, 0.05, 0, nil, false)
+		them(0.7, p, XOAY_PHAI, 0, 0, nil, false) -- phủi tay, thở
+	end
+	-- xếp xong: ra giữa thành xe chằng dây (vòng lặp riêng ở cuối)
+	diToi(Vector3.new(X_DUNG_XEP, 0, 1.2), nil, 4.5)
+	them(0.4, p, XOAY_PHAI, 0.1, 1.6, nil, false)
+	tt.buoc = ds
+	local tong = 0
+	for _, b in ds do
+		tong += b.d
+	end
+	tt.tong = tong
+	-- vị trí cuối của từng món trên thùng
+	for i, k in thuTu do
+		local slot = CHO_XEP[((i - 1) % #CHO_XEP) + 1]
+		local h = tt.hang[k]
+		for _, b in ds do
+			if b.dat == k then
+				b.toi = tt.goc * CFrame.new(slot.X, 1.8 + h.Size.Y / 2, slot.Z)
+			end
+		end
+	end
+end
+
+local function themBaGac(inst: Instance)
+	if not inst:IsA("Model") then
+		return
+	end
+	local g = inst:GetAttribute("GocXe")
+	local nn = inst:FindFirstChild("NguoiNhat")
+	if typeof(g) ~= "CFrame" or not nn then
+		return
+	end
+	local n: { [string]: BasePart } = {}
+	for _, ten in { "Chan1", "Chan2", "Than", "Dau", "Tay1", "Tay2" } do
+		local bp = nn:FindFirstChild(ten)
+		if not (bp and bp:IsA("BasePart")) then
+			return
+		end
+		n[ten] = bp
+	end
+	local hang: { [number]: BasePart } = {}
+	local goc0: { [number]: CFrame } = {}
+	for _, c in inst:GetChildren() do
+		local k = c:GetAttribute("Roi")
+		if c:IsA("BasePart") and typeof(k) == "number" then
+			hang[k] = c
+			goc0[k] = c.CFrame
+		end
+	end
+	local tt: BaGacTT = { m = inst, goc = g, n = n, hang = hang, goc0 = goc0, buoc = {}, tong = 0, t = 0, dang = false, xong = {} }
+	taoBuocBaGac(tt)
+	baGacDs[inst] = tt
+end
+
+local function chayBaGac(dt: number, camP: Vector3)
+	for m, tt in baGacDs do
+		if not m.Parent then
+			baGacDs[m] = nil
+			continue
+		end
+		local gan = (tt.goc.Position - camP).Magnitude < 110
+		if not gan then
+			if tt.dang then
+				-- đi xa: trả hàng về chỗ rơi để lần sau tới gần lại thấy nhặt từ đầu
+				tt.dang, tt.t = false, 0
+				for k, h in tt.hang do
+					h.CFrame = tt.goc0[k]
+				end
+				for _, bc in tt.buoc do
+					bc.tu = nil
+				end
+			end
+			continue
+		end
+		tt.dang = true
+		tt.t += dt
+		local t = tt.t
+		if t >= tt.tong then
+			-- chằng dây: 2 tay kéo lên kéo xuống, người hơi ngả
+			local u = t - tt.tong
+			local cuoi = tt.buoc[#tt.buoc]
+			datDang(tt, cuoi.p1, cuoi.y1, 0.1 + math.sin(u * 4) * 0.08, 1.9 + math.sin(u * 5.2) * 0.45, 0, false)
+			continue
+		end
+		for _, b in tt.buoc do
+			if t <= b.d then
+				local u = math.clamp(t / b.d, 0, 1)
+				local um = if b.di then u else muot(u)
+				local pos = b.p0:Lerp(b.p1, um)
+				local tay = datDang(tt, pos, lerpGoc(b.y0, b.y1, um), b.c0 + (b.c1 - b.c0) * um, b.a0 + (b.a1 - b.a0) * um, (tt.t * 9), b.di)
+				if b.cam then
+					local h = tt.hang[b.cam]
+					if h then
+						h.CFrame = tay
+					end
+				elseif b.dat then
+					local h = tt.hang[b.dat]
+					if h and b.toi then
+						-- lần đầu vào bước đặt: nhớ chỗ đang cầm để trượt mượt xuống thùng
+						if not b.tu then
+							b.tu = h.CFrame
+						end
+						h.CFrame = (b.tu :: CFrame):Lerp(b.toi, um)
+					end
+				end
+				break
+			end
+			t -= b.d
+		end
+	end
+end
+
+-- 🔧 HÀNG VÁ XE VỈA HÈ: thợ + khách chờ cử động (Tag "NguoiDong"; Attribute "Kieu" = "Tho" | "Khach", "GocNgoi")
+-- Người có 2 đùi, 2 cẳng, thân, đầu, 2 tay. Dáng tính theo: H (độ cao hông: 1,1 ghế đẩu · 1,5 ghế nhựa · 2,6 đứng),
+-- cui (gập người), góc 2 tay, lắc chân khi đi, quay đầu. Chỉ máy mình vẽ, trong ~22 m quanh camera.
+type BuocNg = { d: number, p0: Vector3, p1: Vector3, y0: number, y1: number, H0: number, H1: number, c0: number, c1: number, l0: number, l1: number, r0: number, r1: number, di: boolean, rung: number, ngo: number, sam: string? }
+type NguoiTT = { m: Model, G: CFrame, kieu: string, p: { [string]: BasePart }, sam: { BasePart }, chau: CFrame?, dt: BasePart?, buoc: { BuocNg }, tong: number, t: number }
+local nguoiDongDs: { [Model]: NguoiTT } = {}
+
+local function yawTuLook(v: Vector3): number
+	return math.atan2(-v.X, -v.Z) -- yaw 0 = nhìn về −Z của khung ngồi
+end
+
+-- đặt dáng; trả về CFrame giữa 2 bàn tay và CFrame bàn tay phải
+local function dangNguoi(tt: NguoiTT, B: CFrame, H: number, cui: number, aL: number, aR: number, lac: number, dauYaw: number, ds: { BasePart }, cfs: { CFrame }): (CFrame, CFrame)
+	local p = tt.p
+	local R = B.RightVector
+	local function doan(ten: string, a: Vector3, b: Vector3)
+		local bp = p[ten]
+		if bp then
+			table.insert(ds, bp)
+			table.insert(cfs, CFrame.fromMatrix((a + b) / 2, R, (b - a).Unit))
+		end
+	end
+	local dy = 1.3 - H
+	local f = math.sqrt(math.max(0, 1.69 - dy * dy))
+	for k, x in { -0.38, 0.38 } do
+		local xoay = if k == 1 then lac else -lac
+		local hong = B * Vector3.new(x, H, 0)
+		local dui = B:VectorToWorldSpace(CFrame.Angles(xoay, 0, 0) * Vector3.new(0, dy, -f))
+		local goi = hong + dui
+		local cang = B:VectorToWorldSpace(CFrame.Angles(xoay * 0.4, 0, 0) * Vector3.new(0, -1.3, 0))
+		doan("Dui" .. k, hong, goi)
+		doan("Cang" .. k, goi, goi + cang)
+	end
+	local hongCF = B * CFrame.new(0, H, 0) * CFrame.Angles(-cui, 0, 0)
+	local function dat(ten: string, cf: CFrame)
+		local bp = p[ten]
+		if bp then
+			table.insert(ds, bp)
+			table.insert(cfs, cf)
+		end
+	end
+	dat("Than", hongCF * CFrame.new(0, 0.9, 0))
+	local dau = hongCF * CFrame.new(0, 2.3, 0) * CFrame.Angles(math.min(cui, 0.6) * 0.6, dauYaw, 0)
+	dat("Dau", dau)
+	local mu = tt.m:FindFirstChild("Mu")
+	if mu then
+		-- mũ lưỡi trai: 2 khối "Mu" theo đầu
+		local k = 0
+		for _, c in tt.m:GetChildren() do
+			if c.Name == "Mu" and c:IsA("BasePart") then
+				k += 1
+				table.insert(ds, c)
+				table.insert(cfs, if k == 1 then dau * CFrame.new(0, 0.6, 0) else dau * CFrame.new(0, 0.45, -0.7))
+			end
+		end
+	end
+	local vai = hongCF * CFrame.new(0, 1.6, 0)
+	local tayL = vai * CFrame.new(-0.95, 0, 0) * CFrame.Angles(aL, 0, 0)
+	local tayR = vai * CFrame.new(0.95, 0, 0) * CFrame.Angles(aR, 0, 0)
+	dat("Tay1", tayL * CFrame.new(0, -0.7, 0))
+	dat("Tay2", tayR * CFrame.new(0, -0.7, 0))
+	local banL = (tayL * CFrame.new(0, -1.4, 0)).Position
+	local banR = tayR * CFrame.new(0, -1.4, 0)
+	return CFrame.new((banL + banR.Position) / 2) * B.Rotation, banR
+end
+
+local function taoBuocNguoi(tt: NguoiTT, diemPhu: CFrame?)
+	local ds: { BuocNg } = {}
+	local p, yaw, H, c, l, r = Vector3.zero, 0, (tt.m:GetAttribute("CaoHong") :: number?) or 1.2, 0.3, 0.9, 1.2
+	local sam: string? = "chau"
+	local function them(d: number, p1: Vector3, y1: number, H1: number, c1: number, l1: number, r1: number, di: boolean?, rung: number?, ngo: number?)
+		table.insert(ds, { d = d, p0 = p, p1 = p1, y0 = yaw, y1 = y1, H0 = H, H1 = H1, c0 = c, c1 = c1, l0 = l, l1 = l1, r0 = r, r1 = r1, di = di == true, rung = rung or 0, ngo = ngo or 0, sam = sam })
+		p, yaw, H, c, l, r = p1, y1, H1, c1, l1, r1
+	end
+	local Hngoi = H
+	local function diToi(dich: Vector3, yawCuoi: number)
+		local v = dich - p
+		if v.Magnitude > 0.3 then
+			local yd = yawTuLook(v)
+			them(0.4, p, yd, 2.6, 0.05, 0, 0)
+			them(math.max(0.6, v.Magnitude / 3.2), dich, yd, 2.6, 0.05, 0, 0, true)
+		end
+		them(0.4, p, yawCuoi, 2.6, 0.05, 0, 0)
+	end
+	local pPhu, yPhu = Vector3.new(0, 0, -1.5), 0
+	if diemPhu then
+		local lc = tt.G:ToObjectSpace(diemPhu)
+		pPhu, yPhu = Vector3.new(lc.X, 0, lc.Z), yawTuLook(lc.LookVector)
+	end
+	if tt.kieu == "ChuQuanTra" then -- 4.5 (#128): bà chủ quán trà đá ngồi ghế đẩu sau tủ
+		them(4.0, p, 0, Hngoi, 0.15, 0.3, 0.5, false, 0, 0.5) -- ngồi ngó ra đường
+		them(0.6, p, 0, Hngoi, 0.45, 0.4, 1.45)
+		them(2.6, p, 0, Hngoi, 0.45, 0.4, 1.45, false, 0.05) -- cầm ấm rót trà
+		them(0.5, p, 0, Hngoi, 0.15, 0.3, 0.5)
+		for _ = 1, 3 do -- cắn hạt hướng dương
+			them(0.35, p, 0, Hngoi, 0.1, 0.3, 2.5)
+			them(0.6, p, 0, Hngoi, 0.1, 0.3, 2.5)
+			them(0.4, p, 0, Hngoi, 0.1, 0.3, 0.6)
+		end
+		them(3.0, p, 0.35, Hngoi, 0.05, 0.6, 0.6, false, 0.3, 0.4) -- quay sang chém gió, khua tay
+		them(0.6, p, 0, Hngoi, 0.15, 0.3, 0.5)
+	elseif tt.kieu == "KhachTra" then -- khách NPC ngồi ghế nhựa uống trà, cắn hạt, nói chuyện
+		them(3.5 + math.random() * 2, p, 0, Hngoi, 0.2, 0.5, 1.0, false, 0.28, 0.35) -- nói chuyện, khua tay
+		them(0.5, p, 0, Hngoi, 0.1, 0.4, 2.55)
+		them(1.4, p, 0, Hngoi, -0.05, 0.4, 2.55) -- ngửa cổ uống trà
+		them(0.5, p, 0, Hngoi, 0.2, 0.4, 1.0)
+		them(2.5, p, 0.5, Hngoi, 0.1, 0.4, 1.0, false, 0, 0.6) -- quay ra ngó phố
+		for _ = 1, 2 do
+			them(0.35, p, 0, Hngoi, 0.1, 0.3, 2.4)
+			them(0.5, p, 0, Hngoi, 0.1, 0.3, 2.4)
+			them(0.35, p, 0, Hngoi, 0.1, 0.3, 1.0)
+		end
+		them(1.2, p, 0, Hngoi, -0.2, 0.9, 1.1, false, 0.12) -- cười ngả người
+		them(0.5, p, 0, Hngoi, 0.2, 0.5, 1.0)
+	elseif tt.kieu == "Tho" then
+		sam = "tay"
+		them(0.6, p, 0, Hngoi, 0.6, 1.75, 1.75)
+		them(6.0, p, 0, Hngoi, 0.6, 1.75, 1.75, false, 0.18) -- nhúng săm vào chậu, xoay tìm lỗ thủng
+		them(0.6, p, 0, Hngoi, 0.3, 1.3, 1.3)
+		them(1.4, p, 0.25, Hngoi, 0.3, 1.3, 1.3, false, 0.05) -- giơ săm lên soi
+		them(0.5, p, 0, Hngoi, 0.6, 1.7, 1.7)
+		sam = "chau"
+		them(0.4, p, 0, Hngoi, 0.4, 0.2, 0.2)
+		them(0.7, p, 0, 2.6, 0.05, 0, 0) -- đứng dậy
+		local goc0 = p
+		diToi(pPhu, yPhu)
+		them(0.5, p, yPhu, 2.6, 0.25, 0.4, 1.35)
+		them(3.0, p, yPhu, 2.6, 0.25, 0.4, 1.35, false, 0.06) -- cầm dây hơi bơm
+		diToi(goc0, 0)
+		them(0.7, p, 0, Hngoi, 0.2, 0.3, 0.3) -- ngồi xuống
+		them(0.5, p, 0, Hngoi, 0.85, 1.5, 1.5)
+		them(5.0, p, 0, Hngoi, 0.85, 1.5, 1.5, false, 0.3) -- với ra bánh sau ráp săm
+		them(0.6, p, 0, Hngoi, 0.3, 0.6, 0.6)
+		them(1.2, p, 0.3, Hngoi, 0.3, 0.6, 0.6) -- nghỉ tay, ngó ra đường
+		them(0.6, p, 0, Hngoi, 0.6, 1.75, 1.75)
+	else
+		them(0.5, p, 0, Hngoi, 0.3, 0.9, 1.25)
+		them(10 + math.random() * 6, p, 0, Hngoi, 0.3, 0.9, 1.25) -- xem điện thoại
+		them(0.6, p, 0, Hngoi, 0.05, 0.3, 0.6)
+		them(3.0, p, 0, Hngoi, 0.05, 0.3, 0.6, false, 0, 0.7) -- ngẩng lên ngó quanh
+		them(0.6, p, 0, Hngoi, 0.3, 0.9, 1.25)
+		them(7 + math.random() * 5, p, 0, Hngoi, 0.3, 0.9, 1.25)
+		them(0.7, p, 0, 2.6, 0.05, 0.1, 0.5) -- đứng dậy
+		local goc0 = p
+		diToi(pPhu, yPhu)
+		them(0.5, p, yPhu, 2.6, 0.05, 1.1, 1.1)
+		them(4.0, p, yPhu, 2.6, 0.05, 1.1, 1.1, false, 0, 0.35) -- khoanh tay đứng xem thợ làm / xem xe mình
+		diToi(goc0, 0)
+		them(0.7, p, 0, Hngoi, 0.2, 0.6, 0.9) -- ngồi lại
+		them(0.5, p, 0, Hngoi, 0.3, 0.9, 1.25)
+	end
+	tt.buoc = ds
+	local tong = 0
+	for _, b in ds do
+		tong += b.d
+	end
+	tt.tong = tong
+	tt.t = math.random() * tong
+end
+
+local function themNguoiDong(inst: Instance)
+	if not inst:IsA("Model") then
+		return
+	end
+	local G = inst:GetAttribute("GocNgoi")
+	local kieu = inst:GetAttribute("Kieu")
+	if typeof(G) ~= "CFrame" or typeof(kieu) ~= "string" then
+		return
+	end
+	local p: { [string]: BasePart } = {}
+	local sam: { BasePart } = {}
+	for _, c in inst:GetChildren() do
+		if c:IsA("BasePart") then
+			if c.Name == "Sam" then
+				table.insert(sam, c)
+			elseif c.Name ~= "Mu" then
+				p[c.Name] = c
+			end
+		end
+	end
+	local chau = inst:GetAttribute("ChauNuoc")
+	local tt: NguoiTT = { m = inst, G = G, kieu = kieu, p = p, sam = sam, chau = if typeof(chau) == "CFrame" then chau else nil, dt = p.DienThoai or p.CamTay, buoc = {}, tong = 0, t = 0 }
+	local phu = inst:GetAttribute(if kieu == "Tho" then "DiemBom" else "XemXe")
+	taoBuocNguoi(tt, if typeof(phu) == "CFrame" then phu else nil)
+	nguoiDongDs[inst] = tt
+end
+
+local function chayNguoiDong(dt: number, camP: Vector3)
+	local ds: { BasePart } = {}
+	local cfs: { CFrame } = {}
+	for m, tt in nguoiDongDs do
+		if not m.Parent then
+			nguoiDongDs[m] = nil
+			continue
+		end
+		if (tt.G.Position - camP).Magnitude > 80 then
+			continue
+		end
+		tt.t = (tt.t + dt) % tt.tong
+		local t = tt.t
+		for _, b in tt.buoc do
+			if t <= b.d then
+				local u = math.clamp(t / b.d, 0, 1)
+				local um = if b.di then u else u * u * (3 - 2 * u)
+				local pos = b.p0:Lerp(b.p1, um)
+				local yaw = lerpGoc(b.y0, b.y1, um)
+				local B = tt.G * CFrame.new(pos) * CFrame.Angles(0, yaw, 0)
+				local lac = if b.di then math.sin(tt.t * 8) * 0.45 else 0
+				local song = math.sin(tt.t * 7)
+				local aL = b.l0 + (b.l1 - b.l0) * um + song * b.rung
+				local aR = b.r0 + (b.r1 - b.r0) * um - song * b.rung
+				if b.di then
+					aL, aR = -lac * 0.7, lac * 0.7
+				end
+				local H = b.H0 + (b.H1 - b.H0) * um + (if b.di then math.abs(lac) * 0.12 else 0)
+				local giua, banR = dangNguoi(tt, B, H, b.c0 + (b.c1 - b.c0) * um, aL, aR, lac, math.sin(tt.t * 1.1) * b.ngo, ds, cfs)
+				if tt.dt then
+					table.insert(ds, tt.dt)
+					if tt.dt.Name == "CamTay" then -- cốc trà / ấm trà: luôn đứng thẳng trong tay
+						table.insert(cfs, CFrame.new((banR * CFrame.new(0, -0.1, -0.15)).Position) * tt.G.Rotation * CFrame.Angles(0, 0, math.pi / 2))
+					else
+						table.insert(cfs, banR * CFrame.new(0, -0.15, -0.25) * CFrame.Angles(math.rad(-70), 0, 0))
+					end
+				end
+				-- săm: theo tay khi đang nhúng / soi, nằm trong chậu khi làm việc khác
+				if #tt.sam > 0 then
+					local tam = if b.sam == "tay" then giua * CFrame.new(0, -0.15, -0.3) else nil
+					for k, sp in tt.sam do
+						local g = math.rad(k * 45)
+						table.insert(ds, sp)
+						if tam then
+							table.insert(cfs, tam * CFrame.Angles(0, 0, g) * CFrame.new(0.55, 0, 0) * CFrame.Angles(math.pi / 2, 0, 0))
+						elseif tt.chau then
+							table.insert(cfs, tt.chau * CFrame.Angles(0, g, 0) * CFrame.new(0.55, 0, 0))
+						end
+					end
+				end
+				break
+			end
+			t -= b.d
+		end
+	end
+	if #ds > 0 then
+		workspace:BulkMoveTo(ds, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
 -- ===================== KHỞI TẠO =====================
 local daKhoiTao = false
 function GiaoThong.KhoiTao(c: NgCanh)
@@ -1716,6 +2265,23 @@ function GiaoThong.KhoiTao(c: NgCanh)
 	end
 	taoTiengDong()
 	task.defer(napDen)
+	-- người bán chợ họp (mô hình do server dựng, tải về theo StreamingEnabled)
+	for _, m in CollectionService:GetTagged("NguoiBanCho") do
+		themNguoiBan(m)
+	end
+	CollectionService:GetInstanceAddedSignal("NguoiBanCho"):Connect(themNguoiBan)
+	CollectionService:GetInstanceRemovedSignal("NguoiBanCho"):Connect(function(m)
+		nguoiBanDs[m :: Model] = nil
+	end)
+	-- ba gác đổ hàng + người sửa xe thủng lốp
+	for _, m in CollectionService:GetTagged("BaGacDo") do
+		themBaGac(m)
+	end
+	CollectionService:GetInstanceAddedSignal("BaGacDo"):Connect(themBaGac)
+	for _, m in CollectionService:GetTagged("NguoiDong") do
+		themNguoiDong(m)
+	end
+	CollectionService:GetInstanceAddedSignal("NguoiDong"):Connect(themNguoiDong)
 	Players.PlayerRemoving:Connect(function(pl)
 		chanTu[pl], xuyenDen[pl] = nil, nil
 	end)
@@ -1730,6 +2296,11 @@ function GiaoThong.KhoiTao(c: NgCanh)
 		if cam and #giot > 0 then
 			chayNuoc(dt, cam.CFrame.Position)
 		end
+		if cam then
+			chayNguoiBan(dt, cam.CFrame.Position)
+			chayBaGac(dt, cam.CFrame.Position)
+			chayNguoiDong(dt, cam.CFrame.Position)
+		end
 	end)
 	-- việc chậm: giới hạn tắc + đèn + tiếng ồn 4 lần / giây, phân công xe NPC 1 lần / giây, nạp lại đèn tín hiệu 10 giây / lần
 	task.spawn(function()
@@ -1738,6 +2309,7 @@ function GiaoThong.KhoiTao(c: NgCanh)
 			capNhatTran()
 			capNhatDenNpc()
 			capNhatTiengDong()
+			capNhatDenSap()
 			-- đèn vàng nhấp nháy trên rào chắn (4.3): sáng 0,5 giây / tắt 0,5 giây
 			local sang = (dem // 2) % 2 == 0
 			for _, den in CollectionService:GetTagged("DenCanhBao") do

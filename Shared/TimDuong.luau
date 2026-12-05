@@ -17,6 +17,7 @@ export type KetQua = {
 	dai: number, -- tổng chiều dài (studs)
 	giay: number, -- thời gian dự kiến (giây, đã tính tắc nếu Shared/TacDuong đã nạp; chưa tính đèn đỏ)
 	diemDen: Vector2, -- điểm đến đã chiếu lên đường
+	loiGia: string?, -- 4.4 (#127): mã ngõ cụt nếu tuyến đi qua "lối tắt giả" (app tưởng ngõ thông)
 }
 
 local TimDuong = {}
@@ -162,7 +163,17 @@ end
 
 -- ===================== TÌM ĐƯỜNG =====================
 -- tu / den: toạ độ (x, z); huongXe: hướng mũi xe (để phạt quay đầu), nil = đi bộ / không quan tâm
-function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?): KetQua?
+-- canhGia (4.4, #127): các "lối tắt giả" từ cuối ngõ cụt sang phố bên kia (Shared/NgoCut.CanhGia) — chỉ dùng khi
+-- đơn bị dính ngõ cụt; mỗi phần tử { ma, tu, toi, pA, pB, ten, giay }
+local GIA = 1000000 -- mã trạng thái của lối tắt giả: GIA + thứ tự
+function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { any }?): KetQua?
+	local giaRa: { [number]: { number } } = {}
+	if canhGia then
+		for k, g in canhGia do
+			giaRa[g.tu] = giaRa[g.tu] or {}
+			table.insert(giaRa[g.tu], k)
+		end
+	end
 	local dA, sA = chieuLenDuong(tu)
 	local dB, sB, pB = chieuLenDuong(den)
 	local doanA, doanB = BanDo.doan[dA], BanDo.doan[dB]
@@ -235,12 +246,28 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?): KetQua?
 				vaoCuoi[id] = e.cuoiVao
 			end
 		end
+		if canhGia then
+			for _, k in giaRa[n] or {} do
+				local g = canhGia[k]
+				local huongG = (g.pB - g.pA)
+				huongG = if huongG.Magnitude > 0.01 then huongG.Unit else Vector2.new(1, 0)
+				local id = GIA + k
+				local c = best + phatRe(vao, huongG) + g.giay
+				if not chiPhi[id] or c < chiPhi[id] then
+					chiPhi[id] = c
+					truoc[id] = u
+					nutCuoi[id] = g.toi
+					vaoCuoi[id] = huongG
+				end
+			end
+		end
 	end
 	if not totTu then
 		return nil
 	end
 	-- dựng lại tuyến
 	local moi: { DiemTuyen } = {}
+	local loiGia: string? = nil
 	local function them(ds: { Vector2 }, ten: string)
 		for _, p in ds do
 			if #moi == 0 or (moi[#moi].p - p).Magnitude > 0.5 then
@@ -266,6 +293,10 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?): KetQua?
 				them(phanDoan(dA, sA, LA), tenDoan(dA))
 			elseif id == AO_A then
 				them(phanDoan(dA, sA, 0), tenDoan(dA))
+			elseif id >= GIA and canhGia then
+				local g = canhGia[id - GIA]
+				them({ g.pA, g.pB }, g.ten)
+				loiGia = g.ma
 			else
 				local e = dsCanh[id]
 				local L = e.dai
@@ -280,7 +311,7 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?): KetQua?
 	for k = 2, #moi do
 		dai += (moi[k].p - moi[k - 1].p).Magnitude
 	end
-	return { diem = moi, dai = dai, giay = tot, diemDen = pB }
+	return { diem = moi, dai = dai, giay = tot, diemDen = pB, loiGia = loiGia }
 end
 
 return TimDuong
