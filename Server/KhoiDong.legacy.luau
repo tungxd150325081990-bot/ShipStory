@@ -53,6 +53,10 @@ ChoXeCu.BatDau()
 local NangLuong = require(ServerModules:WaitForChild("NangLuong"))
 NangLuong.BatDau()
 
+-- 4.6 (#131): phòng trọ, tiền trọ theo kỳ 60 phút chơi, về phòng ngủ
+local NhaTroService = require(ServerModules:WaitForChild("NhaTroService"))
+NhaTroService.BatDau()
+
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
 local function kiemTra(ten: string, dung: boolean)

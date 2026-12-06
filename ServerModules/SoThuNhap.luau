@@ -33,6 +33,7 @@ local TEN_LY_DO: { [string]: string } = {
 	SacGara = "🔌 Sạc ở gara", -- 3.11 (#113)
 	HoanSacGara = "🔌 Hoàn tiền sạc gara",
 	MuaChoGara = "🏠 Thêm chỗ gara",
+	TienTro = "🏠 Tiền trọ", -- 4.6 (#131): tính vào "chi khác" của lần chơi
 }
 -- Nhóm chi phí xe (trừ vào "thực nhận")
 local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true, SacGara = true, HoanSacGara = true }

@@ -17,6 +17,7 @@ local KinhNghiem = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 
 local nguoiChoi = Players.LocalPlayer
 local ThuNhap = {}
+ThuNhap.cuon = nil :: ScrollingFrame? -- #131: khung cuộn của tab (Client/NhaTro gắn thẻ tiền trọ)
 
 local MAU = {
 	the = Color3.fromRGB(30, 33, 42),
@@ -153,7 +154,7 @@ end
 local function ve()
 	local cuon = ui.cuon :: ScrollingFrame
 	for _, c in cuon:GetChildren() do
-		if not c:IsA("UIListLayout") and not c:IsA("UIPadding") then
+		if not c:IsA("UIListLayout") and not c:IsA("UIPadding") and c.Name ~= "TheTro" then -- #131: thẻ tiền trọ do Client/NhaTro giữ
 			c:Destroy()
 		end
 	end
@@ -456,6 +457,7 @@ function ThuNhap.KhoiTao(trang: Frame, gui: ScreenGui)
 	dem.PaddingBottom = UDim.new(0, 8)
 	dem.Parent = cuon
 	ui.cuon = cuon
+	ThuNhap.cuon = cuon -- #131: Client/NhaTro gắn thẻ tiền trọ lên đầu tab
 	taoTing(gui)
 	ve()
 

@@ -328,6 +328,10 @@ local function veDiem(lop: Frame)
 			table.insert(BD.diem, { b = b, x = d[6], z = d[7] })
 			b.Activated:Connect(function()
 				ui.thongTin.Text = string.format("%s %s · %s", ky, tostring(d[3]), tostring(d[12] or ""))
+				local phong = nguoiChoi:GetAttribute("Phong") -- #131: chạm 🏠 nhà trọ thì ghi luôn phòng của mình
+				if ky == "🏠" and typeof(phong) == "number" then
+					ui.thongTin.Text ..= string.format(" · 🚪 Phòng của bạn: %d (tầng %d)", phong, phong // 100)
+				end
 				ui.thongTin.Visible = true
 			end)
 		end

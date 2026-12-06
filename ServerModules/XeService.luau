@@ -95,6 +95,7 @@ local daySac: { [Player]: { Instance } } = {} -- dây sạc đang nối từ tr�
 local rutSauSac: (Player, string?, boolean?) -> boolean -- gán ở phần sạc bên dưới
 local goDaySac: (Player) -> () -- gán ở phần sạc bên dưới
 local noiDaySac: (Player, any) -> () -- gán ở phần sạc bên dưới
+local xongSac: (Player, number, any, boolean) -> () -- gán ở phần sạc bên dưới
 type XeDo = { mo: Model, cf: CFrame, maXe: string, mau: string, tgDo: number }
 local xeDo: { [Player]: XeDo } = {} -- xe đang đỗ ngoài đường (mỗi người tối đa 1 xe ngoài đường: hoặc đang lái, hoặc đang đỗ)
 local lanDat: { [Player]: number } = {}
@@ -677,36 +678,61 @@ local function batDauSac(player: Player)
 	noiDaySac(player, x)
 	bao(player, "BatDauSac", { giay = tg, gara = gara })
 	task.delay(tg, function()
-		if dangSac[player] ~= phien then
-			return -- đã rút sạc
-		end
-		dangSac[player] = nil
-		thongTinSac[player] = nil
-		if player.Parent ~= Players then
-			goDaySac(player)
-			return
-		end
-		player:SetAttribute("XeSacDen", nil)
-		player:SetAttribute("XeSacBD", nil)
-		player:SetAttribute("XeSacPin", nil)
-		local _, bg2, _, nl2 = hoSoXe(player)
-		if xeDo[player] ~= x or not (bg2 and nl2) then
-			goDaySac(player)
-			bao(player, "HuySac")
-			return
-		end
-		local tien = if gara
-			then muaNhienLieu(player, bg2, nl2, "SacGara", SAC_GARA.heSoGia)
-			else muaNhienLieu(player, bg2, nl2, "SacPin")
-		if tien then
-			-- #130: sạc xong vẫn để cắm, chờ chủ xe quay lại rút (tối đa 3 phút)
-			camXong[player] = os.clock()
-			player:SetAttribute("XeSacDay", math.floor(bg2.Xang + 0.5))
-			bao(player, "XongSac", { tien = tien, xang = bg2.Xang, gara = gara, conCam = true })
-		else
-			goDaySac(player)
-		end
+		xongSac(player, phien, x, gara)
 	end)
+end
+
+-- Sạc xong (hết giờ, hoặc ngủ ở phòng trọ khi xe đang cắm ô sạc nhà trọ — #131 "sạc qua đêm")
+xongSac = function(player: Player, phien: number, x: any, gara: boolean)
+	if dangSac[player] ~= phien then
+		return -- đã rút sạc
+	end
+	dangSac[player] = nil
+	thongTinSac[player] = nil
+	if player.Parent ~= Players then
+		goDaySac(player)
+		return
+	end
+	player:SetAttribute("XeSacDen", nil)
+	player:SetAttribute("XeSacBD", nil)
+	player:SetAttribute("XeSacPin", nil)
+	local _, bg2, _, nl2 = hoSoXe(player)
+	if xeDo[player] ~= x or not (bg2 and nl2) then
+		goDaySac(player)
+		bao(player, "HuySac")
+		return
+	end
+	local tien = if gara
+		then muaNhienLieu(player, bg2, nl2, "SacGara", SAC_GARA.heSoGia)
+		else muaNhienLieu(player, bg2, nl2, "SacPin")
+	if tien then
+		-- #130: sạc xong vẫn để cắm, chờ chủ xe quay lại rút (tối đa 3 phút)
+		camXong[player] = os.clock()
+		player:SetAttribute("XeSacDay", math.floor(bg2.Xang + 0.5))
+		bao(player, "XongSac", { tien = tien, xang = bg2.Xang, gara = gara, conCam = true })
+	else
+		goDaySac(player)
+	end
+end
+
+-- #131: ngủ ở phòng trọ → xe điện đang cắm ở ô sạc nhà trọ (hoặc đang sạc trong gara) sạc đầy luôn; vẫn trả tiền sạc như thường
+function XeService.SacQuaDem(player: Player): boolean
+	local co = false
+	local tt = thongTinSac[player]
+	if dangSac[player] and tt and tt.gara then
+		xongSac(player, dangSac[player], xeDo[player], true)
+		co = true
+	end
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	if du then
+		for _, xe in du.Xe do
+			if xe.SacGara then
+				xe.SacGara.bd = du.DongHo.TgChoi - SAC_GARA.giay - 1 -- tiến độ = 100%
+				co = true
+			end
+		end
+	end
+	return co
 end
 
 -- #130: rút dây khi xe đã sạc xong (chủ xe bấm Rút sạc / lên xe / dắt xe đi / để quá 3 phút / xe về gara)

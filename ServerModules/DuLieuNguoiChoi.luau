@@ -96,6 +96,10 @@ export type HoSo = {
 	-- 4.5 (#128): thanh năng lượng 0–100 (NangLuong ghi) + túi đồ mang theo (mỗi loại tối đa 3)
 	NangLuong: number,
 	TuiDo: { KhanLanh: number, SamSet: number },
+	-- 4.6 (#131, NhaTroService ghi): tiền trọ theo kỳ 60 phút chơi + ngủ + phòng quen. Cách tính ở Shared/NhaTroChung.
+	--   MocBD: TgChoi lúc bắt đầu kỳ 0 (−1 = chưa khởi tạo); DaDong: kỳ cao nhất đã đóng (kỳ 0 miễn phí);
+	--   DaNguKy: kỳ đã ngủ gần nhất; PhongQuen: số phòng lần trước; DaChao: đã nhận tin chào của cô chủ trọ
+	Tro: { MocBD: number, DaDong: number, DaNguKy: number, PhongQuen: number, DaChao: boolean },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -120,6 +124,7 @@ local MAU_HO_SO: HoSo = {
 	ViPham = { Tong = 0, BiMoiRa = 0, LanCuoi = 0, LyDoCuoi = "" },
 	NangLuong = 100,
 	TuiDo = { KhanLanh = 0, SamSet = 0 },
+	Tro = { MocBD = -1, DaDong = 0, DaNguKy = -1, PhongQuen = 0, DaChao = false },
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)
@@ -156,6 +161,11 @@ local function nangCapHoSo(du: HoSo)
 	end
 	-- 3.11 (#113): cấp shipper luôn suy ra từ tổng EXP
 	du.CapShipper = (KinhNghiem.TuTong(du.EXP))
+	-- 4.6 (#131): kỳ trọ đầu tiên bắt đầu từ lúc có tính năng (người cũ không bị tính nợ các giờ đã chơi trước đó)
+	if typeof(du.Tro) == "table" and (typeof(du.Tro.MocBD) ~= "number" or du.Tro.MocBD < 0) then
+		du.Tro.MocBD = du.DongHo.TgChoi
+		du.Tro.DaDong = 0
+	end
 	-- if du.PhienBan < 2 then ... du.PhienBan = 2 end
 end
 

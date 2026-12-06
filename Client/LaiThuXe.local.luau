@@ -3356,6 +3356,13 @@ GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
 		return dangLai
 	end,
 })
+-- 4.6 (#131): phòng trọ (viền cửa phòng mình), tiền trọ (quầy / chuyển khoản trong 📱), về phòng ngủ
+;(require(script.Parent:WaitForChild("NhaTro") :: ModuleScript) :: any).KhoiTao({
+	gui = gui,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
 -- 4.2 (#125): tắc đường (giới hạn tốc độ theo tắc, xe máy NPC, va chạm mềm giữa người chơi)
 ;(require(script.Parent:WaitForChild("GiaoThong") :: ModuleScript) :: any).KhoiTao({ gui = gui, GD = GD })
 -- Đi bộ trong nhà tập thể (#106): đi thẳng theo hành lang / vế thang, camera tự ra sau lưng
