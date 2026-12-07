@@ -29,6 +29,7 @@ local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local ThongSoXe = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ThongSoXe"))
 local TramXang = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TramXang"))
 local GiamSat = require(ServerModules:WaitForChild("GiamSat")) -- 3.13 (#123): miễn kiểm tra khi game tự đưa người đi
+local SX = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SuaXeChung")) :: any -- 4.7 (#132): độ bền, thủng xăm
 
 local XeService = {}
 
@@ -97,6 +98,10 @@ local goDaySac: (Player) -> () -- gán ở phần sạc bên dưới
 local noiDaySac: (Player, any) -> () -- gán ở phần sạc bên dưới
 local xongSac: (Player, number, any, boolean) -> () -- gán ở phần sạc bên dưới
 type XeDo = { mo: Model, cf: CFrame, maXe: string, mau: string, tgDo: number }
+local lanThung: { [Player]: number } = {} -- 4.7 (#132): os.clock() lần thủng xăm gần nhất
+local lanDam: { [Player]: number } = {} -- 4.7: lần đâm mạnh gần nhất (mất 1% độ bền, tối đa 1 lần / 3 giây)
+XeService.KhiThungXam = nil :: ((Player) -> ())? -- SuaXeService gắn: cộng bù thời gian cho đơn đang chạy
+XeService.KhiDungXe = nil :: ((Player, Model) -> ())? -- 4.8 (#134) DoShipperService gắn: dây chằng, túi giữ nhiệt, mũ treo tay lái
 local xeDo: { [Player]: XeDo } = {} -- xe đang đỗ ngoài đường (mỗi người tối đa 1 xe ngoài đường: hoặc đang lái, hoặc đang đỗ)
 local lanDat: { [Player]: number } = {}
 local lanTim: { [Player]: number } = {}
@@ -302,6 +307,14 @@ local function lenXe(player: Player)
 	local _, yaw, _ = hrp.CFrame:ToOrientation()
 	local goc = CFrame.new(hrp.Position - Vector3.new(0, caoHRP, 0)) * CFrame.Angles(0, yaw, 0)
 	local mo = KhungXe.Dung(ts.ma, ts.khung, ThongSoXe.MauSon(ts), if lt then "LÁI THỬ" else banGhi.BienSo)
+	-- 4.8 (#134): trang trí theo đồ shipper (thêm khối vào mô hình TRƯỚC khi hàn để khối mới cũng được hàn theo xe)
+	local khiDung = XeService.KhiDungXe
+	if khiDung and not lt then
+		local ok, loi = pcall(khiDung, player, mo)
+		if not ok then
+			warn("[XeService] KhiDungXe lỗi: " .. tostring(loi))
+		end
+	end
 	-- Hàn bằng Weld với độ lệch tính theo HumanoidRootPart (không theo vị trí hiện tại trên server):
 	-- vị trí nhân vật trên server trễ hơn máy người lái một chút, dùng độ lệch cố định thì xe luôn nằm đúng dưới người.
 	local duoiNguoi = CFrame.new(0, -caoHRP, 0)
@@ -393,6 +406,7 @@ task.spawn(function()
 						local banGhi = du.Xe[d.maXe]
 						if banGhi then
 							banGhi.Km += km
+							XeService._haoMon(player, du, banGhi, ts, km) -- 4.7 (#132): độ bền + thủng xăm
 							-- trừ xăng / pin theo km thật (hết xăng đang dắt / được đẩy thì không trừ nữa)
 							local nl = ThongSoXe.NhienLieu(ts)
 							if nl.coTon and banGhi.Xang > 0 then
@@ -441,7 +455,89 @@ function XeService._tocDoChoPhep(player: Player, d: DangLai, ts: ThongSoXe.MauXe
 	if dangDay[player] then
 		toc = math.min(toc, TOC_DAY)
 	end
+	if banGhi and banGhi.ThungXam then
+		toc = math.min(toc, SX.TOC_THUNG) -- 4.7 (#132): thủng xăm chỉ lết được 10 km/h
+	end
 	return toc
+end
+
+-- ========== ĐỘ BỀN + THỦNG XĂM (4.7, #132) ==========
+-- Gọi mỗi giây khi đang lái (đã có km thật do server đo). Lái thử không vào đây.
+function XeService._haoMon(player: Player, du: any, banGhi: any, ts: any, km: number)
+	if SX.CoHaoMon(ts.gia) then
+		local truoc = banGhi.DoBen or 100
+		banGhi.DoBen = math.max(SX.BEN_TOI_THIEU, truoc - km / SX.KM_MOI_PHAN * SX.HeSoHao(ts.ben))
+		if truoc >= SX.BEN_THAP and banGhi.DoBen < SX.BEN_THAP then
+			bao(player, "BenThap", { ben = math.floor(banGhi.DoBen) })
+		end
+	end
+	if banGhi.ThungXam or (du.DongHo.TgChoi or 0) < SX.KHONG_THUNG_DAU then
+		return
+	end
+	if os.clock() - (lanThung[player] or -1e9) < SX.CACH_THUNG then
+		return
+	end
+	local p = km / SX.KM_MOI_LAN_THUNG * (if (banGhi.DoBen or 100) < SX.BEN_THAP then 2 else 1)
+	if math.random() < p then
+		XeService.LamThung(player, banGhi)
+	end
+end
+function XeService.LamThung(player: Player, banGhi: any)
+	banGhi.ThungXam = true
+	lanThung[player] = os.clock()
+	XeService._capNhatXang(player)
+	bao(player, "ThungXam", {})
+	local f = XeService.KhiThungXam
+	if f then
+		task.spawn(f, player)
+	end
+end
+-- client báo đâm mạnh (đâm tường / ô tô khi > 25 km/h). Chỉ làm GIẢM độ bền của chính mình nên không cần tin tuyệt đối;
+-- vẫn kiểm tra đang lái thật + tốc độ server đo + tối đa 1 lần / 3 giây
+local function damManh(player: Player)
+	local d = dangLai[player]
+	if not d or d.laiThu or os.clock() - (lanDam[player] or -1e9) < SX.DAM_MANH_CACH then
+		return
+	end
+	if (d.tocDo or 0) < SX.DAM_MANH_KMH / 3.6 / 0.28 * 0.5 then
+		return -- server không thấy xe đang chạy nhanh (lệch 1 chu kỳ đo nên chỉ đòi một nửa)
+	end
+	local du, banGhi, ts = hoSoXe(player)
+	if not (du and banGhi and ts) or not SX.CoHaoMon(ts.gia) then
+		return
+	end
+	lanDam[player] = os.clock()
+	banGhi.DoBen = math.max(SX.BEN_TOI_THIEU, (banGhi.DoBen or 100) - SX.DAM_MANH_MAT * SX.HeSoHao(ts.ben))
+	XeService._capNhatXang(player)
+end
+-- xe đang ở ngoài (đang lái / đang đỗ): hồ sơ, bản ghi xe, thông số
+function XeService.XeNgoaiDuong(player: Player): (any, any, any)
+	local du, banGhi, ts = hoSoXe(player)
+	return du, banGhi, ts
+end
+-- vị trí xe đang ở ngoài (đang lái: chỗ người; đang đỗ: chỗ xe)
+function XeService.ViTriXe(player: Player): Vector3?
+	if dangLai[player] then
+		local nv = player.Character
+		local h = nv and nv:FindFirstChild("HumanoidRootPart")
+		return if h and h:IsA("BasePart") then h.Position else nil
+	end
+	local x = xeDo[player]
+	return if x then x.cf.Position else nil
+end
+-- 4.8 (#134): mô hình xe đang ở ngoài (đang lái: hàn dưới người; đang đỗ: neo tại chỗ), nil nếu xe trong gara
+function XeService.MoHinhXe(player: Player): Model?
+	local d = dangLai[player]
+	if d then
+		return if d.laiThu then nil else d.mo
+	end
+	local x = xeDo[player]
+	return if x then x.mo else nil
+end
+-- km/h server đo được lúc này (đang lái), 0 nếu không lái
+function XeService.TocDo(player: Player): number
+	local d = dangLai[player]
+	return if d then (d.tocDo or 0) * 0.28 * 3.6 else 0
 end
 
 -- chép mức xăng ra Attribute cho client
@@ -451,6 +547,9 @@ function XeService._capNhatXang(player: Player)
 		return
 	end
 	player:SetAttribute("Xang", math.floor(banGhi.Xang * 10 + 0.5) / 10)
+	player:SetAttribute("DoBen", math.floor((banGhi.DoBen or 100) * 10) / 10) -- 4.7 (#132)
+	player:SetAttribute("ThungXam", banGhi.ThungXam == true)
+	player:SetAttribute("GiaSuaXe", if SX.CoHaoMon(ts.gia) then SX.GiaSua(banGhi.GiaMua, banGhi.DoBen or 100) else 0)
 	local het = dangLai[player] ~= nil and laHetXang(ts, nl, banGhi) -- chỉ "hết xăng" khi đang lái (để người khác đẩy giúp)
 	if player:GetAttribute("HetXang") ~= het then
 		player:SetAttribute("HetXang", het)
@@ -1085,6 +1184,19 @@ RemoteGuard.KetNoi(remote :: RemoteEvent, { ten = "XeYeuCau", soLan = 12, trongG
 		batDauDay(player, thamSo)
 	elseif lenh == "ThoiDay" then
 		XeService._ketThucDayCua(player, "Thôi đẩy")
+	elseif lenh == "DamManh" then
+		damManh(player) -- 4.7 (#132)
+	elseif lenh == "ThuThungXam" and laCongCuThu(player) then
+		local _, banGhi = hoSoXe(player)
+		if banGhi then
+			XeService.LamThung(player, banGhi)
+		end
+	elseif lenh == "DatBenThu" and laCongCuThu(player) then
+		local _, banGhi = hoSoXe(player)
+		if banGhi and typeof(thamSo) == "number" and thamSo == thamSo then
+			banGhi.DoBen = math.clamp(thamSo, SX.BEN_TOI_THIEU, 100)
+			XeService._capNhatXang(player)
+		end
 	elseif lenh == "DatXangThu" and laCongCuThu(player) then
 		-- công cụ thử: đặt mức xăng (0–100) cho xe đang dùng
 		local _, banGhi = hoSoXe(player)
@@ -1147,6 +1259,8 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	laiThu[player] = nil
 	dangSac[player] = nil
 	camXong[player] = nil
+	lanThung[player] = nil
+	lanDam[player] = nil
 	goDaySac(player)
 	cuuHo[player] = nil
 	lanCuuMienPhi[player] = nil

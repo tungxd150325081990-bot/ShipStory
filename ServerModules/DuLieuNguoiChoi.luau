@@ -51,6 +51,7 @@ export type XeBanGhi = {
 	DaMacCa: boolean?, -- 3.11 phần 2: đã mặc cả ở Chợ xe cũ chưa (mỗi xe 1 lần)
 	-- 3.12 (#122): đang đeo biển mua trong KhoBien thì BienSo = biển mua, còn biển ngẫu nhiên gốc cất ở đây (nil = đang đeo biển gốc)
 	BienGoc: string?,
+	ThungXam: boolean?, -- 4.7 (#132): xe đang thủng xăm (chỉ lết 10 km/h tới khi vá); lưu cả khi thoát game
 }
 
 export type HoSo = {
@@ -100,6 +101,9 @@ export type HoSo = {
 	--   MocBD: TgChoi lúc bắt đầu kỳ 0 (−1 = chưa khởi tạo); DaDong: kỳ cao nhất đã đóng (kỳ 0 miễn phí);
 	--   DaNguKy: kỳ đã ngủ gần nhất; PhongQuen: số phòng lần trước; DaChao: đã nhận tin chào của cô chủ trọ
 	Tro: { MocBD: number, DaDong: number, DaNguKy: number, PhongQuen: number, DaChao: boolean },
+	-- 4.8 (#134, DoShipperService ghi): mũ bảo hiểm (không hao mòn; Mu = danh sách mã màu đã có, MuDung = mũ đang dùng,
+	--   DoiMu = đang đội) + số lượt còn lại của túi giữ nhiệt / dây chằng / bộ đồ đi mưa. Mọi con số ở Shared/DoShipperChung.
+	DoShipper: { Mu: { string }, MuDung: string, DoiMu: boolean, TuiNhiet: number, DayChang: number, AoMua: number },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -125,6 +129,7 @@ local MAU_HO_SO: HoSo = {
 	NangLuong = 100,
 	TuiDo = { KhanLanh = 0, SamSet = 0 },
 	Tro = { MocBD = -1, DaDong = 0, DaNguKy = -1, PhongQuen = 0, DaChao = false },
+	DoShipper = { Mu = { "Trang" }, MuDung = "Trang", DoiMu = false, TuiNhiet = 0, DayChang = 0, AoMua = 0 }, -- tặng mũ trắng
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)

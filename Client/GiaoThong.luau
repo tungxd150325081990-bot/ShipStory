@@ -2223,7 +2223,62 @@ end
 
 -- ===================== KHỞI TẠO =====================
 local daKhoiTao = false
+-- 4.7 (#133): khối ô tô / buýt NPC có chắn đường xe mình không? Dò như Blockcast phía trước xe (hộp bản thân nới ra `nua`
+-- studs mỗi bên). Đã chồng sẵn lên nhau thì bỏ qua để xe không bao giờ kẹt trong ô tô (ô tô NPC đi xuyên qua mình được).
+-- Trả về (quãng đi được tới lúc chạm, xe NPC) hoặc nil.
+local function quaKhe(p: number, d: number, h: number, vao: number, ra: number): (number, number)
+	if math.abs(d) < 1e-6 then
+		if math.abs(p) >= h then
+			return 1, 0 -- song song và nằm ngoài: không chạm
+		end
+		return vao, ra
+	end
+	local t1, t2 = (-h - p) / d, (h - p) / d
+	if t1 > t2 then
+		t1, t2 = t2, t1
+	end
+	return math.max(vao, t1), math.min(ra, t2)
+end
+function GiaoThong.OtoChan(goc: Vector3, chieu: Vector3, dai: number, nua: number): (number?, any)
+	local tot: number? = nil
+	local xeTot: Xe? = nil
+	for _, x in oto do
+		local than = x.phan[1]
+		if not (x.dang and than) then
+			continue
+		end
+		local cf = than.CFrame
+		local rel = cf.Position - goc
+		local tam = dai + x.dai
+		if math.abs(rel.Y) > 5 or rel.X * rel.X + rel.Z * rel.Z > tam * tam then
+			continue
+		end
+		local p = cf:PointToObjectSpace(goc)
+		local d = cf:VectorToObjectSpace(chieu)
+		local hx, hz = x.rong / 2 + nua, x.dai / 2 + nua
+		if math.abs(p.X) < hx and math.abs(p.Z) < hz then
+			continue
+		end
+		local vao, ra = quaKhe(p.X, d.X, hx, 0, dai)
+		vao, ra = quaKhe(p.Z, d.Z, hz, vao, ra)
+		if vao <= ra and (not tot or vao < tot) then
+			tot, xeTot = vao, x
+		end
+	end
+	return tot, xeTot
+end
+-- ô tô NPC bấm còi (bị mình đâm vào)
+function GiaoThong.CoiOto(x: any)
+	local coi = x and x.coi
+	if coi and coi:IsA("Sound") and not coi.IsPlaying then
+		coi:Play()
+	end
+end
+
 function GiaoThong.KhoiTao(c: NgCanh)
+	-- 4.7 (#133): cho Client/LaiThuXe dò va khối ô tô NPC
+	c.GD.otoChan = GiaoThong.OtoChan
+	c.GD.coiOto = GiaoThong.CoiOto
 	if daKhoiTao then
 		return
 	end

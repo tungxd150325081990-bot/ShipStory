@@ -850,10 +850,24 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 		hsGio, tenGio = 1.0, if vuotTac then "Đúng giờ (chạy quá nhanh trong đoạn tắc)" else "Đúng giờ"
 	end
 	local hsDacTinh, tenDacTinh = 1.0, nil
+	-- 4.8 (#134): có túi giữ nhiệt thì hàng 🔥 / 🧊 trễ tới 20% vẫn "còn nóng / mát" (trừ 1 lượt túi mỗi đơn 🔥 / 🧊)
+	local ds_ = OrderService.DoShipper
+	local coTui = d.coNongLanh and ds_ ~= nil and ds_.Co(player, "TuiNhiet")
+	local nhoTui = false
 	if d.coVach and d.vach <= 0 then
 		hsDacTinh, tenDacTinh = C.HANG_HU, "Hàng bị hư ×" .. soVN(C.HANG_HU)
-	elseif (d.coVach and d.vach > 0) or (d.coNongLanh and tiLe <= 1) then
-		hsDacTinh, tenDacTinh = C.NGUYEN_VEN, (if d.coVach then "Còn nguyên vẹn ×" else "Còn nóng / mát ×") .. soVN(C.NGUYEN_VEN)
+	elseif (d.coVach and d.vach > 0) or (d.coNongLanh and (tiLe <= 1 or (coTui and tiLe <= C.TRE_TUI_NHIET))) then
+		nhoTui = not d.coVach and tiLe > 1
+		hsDacTinh, tenDacTinh = C.NGUYEN_VEN, (if d.coVach then (if d.dayChang then "Còn nguyên vẹn (dây chằng) ×" else "Còn nguyên vẹn ×")
+			elseif nhoTui then "Còn nóng / mát (túi giữ nhiệt) ×" else "Còn nóng / mát ×") .. soVN(C.NGUYEN_VEN)
+	end
+	if ds_ then
+		if coTui then
+			ds_.Dung(player, "TuiNhiet")
+		end
+		if d.dayChang then
+			ds_.Dung(player, "DayChang")
+		end
 	end
 	local hsTong = math.max(C.HE_SO_TOI_THIEU, hsGio * hsDacTinh)
 	-- 3.9 (#102): khách chấm sao theo giờ giao (Giao nhanh 5 · Đúng giờ 4 · Trễ 3 · Trễ nhiều 2), hàng hư −1 sao
@@ -896,6 +910,9 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 		table.insert(dong, string.format("Thu hộ %s đã chuyển cho quán (không vào ví)", DonVi.DinhDangTien(d.mon.giaTri)))
 	end
 	table.insert(dong, string.format("Thời gian %s / cho phép %s", DonVi.DinhDangThoiGian(tg), DonVi.DinhDangThoiGian(d.tgChoPhep)))
+	if d.buThung then
+		table.insert(dong, "💥 Thủng xăm giữa đường · đã cộng " .. DonVi.DinhDangThoiGian(d.buThung)) -- 4.7 (#132)
+	end
 	if d.buNgo then
 		table.insert(dong, "↩️ Bị dẫn nhầm vào ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(d.buNgo))
 	end
@@ -1239,6 +1256,12 @@ local function xuLy(player: Player, lenh: any, a: any)
 		end
 		d.trangThai, d.tLay = "diGiao", os.clock()
 		d.vach = C.SO_VACH
+		-- 4.8 (#134): hàng 💥 dễ vỡ + có dây chằng → 4 vạch an toàn (trừ 1 lượt dây chằng lúc giao xong)
+		local ds_ = OrderService.DoShipper
+		d.dayChang = d.coVach and table.find(d.dacTinh, "vo") ~= nil and ds_ ~= nil and ds_.Co(player, "DayChang")
+		if d.dayChang then
+			d.vach = C.SO_VACH_DAY_CHANG
+		end
 		s.vPrev = nil
 		gui(player, "DaLay", d.id, if d.coVach then d.vach else -1)
 		capNhatHangTay(player, s) -- ôm hàng ngay
@@ -1507,6 +1530,18 @@ function OrderService.BatDau()
 end
 
 -- 3.11 (#113): người chơi đang bận đơn (đang chạy đơn hoặc đang mang hàng trả quán) — cửa hàng xe / gara kiểm tra
+-- 4.7 (#132): bị thủng xăm lúc đang chạy đơn → cộng thêm thời gian cho phép (1 lần mỗi đơn)
+function OrderService.CongBuThungXam(player: Player, giay: number)
+	local st = ds[player]
+	local d = st and st.dangChay
+	if not d or (d :: any).buThung then
+		return
+	end
+	;(d :: any).buThung = giay
+	d.tgChoPhep += giay
+	gui(player, "BuThung", d.id, { giay = giay, tgChoPhep = d.tgChoPhep })
+end
+
 function OrderService.CoDon(player: Player): boolean
 	local s = ds[player]
 	return s ~= nil and (s.dangChay ~= nil or s.traHang ~= nil)
@@ -1517,6 +1552,8 @@ function OrderService.ViTriDiem(i: number): ViTri?
 	return DIEM[i]
 end
 OrderService.KhiBomAn = nil :: ((Player) -> ())?
+-- 4.8 (#134) DoShipperService gắn: Co(player, "TuiNhiet" | "DayChang") còn lượt không · Dung(player, ma) trừ 1 lượt
+OrderService.DoShipper = nil :: { Co: (Player, string) -> boolean, Dung: (Player, string) -> () }?
 
 -- cho bài tự kiểm tra trong Studio
 OrderService._taoDon = taoDon

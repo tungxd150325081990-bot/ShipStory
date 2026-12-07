@@ -564,6 +564,8 @@ GD.nutTramSac = nutMenuCon("NutTramSac", "🔌 Tới trạm sạc", 5)
 GD.nutXang5 = nutMenuCon("NutXang5", "⛽ Thử: xăng còn 5%", 5)
 GD.nutHetXang = nutMenuCon("NutHetXang", "⛽ Thử: hết xăng ngay", 5)
 GD.nutDayXang = nutMenuCon("NutDayXang", "⛽ Thử: đầy bình", 5)
+GD.nutThung = nutMenuCon("NutThung", "🔧 Thử: thủng xăm", 5) -- 4.7 (#132)
+GD.nutBen40 = nutMenuCon("NutBen40", "🔧 Thử: độ bền 40%", 5)
 local nutDung = nutMenuCon("NutDungXe", "🛠 Dựng lại xe", 6)
 local nutThuNguoc = nutMenuCon("NutThuNguoc", "🚓 Thử lỗi ngược chiều", 7)
 local nutXuong = nutMenuCon("NutXuongXe", "✖ Xuống xe", 8, Color3.fromRGB(190, 55, 45))
@@ -671,6 +673,7 @@ local BDN = {
 	tacGan = {} :: { { number } },
 	tacLuc = -99,
 	tacTam = Vector2.new(1e9, 1e9),
+	nhanTho = nil :: TextLabel?, -- 4.7 (#133): chấm 🧰 thợ vá lưu động
 }
 for _, d in DiemKhu1.diem do
 	if string.find(d[3], "^Cây xăng") then
@@ -907,6 +910,42 @@ function BDN.nhanXang(k: number): TextLabel
 	return t
 end
 
+-- 4.7 (#133): chấm 🧰 thợ vá lưu động đang tới mình (Client/SuaXe đặt GD.thoBD); ra ngoài tầm thì ghim ở mép
+function BDN.veTho(x: number, z: number, c: number, sn: number, h: number)
+	local p = GD.thoBD :: Vector2?
+	local t = BDN.nhanTho :: TextLabel?
+	if not p then
+		if t then
+			t.Visible = false
+		end
+		return
+	end
+	if not t then
+		local moi = Instance.new("TextLabel")
+		moi.AnchorPoint = Vector2.new(0.5, 0.5)
+		moi.Size = UDim2.fromOffset(20, 20)
+		moi.BackgroundColor3 = Color3.fromRGB(255, 196, 90)
+		moi.TextSize = 13
+		moi.Text = "🧰"
+		moi.ZIndex = 5
+		moi.Parent = banDoNho
+		local tron = Instance.new("UICorner")
+		tron.CornerRadius = UDim.new(0.5, 0)
+		tron.Parent = moi
+		BDN.nhanTho = moi
+		t = moi
+	end
+	local ux, uy = (p.X - x) * TI_LE_NHO, (p.Y - z) * TI_LE_NHO
+	local gx, gy = ux * c - uy * sn, ux * sn + uy * c
+	local r, rMax = math.sqrt(gx * gx + gy * gy), h - 10
+	if r > rMax then
+		gx, gy = gx / r * rMax, gy / r * rMax
+	end
+	local nhan = t :: TextLabel
+	nhan.Position = UDim2.new(0.5, gx, 0.5, gy)
+	nhan.Visible = true
+end
+
 local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number)
 	GD.gocBanDoNho = gocXoay -- bản đồ to trong app Ship Phố xoay cùng góc này (#95)
 	tgVeNho += dt
@@ -1010,6 +1049,7 @@ local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number
 		BDN.beTac[i].Visible = false
 	end
 	veXang(x, z, c, sn, h)
+	BDN.veTho(x, z, c, sn, h)
 	-- kim la bàn: chạy trên mép, mũi kim chỉ ra ngoài về hướng Bắc
 	local r = CO_NHO / 2 - 1 -- nằm trên viền, không đè lên ghim điểm đến
 	chuBac.Position = UDim2.new(0.5, r * sn, 0.5, -r * c)
@@ -1991,6 +2031,10 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 			d.trangThai = "diGiao"
 			d.choServer = 0
 			d.vach = if b >= 0 then b else d.soVach
+			if b > d.soVach then
+				d.soVach = b -- 4.8 (#134): hàng 💥 có dây chằng → 4 vạch
+				GD.ship.Nhac("🔗 Đã chằng dây cẩn thận · hàng có " .. b .. " vạch an toàn")
+			end
 			ganCuaDiBo = nil
 			kyHieuDich = "🏠"
 			GD.moRong, GD.moDen = false, os.clock() + 4 -- đã lấy hàng: mở thẻ 4 giây cho thấy nơi giao
@@ -2039,6 +2083,13 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 			d.tgChoPhep = b.tgChoPhep
 			GD.moDen = os.clock() + 4 -- mở thẻ đầy đủ 4 giây cho thấy đã cộng giờ
 			GD.ship.Nhac("↩️ App dẫn nhầm vào ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(b.giay))
+		end
+	elseif loai == "BuThung" then -- 4.7 (#132): thủng xăm giữa đường → đơn được cộng giờ
+		if d and d.id == a and typeof(b) == "table" then
+			(d :: any).buThung = b.giay
+			d.tgChoPhep = b.tgChoPhep
+			GD.moDen = os.clock() + 4
+			GD.ship.Nhac("💥 Thủng xăm · đơn được cộng " .. DonVi.DinhDangThoiGian(b.giay))
 		end
 	elseif loai == "HuyHieu" then
 		GD.ship.Nhac("🏅 Huy hiệu mới: " .. tostring(b) .. " · thuộc hết ngõ cụt phố cổ!")
@@ -2251,7 +2302,8 @@ GD.vietChuDon = function(d: Don, diBo: boolean, gan: boolean, quang: number?)
 		elseif ganCua then "\n🚶 Tới vòng sáng trước " .. (if d.trangThai == "toiQuan" then "quán" else "cửa") .. ", giữ nút"
 		elseif diBo then "\n🛵 Lên xe chạy tới " .. (if d.trangThai == "toiQuan" then "quán" else "nơi giao")
 		else ""
-	local chuNgo = if d.buNgo then "\n↩️ Ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(d.buNgo) else "" -- 4.4 (#127)
+	local chuNgo = (if d.buNgo then "\n↩️ Ngõ cụt · đã cộng " .. DonVi.DinhDangThoiGian(d.buNgo) else "") -- 4.4 (#127)
+		.. (if (d :: any).buThung then "\n💥 Thủng xăm · đã cộng " .. DonVi.DinhDangThoiGian((d :: any).buThung) else "") -- 4.7 (#132)
 	chuTrangThai.Text = table.concat(phan, " › ") .. string.format('\n<font color="%s">⏱ %s / %s</font>%s%s%s', mau,
 		DonVi.DinhDangThoiGian(daChay), DonVi.DinhDangThoiGian(d.tgChoPhep), vachChu(d), chuNgo, goiY)
 	-- thẻ thu gọn: 2 dòng (tới đâu · còn bao xa · còn bao lâu); trễ giờ lần đầu thì tự mở thẻ đầy đủ 4 giây
@@ -2786,7 +2838,7 @@ local function capNhat(dt: number)
 	-- 1) ga / phanh / lùi (bàn phím = 100%; cần lái ảo: đẩy càng xa càng mạnh)
 	local ga = if nhanGa then 1 else mucGa
 	local phanh = if nhanPhanh then 1 else mucPhanh
-	if CS.bat or GD.xang.khoa then
+	if CS.bat or GD.xang.khoa or (nguoiChoi:GetAttribute("SuaXeDen") or 0) > workspace:GetServerTimeNow() then -- 4.7: thợ đang vá / sửa
 		-- CSGT ra hiệu dừng / đang đổ xăng, đang sạc (#85): xe tự giảm tốc rồi đứng yên, không bỏ chạy được (D4.4)
 		tgGiuPhanh, tgGiuPhanhKhiDung = 0, 0
 		vanToc = if vanToc > 0 then math.max(0, vanToc - cap.phanh * 0.6 * dt) else 0
@@ -2851,7 +2903,7 @@ local function capNhat(dt: number)
 
 	-- 2) lái: đánh lái mượt, chạy càng nhanh càng khó bẻ lái gắt
 	laiMucTieu = if laiCanAo ~= 0 then laiCanAo elseif laiCan ~= 0 then laiCan else ((if laiPhai then 1 else 0) - (if laiTrai then 1 else 0))
-	if CS.bat or GD.xang.khoa then
+	if CS.bat or GD.xang.khoa or (nguoiChoi:GetAttribute("SuaXeDen") or 0) > workspace:GetServerTimeNow() then -- 4.7: thợ đang vá / sửa
 		laiMucTieu = 0
 	end
 	-- chẩn đoán "kẹt lái": lái về 1 bên liên tục quá 2 giây thì ghi ra Output nguồn đang lái (để tìm lỗi)
@@ -2895,8 +2947,27 @@ local function capNhat(dt: number)
 		local chieu = truoc * (if buocDi > 0 then 1 else -1)
 		local tam = CFrame.new(viTri + Vector3.new(0, 2.4, 0)) * quayXe
 		local va = workspace:Blockcast(tam, KHOI_VA, chieu * (math.abs(buocDi) + 1.6), thamSoVa)
-		if va then
-			viTriMoi = viTri + chieu * math.max(0, va.Distance - 1.6)
+		local kcVa: number? = if va then va.Distance else nil
+		-- 4.7 (#133): khối ô tô / buýt NPC cũng chắn như vật cố định (xe máy NPC + người chơi khác vẫn đi xuyên)
+		local kcOto, otoVa = nil, nil
+		if GD.otoChan then
+			kcOto, otoVa = GD.otoChan(tam.Position, chieu, math.abs(buocDi) + 1.6, 0.8)
+			if kcOto and (not kcVa or kcOto < kcVa) then
+				kcVa = kcOto
+			else
+				otoVa = nil
+			end
+		end
+		if kcVa then
+			viTriMoi = viTri + chieu * math.max(0, kcVa - 1.6)
+			-- 4.7 (#132, #133): đâm mạnh (> 25 km/h) thì báo server trừ 0,5% độ bền (server tự kiểm tra lại, tối đa 1 lần / 3 giây)
+			if math.abs(vanToc) >= DonVi.KmhSangStudsGiay(25) and os.clock() - (GD.lanDamBao or 0) > 3 then
+				GD.lanDamBao = os.clock()
+				GD.remoteXe:FireServer("DamManh")
+				if otoVa and GD.coiOto then
+					GD.coiOto(otoVa) -- ô tô NPC bấm còi
+				end
+			end
 			vanToc = 0 -- đâm vào nhà / vật cản thì dừng
 		else
 			viTriMoi = viTri + chieu * math.abs(buocDi)
@@ -3228,6 +3299,8 @@ end)
 GD.nutXang5.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatXangThu", 5) end)
 GD.nutHetXang.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatXangThu", 0) end)
 GD.nutDayXang.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatXangThu", 100) end)
+GD.nutThung.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("ThuThungXam") end)
+GD.nutBen40.Activated:Connect(function() menu.Visible = false GD.remoteXe:FireServer("DatBenThu", 40) end)
 -- thử nhanh lỗi ngược chiều: đưa xe tới phố Lê Thái Tổ (bờ tây Hồ Gươm, một chiều), cách chốt ≈ 39 m,
 -- đầu xe quay NGƯỢC chiều cho phép. Cứ thế chạy thẳng là gặp chốt và bị tuýt.
 nutThuNguoc.Activated:Connect(function()
@@ -3257,7 +3330,7 @@ nguoiChoi.CharacterAdded:Connect(function()
 end)
 
 -- Công cụ thử chỉ hiện trong Studio / tài khoản chủ game (#82)
-for _, b in { nutDonThu, nutDoiXe, nutDo, nutDongXuan, nutTrangTien, nutCayXang, nutThuNguoc, GD.nutTramSac, GD.nutXang5, GD.nutHetXang, GD.nutDayXang } do
+for _, b in { nutDonThu, nutDoiXe, nutDo, nutDongXuan, nutTrangTien, nutCayXang, nutThuNguoc, GD.nutTramSac, GD.nutXang5, GD.nutHetXang, GD.nutDayXang, GD.nutThung, GD.nutBen40 } do
 	b.Visible = GD.dev
 end
 
@@ -3343,6 +3416,13 @@ GD.choXeCu.KhoiTao({
 	end,
 })
 GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
+;(require(script.Parent:WaitForChild("DoShipper") :: ModuleScript) :: any).KhoiTao({ -- 4.8 (#134): mũ, đồ shipper
+	gui = gui,
+	GD = GD,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
 -- Ngày / đêm, đèn đường, mưa, dòng giờ dưới bản đồ nhỏ (4.1, #124) + đèn xe tự bật
 ;(require(script.Parent:WaitForChild("NgayDem") :: ModuleScript) :: any).KhoiTao({ gui = gui, phoGanNhat = phoGanNhat })
 -- #129: nút hành động chung (giữ E / nút phụ R) + dòng trạng thái dưới dòng giờ — sau NgayDem để có khung dòng giờ
@@ -3359,6 +3439,15 @@ GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
 -- 4.6 (#131): phòng trọ (viền cửa phòng mình), tiền trọ (quầy / chuyển khoản trong 📱), về phòng ngủ
 ;(require(script.Parent:WaitForChild("NhaTro") :: ModuleScript) :: any).KhoiTao({
 	gui = gui,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
+-- 4.7 (#132): độ bền xe (nhãn 🔧 trên đồng hồ), thủng xăm, vá xe vỉa hè / tiệm sửa xe / vá lưu động
+;(require(script.Parent:WaitForChild("SuaXe") :: ModuleScript) :: any).KhoiTao({
+	gui = gui,
+	GD = GD,
+	dongHo = dongHoKhung,
 	dangLai = function(): boolean
 		return dangLai
 	end,

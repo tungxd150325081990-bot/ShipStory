@@ -3,7 +3,9 @@
 -- Chợ xe cũ (dải bãi dọc chợ Đồng Xuân, điểm 29): Chú Tư buôn xe cũ THU MUA xe của người chơi.
 --   • Bán ở chợ: đứng ở vạch trước quầy Chú Tư → "🤝 Bán xe cho Chú Tư" → bảng định giá, Mặc cả (mỗi xe 1 lần), Bán.
 --   • Thu mua tận nơi: gọi qua 📱 (tab Cài đặt) ở bất kỳ đâu, chỉ được 80% giá chợ, không mặc cả.
---   • Chưa có MUA xe cũ (để bước 4.7, khi có độ bền xe, chủ dự án chốt 30/11).
+--   • 4.7 (#132): Chú Tư BÁN xe cũ — mỗi người thấy 3 xe (đổi danh sách 20 phút / lần), giá 70% xe mới, độ bền 70%,
+--     chỉ mẫu đủ cấp shipper. Mua xong thành xe đang dùng (xe cũ đang đỗ ngoài đường tự về gara), như mua ở cửa hàng.
+--     Không có vòng lặp kiếm lời: mua 70% + sửa ≈ 15% lên 100% → bán lại tối đa 60%.
 -- Công thức (LỘ TRÌNH D2):
 --   Giá chợ = Giá mua × 60% × (Độ bền ÷ 100) + Đồ trang trí × 30% (chưa có đồ trang trí → 0)
 --   Giá chợ = Giá chợ × (1 + thưởng mặc cả)   — thưởng mặc cả = +1% mỗi 5 cấp shipper, tối đa +10%, cố định theo cấp (không ngẫu nhiên)
@@ -12,8 +14,8 @@
 --   xe đang cầm giấy tờ / bị giữ, khi đang chạy đơn hoặc đang lái thử. Xe đang sạc ở gara thì rút sạc (hoàn tiền phần chưa sạc) rồi bán.
 -- An toàn: client CHỈ gửi mã xe; server tự tính giá, kiểm tra vị trí (cách Chú Tư ≤ 16 studs ≈ 4,5 m), khóa chống bấm 2 lần,
 --   XÓA XE rồi CỘNG TIỀN ngay trong cùng một bước (cộng lỗi thì trả xe lại), ghi log.
--- Remote: Remotes/ChoXeCu (RemoteEvent 2 chiều). Client → server: "Xem" (tanNoi: boolean), "MacCa" (maXe), "Ban" ({ ma, tanNoi }).
--- Server → client: "DanhSach", "DaMacCa", "DaBan", "Loi". Attribute trên Remote: ViTriChoXe (Vector3, chỗ đứng trước quầy).
+-- Remote: Remotes/ChoXeCu (RemoteEvent 2 chiều). Client → server: "Xem" (tanNoi: boolean), "MacCa" (maXe), "Ban" ({ ma, tanNoi }),
+--   "XemMua", "MuaCu" (id xe cũ). Server → client: "DanhSach", "DaMacCa", "DaBan", "DanhSachMua", "DaMuaCu", "Loi". Attribute trên Remote: ViTriChoXe (Vector3, chỗ đứng trước quầy).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +29,8 @@ local XeService = require(ServerModules:WaitForChild("XeService")) :: any
 local OrderService = require(ServerModules:WaitForChild("OrderService")) :: any
 local KhungXe = require(ServerModules:WaitForChild("KhungXe")) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
+local SX = require(Shared:WaitForChild("SuaXeChung") :: ModuleScript) :: any -- 4.7: mua xe cũ
+local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 
 local ChoXeCu = {}
 
@@ -153,7 +157,7 @@ local function dungCanh()
 	khoi(f, "CotO", Vector3.new(0.3, 9, 0.3), CFrame.new(pCot), Color3.fromRGB(80, 80, 80), Enum.Material.Metal)
 	local oChe = khoi(f, "OChe", Vector3.new(0.3, 11, 11), CFrame.new(pCot + Vector3.new(0, 4.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(40, 120, 200), Enum.Material.Fabric)
 	oChe.Shape = Enum.PartType.Cylinder
-	nhanNoi(quay, "🤝 Chú Tư · thu mua xe cũ", 7)
+	nhanNoi(quay, "🤝 Chú Tư · mua bán xe cũ", 7)
 	-- vạch đứng trước quầy (cả quầy lẫn vạch đều nằm trên nền bãi, không chắn vỉa hè)
 	local pDung = tai(7, 0, 0)
 	local vach = khoi(f, "VachBanXe", Vector3.new(5, 0.04, 4), CFrame.lookAt(pDung + Vector3.new(0, 0.03, 0), pDung + Vector3.new(0, 0.03, 0) - vao), Color3.fromRGB(245, 200, 40))
@@ -372,6 +376,109 @@ local function banXe(player: Player, thamSo: any)
 	guiDanhSach(player, tanNoi)
 end
 
+-- ===================== MUA XE CŨ (4.7, #132) =====================
+type XeCu = { id: string, mau: string, gia: number }
+local hangCu: { [Player]: { ds: { XeCu }, het: number } } = {}
+local demCu = 0
+local function napHangCu(player: Player, du: any): { ds: { XeCu }, het: number }
+	local h = hangCu[player]
+	if h and os.clock() < h.het then
+		return h
+	end
+	local ung = {}
+	for _, ts in ThongSoXe.DS do
+		if ts.banCap and ts.gia > 0 and ts.ma ~= ThongSoXe.XE_KHOI_DAU and (ts.capShipper or 1) <= du.CapShipper then
+			table.insert(ung, ts)
+		end
+	end
+	local ds: { XeCu } = {}
+	for _ = 1, math.min(SX.SO_XE_CU, #ung) do
+		local ts = table.remove(ung, math.random(1, #ung))
+		demCu += 1
+		table.insert(ds, { id = "C" .. demCu, mau = ts.ma, gia = lamTronXuong100(ts.gia * SX.TI_LE_GIA_CU) })
+	end
+	table.sort(ds, function(a, b)
+		return a.gia < b.gia
+	end)
+	local moi = { ds = ds, het = os.clock() + SX.DOI_XE_CU }
+	hangCu[player] = moi
+	return moi
+end
+
+local function guiHangCu(player: Player)
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	if not du then
+		return
+	end
+	local h = napHangCu(player, du)
+	local ds = {}
+	for _, x in h.ds do
+		local ts = ThongSoXe.Lay(x.mau)
+		if ts then
+			table.insert(ds, { id = x.id, mau = x.mau, ten = ts.ten, gia = x.gia, giaMoi = ts.gia, ben = SX.BEN_XE_CU, khung = ts.khung, gioiThieu = ts.gioiThieu })
+		end
+	end
+	bao(player, "DanhSachMua", { ds = ds, con = math.max(0, math.floor(h.het - os.clock())), oCho = gan(player),
+		cho = soXeChiemCho(du), toiDa = du.SoChoGara })
+end
+
+local function muaCu(player: Player, id: any)
+	if not RemoteGuard.LaMa(id) then
+		return
+	end
+	local du = DuLieuNguoiChoi.LayHoSo(player)
+	local h = hangCu[player]
+	if not (du and h) then
+		return
+	end
+	local idx: number? = nil
+	for k, x in h.ds do
+		if x.id == id then
+			idx = k
+		end
+	end
+	if not idx then
+		return loi(player, "Xe này Chú Tư bán mất rồi")
+	end
+	local x = h.ds[idx]
+	local ts = ThongSoXe.Lay(x.mau)
+	if not ts then
+		return
+	end
+	if not gan(player) then
+		return loi(player, "Lại gần quầy Chú Tư nhé")
+	end
+	if XeService.DangLai(player) or XeService.DangLaiThu(player) then
+		return loi(player, "Xuống xe rồi mới mua được")
+	end
+	if du.CapShipper < (ts.capShipper or 1) then
+		return loi(player, string.format("Cần cấp shipper %d", ts.capShipper or 1))
+	end
+	if soXeChiemCho(du) >= du.SoChoGara then
+		return loi(player, string.format("Gara đầy (%d/%d chỗ) · bán bớt xe hoặc thêm chỗ gara", soXeChiemCho(du), du.SoChoGara))
+	end
+	-- trừ tiền + tạo xe trong cùng một bước
+	if not EconomyService.TruTien(player, x.gia, "Mua xe cũ: " .. ts.ten) then
+		return loi(player, "Chưa đủ tiền · cần " .. DonVi.DinhDangTien(x.gia))
+	end
+	local ma = DuLieuNguoiChoi.ThemXe(player, ts.ma, x.gia, "ChoXeCu")
+	if not ma then
+		EconomyService.CongTien(player, x.gia, "Hoàn tiền mua xe cũ")
+		return loi(player, "Có lỗi, đã hoàn tiền · thử lại nhé")
+	end
+	local xe = du.Xe[ma]
+	xe.DoBen = SX.BEN_XE_CU
+	xe.Km = math.random(800, 3000) / 10 -- xe cũ đã chạy 80–300 km
+	table.remove(h.ds, idx)
+	XeService.CatVeGara(player) -- xe đang đỗ ngoài đường tự về gara
+	DuLieuNguoiChoi.DatXeDangDung(player, ma)
+	DuLieuNguoiChoi.LuuNgay(player)
+	player:SetAttribute("SoXeGara", soXeChiemCho(du))
+	print(string.format("[ChoXeCu] %s mua xe cũ %s giá %d (mã %s)", player.Name, ts.ma, x.gia, ma))
+	bao(player, "DaMuaCu", { ten = ts.ten, gia = x.gia, bienSo = if ts.khung == "XeDap" then "" else xe.BienSo })
+	guiHangCu(player)
+end
+
 -- ===================== KHỞI ĐỘNG =====================
 function ChoXeCu.BatDau()
 	local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -387,6 +494,9 @@ function ChoXeCu.BatDau()
 	if choDung then
 		remote:SetAttribute("ViTriChoXe", choDung)
 	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		hangCu[player] = nil
+	end)
 	RemoteGuard.KetNoi(remote, { ten = "ChoXeCu", soLan = 10, trongGiay = 5 }, function(player: Player, lenh: any, thamSo: any)
 		if lenh == "Xem" then
 			guiDanhSach(player, thamSo == true)
@@ -397,6 +507,12 @@ function ChoXeCu.BatDau()
 		elseif lenh == "Ban" then
 			RemoteGuard.ChayCoKhoa(player, "ChoXeCu", function()
 				banXe(player, thamSo)
+			end)
+		elseif lenh == "XemMua" then
+			guiHangCu(player)
+		elseif lenh == "MuaCu" then
+			RemoteGuard.ChayCoKhoa(player, "ChoXeCu", function()
+				muaCu(player, thamSo)
 			end)
 		end
 	end)

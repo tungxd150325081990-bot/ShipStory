@@ -34,9 +34,15 @@ local TEN_LY_DO: { [string]: string } = {
 	HoanSacGara = "🔌 Hoàn tiền sạc gara",
 	MuaChoGara = "🏠 Thêm chỗ gara",
 	TienTro = "🏠 Tiền trọ", -- 4.6 (#131): tính vào "chi khác" của lần chơi
+	VaXam = "🔧 Vá xăm", -- 4.7 (#132)
+	VaLuuDong = "🔧 Vá xe lưu động",
+	SuaXe = "🛠 Sửa xe",
+	DoShipper = "🎒 Đồ shipper", -- 4.8 (#134): mũ, túi giữ nhiệt, dây chằng, bộ đồ đi mưa
 }
 -- Nhóm chi phí xe (trừ vào "thực nhận")
-local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true, SacGara = true, HoanSacGara = true }
+local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true, SacGara = true, HoanSacGara = true,
+	VaXam = true, VaLuuDong = true, SuaXe = true, -- 4.7 (#132): vá / sửa xe cũng là chi phí xe
+	DoShipper = true } -- 4.8 (#134): đồ shipper tính như chi phí xe
 -- Mua sắm (mua xe, thêm chỗ gara) và bán xe cũ (#120): chỉ ghi sổ ví, không tính vào "thực nhận" của lần chơi
 local function laMuaSam(lyDo: string): boolean
 	return string.sub(lyDo, 1, #"Mua xe") == "Mua xe" or string.sub(lyDo, 1, #"Bán xe") == "Bán xe" or string.sub(lyDo, 1, #"Mua biển") == "Mua biển" or lyDo == "MuaChoGara"

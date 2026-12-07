@@ -825,9 +825,11 @@ local function nenDuoi(x: number, z: number): string
 	end
 	return i.Name
 end
--- Ưu tiên giữ nguyên chỗ; chạm nhà hoặc đứng giữa lòng đường thì tìm chỗ trống TRÊN VỈA HÈ gần nhất (16 hướng,
--- tối đa 15 studs ≈ 4 m); không có vỉa hè trống thì chấp nhận chỗ không chạm nhà gần nhất.
--- (Đã chạy cho bản đồ hiện tại 28/11: 0 biển lẫn tường, 369/387 cột trên vỉa hè, 17 cột ở ngõ không có vỉa hè.)
+-- Ưu tiên giữ nguyên chỗ; chạm nhà hoặc đứng giữa lòng đường thì tìm chỗ trống TRÊN VỈA HÈ gần nhất (24 hướng,
+-- tối đa 40 studs ≈ 11 m — ngã tư rộng / góc bo tròn thì vỉa hè có thể xa tâm góc tới ~9 m); không có vỉa hè trống thì
+-- chấp nhận chỗ không chạm nhà, không nằm trên lòng đường gần nhất (≤ 15 studs).
+-- (Chạy lại cho bản đồ hiện tại 07/12, #135: 17 cột trước đứng giữa lòng đường / ngõ đã dời lên vỉa hè → 386/387 cột trên vỉa hè,
+--  1 cột trên nền khu đất; 0 cặp cột sát nhau.)
 function DungKhu1.TimChoBien(x: number, z: number, hx: number, hz: number): (number, number)
 	local nen = nenDuoi(x, z)
 	local cham = bienChamNha(x, z, hx, hz)
@@ -835,27 +837,49 @@ function DungKhu1.TimChoBien(x: number, z: number, hx: number, hz: number): (num
 		return x, z
 	end
 	local duPhong: Vector2? = nil
-	for buoc = 1, 30 do
-		for i = 0, 15 do
-			local g = i * math.pi / 8
+	for buoc = 1, 80 do
+		for i = 0, 23 do
+			local g = i * math.pi / 12
 			local p = Vector2.new(x + math.cos(g) * buoc * 0.5, z + math.sin(g) * buoc * 0.5)
 			if not bienChamNha(p.X, p.Y, hx, hz) then
-				if nenDuoi(p.X, p.Y) == "ViaHe" then
+				local nn = nenDuoi(p.X, p.Y)
+				if nn == "ViaHe" then
 					return p.X, p.Y
 				end
-				duPhong = duPhong or p
+				if not duPhong and buoc <= 30 and nn ~= "Duong" and nn ~= "BoVia" and nn ~= "" and nn ~= "Ho" then
+					duPhong = p
+				end
 			end
 		end
 	end
-	if cham and duPhong then
+	if duPhong then
 		return duPhong.X, duPhong.Y
 	end
 	return x, z
 end
 -- gọi trước khi dựng biển: chỉ dò va chạm với nhà của Khu 1
 function DungKhu1.DatNhaChoBien(thuMucNha: Instance)
-	thamSoBien.FilterDescendantsInstances = { thuMucNha }
-	thamSoNen.FilterDescendantsInstances = { thuMucNha, thuMucNha.Parent and thuMucNha.Parent:FindFirstChild("BienPho") or thuMucNha }
+	-- #135: tránh cả cột đèn đường, đèn tín hiệu, điểm chức năng, nhà trọ nếu đã dựng (thư mục cùng cấp với Nha)
+	local chan: { Instance } = { thuMucNha }
+	local boQua: { Instance } = { thuMucNha }
+	local khu = thuMucNha.Parent
+	if khu then
+		for _, ten in { "DenDuong", "DenTinHieu", "DiemChucNang", "NhaTro" } do
+			local f = khu:FindFirstChild(ten)
+			if f then
+				table.insert(chan, f)
+				table.insert(boQua, f)
+			end
+		end
+		for _, ten in { "BienPho", "VachKeDuong" } do
+			local f = khu:FindFirstChild(ten)
+			if f then
+				table.insert(boQua, f)
+			end
+		end
+	end
+	thamSoBien.FilterDescendantsInstances = chan
+	thamSoNen.FilterDescendantsInstances = boQua
 end
 
 local function taoBienPho(x: number, z: number, hx: number, hz: number, ten: string, cha: Instance)

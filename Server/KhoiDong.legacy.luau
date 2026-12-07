@@ -57,6 +57,13 @@ NangLuong.BatDau()
 local NhaTroService = require(ServerModules:WaitForChild("NhaTroService"))
 NhaTroService.BatDau()
 
+-- 4.7 (#132): hàng vá xe vỉa hè, tiệm sửa xe, vá lưu động (độ bền + thủng xăm tính trong XeService)
+local SuaXeService = require(ServerModules:WaitForChild("SuaXeService"))
+SuaXeService.BatDau()
+-- Bước 4.8 (#134): cửa hàng đồ shipper (số 27 Hàng Bông): mũ bảo hiểm (đội / tháo), túi giữ nhiệt, dây chằng, bộ đồ đi mưa
+local DoShipperService = require(ServerModules:WaitForChild("DoShipperService"))
+DoShipperService.BatDau()
+
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
 local function kiemTra(ten: string, dung: boolean)

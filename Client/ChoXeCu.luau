@@ -7,6 +7,8 @@
 --   • Phím (#121): dòng đang chọn có viền vàng · W / S (↑ / ↓) chọn xe · giữ E bán · R mặc cả ·
 --     hộp xác nhận: E / Enter = Bán, Q = Thôi. Tay cầm: D-pad chọn, giữ X bán, Y mặc cả, A / B xác nhận / thôi.
 --     Điện thoại: chạm dòng để chọn, chạm giữ nút Bán.
+--   • 4.7 (#132): tab "🛒 Mua xe cũ" (nút phụ [R] "Mua xe cũ của Chú Tư" ở chợ, hoặc bấm tab trong bảng): 3 xe cũ 70% giá,
+--     độ bền 70%, giữ nút Mua 0,5 giây rồi xác nhận.
 -- Server tự tính giá, kiểm tra vị trí, xóa xe + cộng tiền (Client chỉ gửi mã xe).
 
 local Players = game:GetService("Players")
@@ -46,9 +48,11 @@ local remote: RemoteEvent? = nil
 local ui: { [string]: any } = {}
 local moBang = false
 local tanNoi = false -- đang mở bằng 📱 thu mua tận nơi
+local cheDo = "ban" -- "ban" (Chú Tư thu mua) | "mua" (mua xe cũ, 4.7)
 local duLieu: { [string]: any }? = nil
+local duLieuMua: { [string]: any }? = nil
 -- các dòng bán được trên bảng (để chọn bằng phím) + dòng đang chọn
-type DongBan = { x: any, khung: GuiObject, vien: UIStroke, nutBan: TextButton?, giu: { bat: () -> (), tha: () -> () }?, macCa: TextButton? }
+type DongBan = { x: any, khung: GuiObject, vien: UIStroke, nutBan: TextButton?, giu: { bat: () -> (), tha: () -> () }?, macCa: TextButton?, nhanNut: string? }
 local dongBan: { DongBan } = {}
 local chon = 1
 
@@ -164,7 +168,8 @@ local function phim(may: string, tay: string): string
 	return ""
 end
 
-local function xacNhan(cau: string, dongY: () -> ())
+local function xacNhan(cau: string, dongY: () -> (), chuNut: string?)
+	ui.xnDongY.Text = (chuNut or "💰 Bán") .. phim("E", "A")
 	ui.xnCau.Text = cau
 	ui.xacNhan.Visible = true
 	ui.lamXacNhan = dongY
@@ -185,7 +190,7 @@ local function veChon()
 		local dangChon = i == chon
 		d.vien.Enabled = dangChon
 		if d.nutBan then
-			d.nutBan.Text = "💰 Bán · " .. tien(d.x.gia) .. (if dangChon then phim("E", "X") else "")
+			d.nutBan.Text = (d.nhanNut or "💰 Bán") .. " · " .. tien(d.x.gia) .. (if dangChon then phim("E", "X") else "")
 		end
 		if d.macCa then
 			d.macCa.Text = "🗣️ Mặc cả" .. (if dangChon then phim("R", "Y") else "")
@@ -204,10 +209,75 @@ local function veChon()
 	end
 end
 
+-- 4.7 (#132): bảng mua xe cũ
+local function veBangMua()
+	ui.tieuDe.Text = "🛒 Chợ xe cũ · Chú Tư bán xe cũ"
+	local d = duLieuMua
+	if not d then
+		ui.phuDe.Text = "Chú Tư đang dắt xe ra…"
+		return
+	end
+	ui.phuDe.Text = string.format("Xe cũ: 70%% giá mới · độ bền 70%% (sửa ở tiệm số 4 Trần Quang Khải) · gara %d/%d chỗ · Chú Tư đổi xe sau %d phút",
+		d.cho or 0, d.toiDa or 3, math.max(1, math.ceil((d.con or 0) / 60)))
+	for i, x in d.ds do
+		local f = Instance.new("TextButton")
+		f.Text = ""
+		f.AutoButtonColor = false
+		f.BackgroundColor3 = MAU.the2
+		f.Size = UDim2.new(1, -6, 0, 64)
+		f.LayoutOrder = i
+		f.Parent = ui.ds
+		bo(f, 10)
+		local t1 = nhan(f, string.format("%s %s (cũ)", ICON_KHUNG[x.khung] or "", x.ten), 15, true)
+		t1.Size = UDim2.new(0.6, 0, 0, 20)
+		t1.Position = UDim2.fromOffset(10, 6)
+		local t2 = nhan(f, string.format("Giá mới %s · bền %d%% · %s", tien(x.giaMoi), x.ben, tostring(x.gioiThieu or "")), 12, false, MAU.phu)
+		t2.Size = UDim2.new(0.6, 0, 0, 34)
+		t2.Position = UDim2.fromOffset(10, 28)
+		local b = nut(f, "🛒 Mua · " .. tien(x.gia), MAU.la, UDim2.new(0.36, -8, 0, 42))
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.new(1, -8, 0.5, 0)
+		b.TextSize = 12
+		local giu = ganGiu(b, function()
+			xacNhan(string.format("Mua %s cũ (bền %d%%) giá %s?\nXe thành xe đang dùng, xe đang ngoài đường tự về gara.", x.ten, x.ben, tien(x.gia)), function()
+				if remote then
+					remote:FireServer("MuaCu", x.id)
+				end
+			end, "🛒 Mua")
+		end)
+		local vien = Instance.new("UIStroke")
+		vien.Color = MAU.vang
+		vien.Thickness = 2
+		vien.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		vien.Enabled = false
+		vien.Parent = f
+		table.insert(dongBan, { x = x, khung = f, vien = vien, nutBan = b, giu = giu, nhanNut = "🛒 Mua" })
+		local thu = #dongBan
+		f.Activated:Connect(function()
+			chon = thu
+			veChon()
+		end)
+	end
+	chon = math.clamp(chon, 1, math.max(1, #dongBan))
+	veChon()
+	if #d.ds == 0 then
+		local g = nhan(ui.ds, "Chú Tư bán hết xe cũ rồi, lát nữa quay lại nhé.", 13, false, MAU.phu)
+		g.Size = UDim2.new(1, -6, 0, 40)
+	end
+end
+
 local function veBang()
+	ui.tabBan.Visible = not tanNoi
+	ui.tabMua.Visible = not tanNoi
+	ui.tabBan.BackgroundColor3 = if cheDo == "ban" then MAU.nau else MAU.the
+	ui.tabMua.BackgroundColor3 = if cheDo == "mua" then MAU.la else MAU.the
 	ui.tieuDe.Text = if tanNoi then "📞 Thu mua xe tận nơi · 80% giá chợ" else "🤝 Chợ xe cũ · Chú Tư thu mua"
 	xoaDs()
 	table.clear(dongBan)
+	if cheDo == "mua" then
+		veBangMua()
+		return
+	end
 	local d = duLieu
 	if not d then
 		ui.phuDe.Text = if tanNoi then "Đang gọi Chú Tư…" else "Chú Tư đang xem xe…"
@@ -362,10 +432,11 @@ function ChoXeCu.Dong()
 	ContextActionService:UnbindAction("ChoXeCu_Bang")
 end
 
-local function mo(laTanNoi: boolean)
+local function mo(laTanNoi: boolean, cheDoMo: string?)
 	moBang = true
 	tanNoi = laTanNoi
-	duLieu = nil
+	cheDo = if laTanNoi then "ban" else (cheDoMo or "ban")
+	duLieu, duLieuMua = nil, nil
 	chon = 1
 	-- phím khi bảng đang mở (ưu tiên cao hơn phím đi bộ W / S và phím E mở bảng)
 	ContextActionService:BindActionAtPriority("ChoXeCu_Bang", phimBang, false, 1700,
@@ -375,7 +446,11 @@ local function mo(laTanNoi: boolean)
 	ui.xacNhan.Visible = false
 	veBang()
 	if remote then
-		remote:FireServer("Xem", laTanNoi)
+		if cheDo == "mua" then
+			remote:FireServer("XemMua")
+		else
+			remote:FireServer("Xem", laTanNoi)
+		end
 	end
 end
 
@@ -430,6 +505,23 @@ local function taoGiaoDien()
 	pd.Position = UDim2.fromOffset(14, 32)
 	pd.Size = UDim2.new(1, -90, 0, 30)
 	ui.phuDe = pd
+	-- 4.7 (#132): 2 tab Bán / Mua xe cũ (chỉ khi ở chợ, không hiện khi thu mua tận nơi)
+	local function tab(ten: string, chu: string, x: number, che: string): TextButton
+		local t = nut(b, chu, MAU.the, UDim2.fromOffset(96, 30))
+		t.Name = ten
+		t.TextSize = 12
+		t.AnchorPoint = Vector2.new(1, 0)
+		t.Position = UDim2.new(1, x, 0, 11)
+		t.Activated:Connect(function()
+			if moBang and not tanNoi and cheDo ~= che then
+				mo(false, che)
+			end
+		end)
+		return t
+	end
+	ui.tabMua = tab("TabMua", "🛒 Mua xe cũ", -82, "mua")
+	ui.tabBan = tab("TabBan", "🤝 Bán xe", -184, "ban")
+	td.Size = UDim2.new(1, -300, 0, 22)
 	local dong = nut(b, "Đóng", MAU.the2, UDim2.fromOffset(64, 36))
 	dong.Name = "Dong"
 	dong.AnchorPoint = Vector2.new(1, 0)
@@ -469,6 +561,7 @@ local function taoGiaoDien()
 	cau.ZIndex = 21
 	ui.xnCau = cau
 	local dy = nut(xn, "💰 Bán" .. phim("E", "A"), MAU.la, UDim2.new(0.5, -21, 0, 44))
+	ui.xnDongY = dy
 	dy.Name = "DongY"
 	dy.Position = UDim2.new(0, 14, 1, -56)
 	dy.ZIndex = 21
@@ -555,8 +648,15 @@ local function capNhat(dt: number)
 				mo(false)
 			end
 		end, 60, kc)
+		-- 4.7 (#132): nút phụ [R] mua xe cũ
+		HanhDong.Dat("ChoXeCuMua", "🛒 Mua xe cũ của Chú Tư", MAU.la, false, function()
+			if ganCho and not moBang then
+				mo(false, "mua")
+			end
+		end, 59, kc)
 	else
 		HanhDong.Dat("ChoXeCu", nil)
+		HanhDong.Dat("ChoXeCuMua", nil)
 	end
 end
 
@@ -567,6 +667,14 @@ local function nhanBao(loai: string, d: { [string]: any })
 			duLieu = d
 			veBang()
 		end
+	elseif loai == "DanhSachMua" then
+		if moBang and cheDo == "mua" then
+			duLieuMua = d
+			veBang()
+		end
+	elseif loai == "DaMuaCu" then
+		bao(string.format("🛒 Đã mua %s cũ%s · −%s\n🧔 Chú Tư: Xe cũ nhưng còn chạy ngon, nhớ ghé tiệm sửa cho bền nhé!\n🛵 Bấm \"Lấy xe\" để dắt xe ra",
+			tostring(d.ten), if d.bienSo and d.bienSo ~= "" then (" (" .. d.bienSo .. ")") else "", tien(d.gia or 0)), 6, MAU.la)
 	elseif loai == "Loi" then
 		bao("⚠️ " .. tostring(d.chu or ""), 3.5, MAU.do_)
 	elseif loai == "DaMacCa" then

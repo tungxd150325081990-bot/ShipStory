@@ -350,13 +350,20 @@ local function taoTui()
 		khung.Visible = false
 	end)
 	b.Activated:Connect(function()
-		khung.Visible = not khung.Visible
+		-- #134 (phương án A): mở bảng "🎒 Túi đồ" (Dùng nhanh · Đồ shipper · Mũ) của Client/DoShipper
+		local moTui = nc.GD and nc.GD.moTuiDo
+		if moTui then
+			khung.Visible = false
+			moTui()
+		else
+			khung.Visible = not khung.Visible
+		end
 	end)
 	local function veLai()
 		local khan = nguoiChoi:GetAttribute("TuiKhanLanh") or 0
 		local sam = nguoiChoi:GetAttribute("TuiSamSet") or 0
-		b.Visible = (khan + sam) > 0
-		if not b.Visible then
+		b.Visible = true -- #134: luôn hiện (túi đồ có cả đồ shipper, mũ)
+		if khan + sam <= 0 then
 			khung.Visible = false
 		end
 		bk.Text = string.format("🧊 Khăn lạnh ×%d%s", khan, if UserInputService.KeyboardEnabled then "  [K]" else "")

@@ -27,6 +27,7 @@ local OrderService = require(ServerModules:WaitForChild("OrderService") :: Modul
 local QuanTraDa = require(ServerModules:WaitForChild("QuanTraDa") :: ModuleScript) :: any
 
 local NangLuong = {}
+NangLuong.HeSoThem = nil :: ((Player) -> number)? -- 4.8 (#134): hệ số tụt thêm khi lái (mưa không áo mưa ×1,1)
 
 local remote = ReplicatedStorage:WaitForChild("Remotes"):FindFirstChild("NangLuong") :: RemoteEvent?
 if not remote then
@@ -480,7 +481,16 @@ local function vong(dt: number)
 					local ok, muc = pcall(TacDuong.MucTai, h.Position, h.CFrame.LookVector)
 					s.laTac = ok and typeof(muc) == "number" and muc >= 2 and muc <= 3
 				end
-				nl -= N.TUT_MOI_PHUT_LAI / 60 * dt * (if s.laTac then N.TUT_TAC else 1)
+				-- 4.8 (#134): mưa mà không mặc bộ đồ đi mưa thì tụt nhanh hơn (DoShipperService gắn hàm HeSoThem)
+				local hsThem = 1
+				local f = NangLuong.HeSoThem
+				if f then
+					local ok, hs = pcall(f, player)
+					if ok and typeof(hs) == "number" then
+						hsThem = hs
+					end
+				end
+				nl -= N.TUT_MOI_PHUT_LAI / 60 * dt * (if s.laTac then N.TUT_TAC else 1) * hsThem
 				s.sanY = nil
 			else
 				-- leo cầu thang: chỉ tính độ cao của SÀN dưới chân tăng lên trong nhà tập thể / nhà trọ (nhảy không tính)

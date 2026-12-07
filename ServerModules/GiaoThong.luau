@@ -646,11 +646,9 @@ local function xeMayVa(m: Model, goc: CFrame, mau: Color3)
 	khoi(m, "ChanChong", Vector3.new(0.15, 0.9, 0.15), goc * CFrame.new(0.4, 0.45, 0.4) * CFrame.Angles(0, 0, math.rad(25)), Color3.fromRGB(60, 60, 60))
 end
 
-local function dungThungLop(doan: number, s: number, h: number): Model
+-- F0: khung ở mép bó vỉa (+X hướng vào vỉa hè / nhà, Z dọc phố), via: bề rộng vỉa hè (studs)
+local function dungHangVaTai(F0: CFrame, via: number): Model
 	local m = Instance.new("Model")
-	local d = BanDo.doan[doan]
-	local via = d[8] or 0
-	local F0 = gocLe(doan, s, h, 0)
 	-- vỉa hè hẹp thì cả hàng lùi xuống mép đường cho khỏi đè vào nhà
 	local lui = math.max(0, 5.2 - via)
 	local F = F0 * CFrame.new(-lui, 0, 0)
@@ -756,6 +754,16 @@ local function dungThungLop(doan: number, s: number, h: number): Model
 	m.PrimaryPart = m:FindFirstChild("XeThan") :: BasePart
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	return m
+end
+
+local function dungThungLop(doan: number, s: number, h: number): Model
+	local d = BanDo.doan[doan]
+	return dungHangVaTai(gocLe(doan, s, h, 0), d[8] or 0)
+end
+
+-- 4.7 (#132): hàng vá xe vỉa hè CỐ ĐỊNH (ServerModules/SuaXeService dựng ở các điểm vá xe) — dùng chung bộ dựng với sự cố 🔧
+function GiaoThong.DungHangVa(F0: CFrame, via: number): Model
+	return dungHangVaTai(F0, via)
 end
 
 -- rào chắn ngang cả lòng đường (có va chạm), sọc đỏ – trắng + biển chữ

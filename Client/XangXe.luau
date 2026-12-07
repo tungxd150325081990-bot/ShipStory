@@ -267,6 +267,9 @@ function XangXe.TranKmh(): number
 	if nguoiChoi:GetAttribute("DangDay") then
 		tran = math.min(tran, 15)
 	end
+	if nguoiChoi:GetAttribute("ThungXam") then
+		tran = math.min(tran, 10) -- 4.7 (#132): thủng xăm chỉ lết được 10 km/h (khớp server)
+	end
 	return tran
 end
 
