@@ -63,6 +63,9 @@ SuaXeService.BatDau()
 -- Bước 4.8 (#134): cửa hàng đồ shipper (số 27 Hàng Bông): mũ bảo hiểm (đội / tháo), túi giữ nhiệt, dây chằng, bộ đồ đi mưa
 local DoShipperService = require(ServerModules:WaitForChild("DoShipperService"))
 DoShipperService.BatDau()
+-- Bước 4.9 (#136): trung tâm sát hạch A1 (bãi xe Trần Nhật Duật): lệ phí, thi lý thuyết 10 câu, thi thực hành 4 bài
+local SatHachService = require(ServerModules:WaitForChild("SatHachService"))
+SatHachService.BatDau()
 
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 

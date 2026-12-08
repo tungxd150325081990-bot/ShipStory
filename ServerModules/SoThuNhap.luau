@@ -38,6 +38,7 @@ local TEN_LY_DO: { [string]: string } = {
 	VaLuuDong = "🔧 Vá xe lưu động",
 	SuaXe = "🛠 Sửa xe",
 	DoShipper = "🎒 Đồ shipper", -- 4.8 (#134): mũ, túi giữ nhiệt, dây chằng, bộ đồ đi mưa
+	LePhiThiA1 = "📝 Lệ phí thi bằng A1", -- 4.9 (#136): tính vào "chi khác" của lần chơi
 }
 -- Nhóm chi phí xe (trừ vào "thực nhận")
 local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true, SacGara = true, HoanSacGara = true,

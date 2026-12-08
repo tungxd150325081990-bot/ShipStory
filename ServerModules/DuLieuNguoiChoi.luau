@@ -104,6 +104,9 @@ export type HoSo = {
 	-- 4.8 (#134, DoShipperService ghi): mũ bảo hiểm (không hao mòn; Mu = danh sách mã màu đã có, MuDung = mũ đang dùng,
 	--   DoiMu = đang đội) + số lượt còn lại của túi giữ nhiệt / dây chằng / bộ đồ đi mưa. Mọi con số ở Shared/DoShipperChung.
 	DoShipper: { Mu: { string }, MuDung: string, DoiMu: boolean, TuiNhiet: number, DayChang: number, AoMua: number },
+	-- 4.9 (#136, SatHachService ghi): thi bằng A1 — lượt thi còn lại (đóng phí 50.000đ được 1 lượt mỗi phần, thi lại 20.000đ / phần),
+	--   đã đạt lý thuyết chưa, số lần đã thi mỗi phần. Đỗ thì BangLai.A1 = true.
+	SatHach: { LuotLT: number, LuotTH: number, QuaLT: boolean, SoLanLT: number, SoLanTH: number },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -130,6 +133,7 @@ local MAU_HO_SO: HoSo = {
 	TuiDo = { KhanLanh = 0, SamSet = 0 },
 	Tro = { MocBD = -1, DaDong = 0, DaNguKy = -1, PhongQuen = 0, DaChao = false },
 	DoShipper = { Mu = { "Trang" }, MuDung = "Trang", DoiMu = false, TuiNhiet = 0, DayChang = 0, AoMua = 0 }, -- tặng mũ trắng
+	SatHach = { LuotLT = 0, LuotTH = 0, QuaLT = false, SoLanLT = 0, SoLanTH = 0 },
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)
@@ -207,6 +211,7 @@ local function dayLenClient(player: Player, du: HoSo)
 	player:SetAttribute("SoDonDaGiao", du.SoDonDaGiao)
 	player:SetAttribute("SoChoGara", du.SoChoGara)
 	player:SetAttribute("TgChoi", du.DongHo.TgChoi)
+	player:SetAttribute("BangA1", du.BangLai.A1 == true) -- 4.9 (#136): thẻ xe, 📱, Chợ xe cũ đọc
 	for ten, giaTri in du.CaiDat :: any do
 		player:SetAttribute("CaiDat_" .. ten, giaTri)
 	end
@@ -299,9 +304,11 @@ end
 -- ========== ĐỌC / GHI CHO CÁC MODULE SERVER KHÁC ==========
 
 -- Đợi hồ sơ người chơi tải xong (tối đa thoiGianToiDa giây). Trả về true nếu đã sẵn sàng.
+-- 4.9: hồ sơ ĐANG tải (DataStore chậm / thử lại) thì chờ tiếp tới khi xong: tải hỏng thì người chơi bị mời ra,
+-- nên không sợ chờ mãi. Trước đây quá 90 giây là các module (đồ shipper, năng lượng...) bỏ qua người chơi luôn.
 function DuLieuNguoiChoi.ChoSanSang(player: Player, thoiGianToiDa: number?): boolean
 	local hetGio = os.clock() + (thoiGianToiDa or 30)
-	while not hoSo[player] and player.Parent == Players and os.clock() < hetGio do
+	while not hoSo[player] and player.Parent == Players and (os.clock() < hetGio or dangTai[player] == true) do
 		task.wait(0.1)
 	end
 	return hoSo[player] ~= nil

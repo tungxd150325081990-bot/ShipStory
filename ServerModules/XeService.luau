@@ -77,7 +77,9 @@ type DangLai = {
 local dangLai: { [Player]: DangLai } = {}
 local mauThu: { [Player]: string } = {} -- chỉ Studio: mẫu xe đang thử
 -- 3.11 (#113): lái thử 60 giây ở cửa hàng xe
-type LaiThu = { mau: string, phien: number, xangCu: any }
+-- 4.9 (#136): thi thực hành bằng A1 dùng chung cơ chế này (loai = "SatHach", biển "SÁT HẠCH", thời gian riêng)
+type LaiThu = { mau: string, phien: number, xangCu: any, bien: string?, loai: string? }
+export type TuyChonLaiThu = { giay: number?, bien: string?, lyDoHet: string?, loai: string? }
 local laiThu: { [Player]: LaiThu } = {}
 local phienLaiThu = 0
 local TG_LAI_THU = 60 -- giây
@@ -306,7 +308,7 @@ local function lenXe(player: Player)
 	local caoHRP = hum.HipHeight + hrp.Size.Y / 2
 	local _, yaw, _ = hrp.CFrame:ToOrientation()
 	local goc = CFrame.new(hrp.Position - Vector3.new(0, caoHRP, 0)) * CFrame.Angles(0, yaw, 0)
-	local mo = KhungXe.Dung(ts.ma, ts.khung, ThongSoXe.MauSon(ts), if lt then "LÁI THỬ" else banGhi.BienSo)
+	local mo = KhungXe.Dung(ts.ma, ts.khung, ThongSoXe.MauSon(ts), if lt then (lt.bien or "LÁI THỬ") else banGhi.BienSo)
 	-- 4.8 (#134): trang trí theo đồ shipper (thêm khối vào mô hình TRƯỚC khi hàn để khối mới cũng được hàn theo xe)
 	local khiDung = XeService.KhiDungXe
 	if khiDung and not lt then
@@ -1298,20 +1300,24 @@ end
 -- Bắt đầu lái thử: người gọi (CuaHangXe) đã kiểm tra đứng ở cửa hàng, đi bộ, không có đơn.
 -- Server ghi Attribute "LaiThuMau" → client tự lên xe lái thử (gửi "LenXe"); hết 60 giây / xuống xe thì kết thúc,
 -- client đưa người về chỗ "LaiThuVe" (trước cửa hàng). Xe của người chơi vẫn đỗ nguyên chỗ cũ.
-function XeService.BatDauLaiThu(player: Player, maMau: string, cfVe: CFrame): boolean
+-- 4.9 (#136): tuyChon (không bắt buộc) — giay: thời gian tối đa, bien: chữ trên biển số, lyDoHet: câu báo khi hết giờ,
+--   loai: "SatHach" (thi thực hành A1, SatHachService chấm điểm).
+function XeService.BatDauLaiThu(player: Player, maMau: string, cfVe: CFrame, tuyChon: TuyChonLaiThu?): boolean
 	if laiThu[player] or dangLai[player] or not ThongSoXe.Lay(maMau) then
 		return false
 	end
+	local tc: TuyChonLaiThu = tuyChon or {}
+	local giay = tc.giay or TG_LAI_THU
 	phienLaiThu += 1
 	local phien = phienLaiThu
-	laiThu[player] = { mau = maMau, phien = phien, xangCu = player:GetAttribute("Xang") }
+	laiThu[player] = { mau = maMau, phien = phien, xangCu = player:GetAttribute("Xang"), bien = tc.bien, loai = tc.loai }
 	player:SetAttribute("LaiThuVe", cfVe)
-	player:SetAttribute("LaiThuDen", workspace:GetServerTimeNow() + TG_LAI_THU)
+	player:SetAttribute("LaiThuDen", workspace:GetServerTimeNow() + giay)
 	player:SetAttribute("LaiThuMau", maMau)
-	task.delay(TG_LAI_THU, function()
+	task.delay(giay, function()
 		local lt = laiThu[player]
 		if lt and lt.phien == phien then
-			XeService.KetThucLaiThu(player, "Hết 60 giây lái thử")
+			XeService.KetThucLaiThu(player, tc.lyDoHet or "Hết 60 giây lái thử")
 		end
 	end)
 	return true
@@ -1338,7 +1344,7 @@ function XeService.KetThucLaiThu(player: Player, lyDo: string)
 	player:SetAttribute("LaiThuMau", nil)
 	player:SetAttribute("LaiThuDen", nil)
 	GiamSat.ChoPhepDichChuyen(player, 8) -- máy người chơi sắp đưa người về trước cửa hàng (LaiThuVe)
-	bao(player, "LaiThuXong", { lyDo = lyDo })
+	bao(player, "LaiThuXong", { lyDo = lyDo, satHach = lt.loai == "SatHach" }) -- 4.9: thi xong thì Client/SatHach tự báo kết quả
 	task.delay(5, function()
 		if player.Parent == Players and not laiThu[player] then
 			player:SetAttribute("LaiThuVe", nil)

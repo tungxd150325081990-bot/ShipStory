@@ -415,7 +415,8 @@ local function guiHangCu(player: Player)
 	for _, x in h.ds do
 		local ts = ThongSoXe.Lay(x.mau)
 		if ts then
-			table.insert(ds, { id = x.id, mau = x.mau, ten = ts.ten, gia = x.gia, giaMoi = ts.gia, ben = SX.BEN_XE_CU, khung = ts.khung, gioiThieu = ts.gioiThieu })
+			table.insert(ds, { id = x.id, mau = x.mau, ten = ts.ten, gia = x.gia, giaMoi = ts.gia, ben = SX.BEN_XE_CU, khung = ts.khung, gioiThieu = ts.gioiThieu,
+				bang = ts.bang }) -- 4.9 (#136): client ghi "cần bằng A1" nếu chưa có
 		end
 	end
 	bao(player, "DanhSachMua", { ds = ds, con = math.max(0, math.floor(h.het - os.clock())), oCho = gan(player),
@@ -453,6 +454,10 @@ local function muaCu(player: Player, id: any)
 	end
 	if du.CapShipper < (ts.capShipper or 1) then
 		return loi(player, string.format("Cần cấp shipper %d", ts.capShipper or 1))
+	end
+	-- 4.9 (#136): xe cần bằng thì phải có bằng (giống cửa hàng xe)
+	if ts.bang ~= "" and not (du.BangLai :: any)[ts.bang] then
+		return loi(player, "Cần bằng lái " .. ts.bang .. " · thi ở trung tâm sát hạch (bãi xe Trần Nhật Duật)")
 	end
 	if soXeChiemCho(du) >= du.SoChoGara then
 		return loi(player, string.format("Gara đầy (%d/%d chỗ) · bán bớt xe hoặc thêm chỗ gara", soXeChiemCho(du), du.SoChoGara))

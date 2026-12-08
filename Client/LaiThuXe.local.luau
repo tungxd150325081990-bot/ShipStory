@@ -3423,6 +3423,13 @@ GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
 		return dangLai
 	end,
 })
+;(require(script.Parent:WaitForChild("SatHach") :: ModuleScript) :: any).KhoiTao({ -- 4.9 (#136): thi bằng A1
+	gui = gui,
+	GD = GD,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
 -- Ngày / đêm, đèn đường, mưa, dòng giờ dưới bản đồ nhỏ (4.1, #124) + đèn xe tự bật
 ;(require(script.Parent:WaitForChild("NgayDem") :: ModuleScript) :: any).KhoiTao({ gui = gui, phoGanNhat = phoGanNhat })
 -- #129: nút hành động chung (giữ E / nút phụ R) + dòng trạng thái dưới dòng giờ — sau NgayDem để có khung dòng giờ

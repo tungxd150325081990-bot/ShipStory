@@ -952,6 +952,12 @@ local function taoTabCaiDat(trangGoc: Frame)
 	end)
 	thuMua.Text = "Gọi Chú Tư"
 	thuMua.BackgroundColor3 = Color3.fromRGB(150, 60, 50)
+	-- 4.9 (#136): thẻ bằng lái (đầu trang cài đặt)
+	ui.cdBang = dong(0, "📄 Bằng lái A1", function()
+		if nguoiChoi:GetAttribute("BangA1") ~= true then
+			ShipPho.Nhac("📝 Thi bằng A1 ở trung tâm sát hạch, bãi xe Trần Nhật Duật (lệ phí 50.000đ)")
+		end
+	end)
 end
 
 local function capNhatCaiDat()
@@ -965,6 +971,9 @@ local function capNhatCaiDat()
 	batTat(ui.cdTit, nguoiChoi:GetAttribute("CaiDat_TiengVuot") ~= false)
 	batTat(ui.cdNgo, nguoiChoi:GetAttribute("CaiDat_TuDoiGocNgo") ~= false)
 	batTat(ui.cdGiong, c.giongDoc.bat == true)
+	local coBang = nguoiChoi:GetAttribute("BangA1") == true
+	ui.cdBang.Text = if coBang then "✅ Đã có" else "Chưa có"
+	ui.cdBang.BackgroundColor3 = if coBang then Color3.fromRGB(40, 150, 90) else MAU.nen
 end
 
 -- ===================== CHỢ ĐƠN (#97) =====================

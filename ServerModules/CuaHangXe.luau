@@ -2,7 +2,7 @@
 -- CuaHangXe (ModuleScript, ServerStorage/ServerModules) — CHỈ SERVER DÙNG — bước 3.11 phần 1 (#113)
 -- Cửa hàng xe (số 30 Trần Quang Khải) + Gara ở nhà trọ (góc Hồng Hà – Trần Quang Khải, #114):
 --   • Mua xe: client chỉ gửi MÃ MẪU XE. Server tự tra giá trong Shared/ThongSoXe, kiểm tra đứng ở cửa hàng, đang đi bộ,
---     đủ tiền, đủ cấp shipper, còn chỗ trong gara (bằng A1 tạm miễn tới bước 4.9), khóa chống bấm 2 lần,
+--     đủ tiền, đủ cấp shipper, có bằng lái (từ 4.9), còn chỗ trong gara, khóa chống bấm 2 lần,
 --     TRỪ TIỀN rồi TẠO XE ngay trong cùng một bước. Xe mới thành xe đang dùng, xe cũ tự cất vào gara.
 --   • Lái thử 60 giây: miễn phí, không tốn xăng, không tính km, không nhận đơn (XeService lo phần xe).
 --   • Gara: danh sách xe trên màn hình (#86). Đứng ở gara mới ĐỔI xe được; xe đang dùng thì "Lấy xe" ở đâu cũng được.
@@ -36,7 +36,7 @@ local GiamSat = require(ServerModules:WaitForChild("GiamSat")) :: any -- 3.13 (#
 local CuaHangXe = {}
 
 -- ===================== CẤU HÌNH =====================
-local CAN_BANG_LAI = false -- bằng A1 tạm miễn tới bước 4.9 (chủ dự án chốt 29/11); làm xong 4.9 thì đổi thành true
+local CAN_BANG_LAI = true -- 4.9 (#136): đã có trung tâm sát hạch → mua xe cần bằng A1 / A (trước đó tạm miễn từ 29/11)
 local KC_CUA_HANG = 30 -- studs (≈ 8,4 m) quanh vòng đứng trước cửa hàng (có trừ hao độ trễ mạng)
 local KC_GARA = 30
 local GIA_CHO_THEM: { [number]: number } = { [4] = 300000, [5] = 800000 } -- chỗ thứ 4, thứ 5
@@ -482,7 +482,7 @@ local function muaXe(player: Player, maMau: any)
 		return loi(player, string.format("Cần cấp shipper %d (bạn đang cấp %d)", ts.capShipper, du.CapShipper))
 	end
 	if CAN_BANG_LAI and ts.bang ~= "" and not (du.BangLai :: any)[ts.bang] then
-		return loi(player, "Cần bằng lái " .. ts.bang)
+		return loi(player, "Cần bằng lái " .. ts.bang .. " · thi ở trung tâm sát hạch (bãi xe Trần Nhật Duật)")
 	end
 	if soXeChiemCho(du) >= du.SoChoGara then
 		return loi(player, string.format("Gara đầy (%d/%d chỗ) · bán bớt xe cũ hoặc thêm chỗ gara", soXeChiemCho(du), du.SoChoGara))

@@ -211,7 +211,12 @@ local function dieuKien(ts: any): { { chu: string, dat: boolean } }
 	end
 	if ts.bang ~= "" then
 		local canBang = remote and remote:GetAttribute("CanBangLai") == true
-		table.insert(ds, { chu = "📄 Bằng " .. ts.bang .. (if canBang then "" else " · tạm miễn (chưa mở trung tâm sát hạch)"), dat = not canBang })
+		-- 4.9 (#136): đã mở trung tâm sát hạch → xem mình có bằng chưa (Attribute BangA1 do server ghi)
+		local coBang = ts.bang == "A1" and nguoiChoi:GetAttribute("BangA1") == true
+		local chu = if not canBang then "📄 Bằng " .. ts.bang .. " · tạm miễn"
+			elseif coBang then "📄 Bằng " .. ts.bang .. " (đã có)"
+			else "📄 Bằng " .. ts.bang .. " · thi ở trung tâm sát hạch (bãi xe Trần Nhật Duật)"
+		table.insert(ds, { chu = chu, dat = (not canBang) or coBang })
 	else
 		table.insert(ds, { chu = "📄 Không cần bằng lái", dat = true })
 	end
@@ -1177,7 +1182,7 @@ local function capNhat(dt: number)
 	-- dải lái thử
 	local ltMa = nguoiChoi:GetAttribute("LaiThuMau")
 	local ltDen = nguoiChoi:GetAttribute("LaiThuDen")
-	if typeof(ltMa) == "string" and typeof(ltDen) == "number" then
+	if typeof(ltMa) == "string" and typeof(ltDen) == "number" and nguoiChoi:GetAttribute("ThiThucHanh") ~= true then -- 4.9: đang thi thì Client/SatHach có dải riêng
 		local ts = ThongSoXe.Lay(ltMa)
 		local con = math.max(0, ltDen - workspace:GetServerTimeNow())
 		ui.daiLaiThuChu.Text = string.format("🛵 Lái thử %s · còn %s", if ts then ts.ten else "", DonVi.DinhDangThoiGian(math.ceil(con)))
@@ -1304,7 +1309,7 @@ function CuaHangXe.KhoiTao(c: NgCanh)
 		end)
 		local tb = Remotes:WaitForChild("XeThongBao") :: RemoteEvent
 		tb.OnClientEvent:Connect(function(loai: any, d: any)
-			if loai == "LaiThuXong" and typeof(d) == "table" then
+			if loai == "LaiThuXong" and typeof(d) == "table" and not d.satHach then -- 4.9: thi xong thì Client/SatHach báo kết quả
 				bao("🛵 " .. tostring(d.lyDo or "Hết lái thử") .. " · đã đưa bạn về cửa hàng", 4)
 			elseif loai == "RutSacGara" and typeof(d) == "table" then
 				bao(string.format("🔌 Rút sạc gara · pin %d%%%s", d.pin or 0, if (d.hoan or 0) > 0 then (" · hoàn " .. tien(d.hoan)) else ""), 4)
