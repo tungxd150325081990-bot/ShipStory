@@ -66,6 +66,9 @@ DoShipperService.BatDau()
 -- Bước 4.9 (#136): trung tâm sát hạch A1 (bãi xe Trần Nhật Duật): lệ phí, thi lý thuyết 10 câu, thi thực hành 4 bài
 local SatHachService = require(ServerModules:WaitForChild("SatHachService"))
 SatHachService.BatDau()
+-- Bước 4.10 phần 1 (#138): CSGT tuần tra lưu động, chốt tạm, kiểm tra mũ + bằng lái, phạt tiền
+local CSGTService = require(ServerModules:WaitForChild("CSGTService"))
+CSGTService.BatDau()
 
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 

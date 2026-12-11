@@ -2086,10 +2086,14 @@ donThongBao.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 		end
 	elseif loai == "BuThung" then -- 4.7 (#132): thủng xăm giữa đường → đơn được cộng giờ
 		if d and d.id == a and typeof(b) == "table" then
-			(d :: any).buThung = b.giay
 			d.tgChoPhep = b.tgChoPhep
 			GD.moDen = os.clock() + 4
-			GD.ship.Nhac("💥 Thủng xăm · đơn được cộng " .. DonVi.DinhDangThoiGian(b.giay))
+			if b.lyDo == "CSGT" then -- 4.10 (#138): bị kiểm tra mà đúng luật → được bù giờ (Client/CSGT đã báo trên biên bản)
+				GD.moDen = 0
+			else
+				(d :: any).buThung = b.giay
+				GD.ship.Nhac("💥 Thủng xăm · đơn được cộng " .. DonVi.DinhDangThoiGian(b.giay))
+			end
 		end
 	elseif loai == "HuyHieu" then
 		GD.ship.Nhac("🏅 Huy hiệu mới: " .. tostring(b) .. " · thuộc hết ngõ cụt phố cổ!")
@@ -2560,7 +2564,9 @@ do
 			end
 		end
 		-- CSGT nhìn thấy xe đi ngược chiều ≥ 1 giây (xe đạp không bị kiểm tra lỗi này, D4.4)
-		if CS.phoNguoc and CS.tgNguoc >= 1 and capChon ~= 1 and os.clock() >= CS.mienDen then
+		-- 4.10 (#138): TẮT bản thử này (coi 20 điểm chốt luôn có CSGT). Bản thật do server (CSGTService) quyết định;
+		-- lỗi ngược chiều làm ở 4.10 phần 2. Vẫn giữ phần đo "⛔ Ngược chiều" ở trên cho dòng tên phố.
+		if false and CS.phoNguoc and CS.tgNguoc >= 1 and capChon ~= 1 and os.clock() >= CS.mienDen then
 			local p = Vector2.new(viTri.X, viTri.Z)
 			for _, c in dsChot do
 				if (c.p - p).Magnitude < TAM_NHIN and nhinThay(c.p) then
@@ -2838,10 +2844,45 @@ local function capNhat(dt: number)
 	-- 1) ga / phanh / lùi (bàn phím = 100%; cần lái ảo: đẩy càng xa càng mạnh)
 	local ga = if nhanGa then 1 else mucGa
 	local phanh = if nhanPhanh then 1 else mucPhanh
-	if CS.bat or GD.xang.khoa or (nguoiChoi:GetAttribute("SuaXeDen") or 0) > workspace:GetServerTimeNow() then -- 4.7: thợ đang vá / sửa
-		-- CSGT ra hiệu dừng / đang đổ xăng, đang sạc (#85): xe tự giảm tốc rồi đứng yên, không bỏ chạy được (D4.4)
+	local csgtDung = nguoiChoi:GetAttribute("CSGTDung") == true -- 4.10 (#138): server ra hiệu dừng xe
+	-- 4.10 (anh chốt 11/12): bị tuýt thì xe tự tấp sát lề tới chỗ server chỉ ("CSGTTapLe"), dừng hẳn rồi tự xuống xe
+	local tapLeToi: Vector3? = nil -- vector ngang từ xe tới chỗ tấp lề
+	local tapLeTruoc = false -- chỗ tấp lề còn ở phía trước (chưa tới)
+	local tapLe = if csgtDung then nguoiChoi:GetAttribute("CSGTTapLe") else nil
+	if typeof(tapLe) == "Vector3" then
+		local toi = Vector3.new(tapLe.X - viTri.X, 0, tapLe.Z - viTri.Z)
+		tapLeToi = toi
+		tapLeTruoc = toi.Magnitude > 1.5 and CFrame.Angles(0, huong, 0).LookVector:Dot(toi.Unit) > 0.2
+		CS.tgTapLe = (CS.tgTapLe or 0) + dt
+	else
+		CS.tgTapLe = 0
+		CS.daXuongCSGT = false
+	end
+	if tapLeToi then
 		tgGiuPhanh, tgGiuPhanhKhiDung = 0, 0
-		vanToc = if vanToc > 0 then math.max(0, vanToc - cap.phanh * 0.6 * dt) else 0
+		-- chạy chậm dần về chỗ tấp lề (tối đa ~12 km/h), tới nơi hoặc đã quá thì dừng
+		local vMuon = if tapLeTruoc then math.clamp(tapLeToi.Magnitude * 0.8, 3, 12) else 0
+		if vanToc > vMuon then
+			vanToc = math.max(vMuon, vanToc - cap.phanh * 1.1 * dt)
+		else
+			vanToc = math.min(vMuon, vanToc + 10 * dt)
+		end
+		-- tới nơi (hoặc đã quá) và đứng yên, hoặc kẹt vật cản quá 8 giây thì xuống xe luôn
+		if not CS.daXuongCSGT and ((math.abs(vanToc) < 0.3 and not tapLeTruoc) or CS.tgTapLe > 8) then
+			CS.daXuongCSGT = true
+			vanToc = 0
+			GD.xuongBenPhai = true -- bước xuống bên phải (phía vỉa hè), không bước ra lòng đường
+			task.defer(function()
+				if GD.xuongXe then
+					GD.xuongXe()
+				end
+			end)
+		end
+	elseif CS.bat or csgtDung or GD.xang.khoa or (nguoiChoi:GetAttribute("SuaXeDen") or 0) > workspace:GetServerTimeNow() then -- 4.7: thợ đang vá / sửa
+		-- CSGT ra hiệu dừng / đang đổ xăng, đang sạc (#85): xe tự giảm tốc rồi đứng yên, không bỏ chạy được (D4.4)
+		-- CSGT tuýt: phanh dứt khoát hơn để xe dừng gần chốt
+		tgGiuPhanh, tgGiuPhanhKhiDung = 0, 0
+		vanToc = if vanToc > 0 then math.max(0, vanToc - cap.phanh * (if csgtDung then 1.1 else 0.6) * dt) else 0
 	elseif ga > 0 then
 		tgGiuPhanh, tgGiuPhanhKhiDung = 0, 0
 		if vanToc < 0 then
@@ -2903,7 +2944,16 @@ local function capNhat(dt: number)
 
 	-- 2) lái: đánh lái mượt, chạy càng nhanh càng khó bẻ lái gắt
 	laiMucTieu = if laiCanAo ~= 0 then laiCanAo elseif laiCan ~= 0 then laiCan else ((if laiPhai then 1 else 0) - (if laiTrai then 1 else 0))
-	if CS.bat or GD.xang.khoa or (nguoiChoi:GetAttribute("SuaXeDen") or 0) > workspace:GetServerTimeNow() then -- 4.7: thợ đang vá / sửa
+	if tapLeToi then
+		-- tự đánh lái về chỗ tấp lề (dương = rẽ phải)
+		if tapLeTruoc then
+			local f = CFrame.Angles(0, huong, 0).LookVector
+			local d = tapLeToi.Unit
+			laiMucTieu = math.clamp(-math.atan2(f:Cross(d).Y, f:Dot(d)) * 3, -1, 1)
+		else
+			laiMucTieu = 0
+		end
+	elseif CS.bat or csgtDung or GD.xang.khoa or (nguoiChoi:GetAttribute("SuaXeDen") or 0) > workspace:GetServerTimeNow() then -- 4.7: thợ đang vá / sửa
 		laiMucTieu = 0
 	end
 	-- chẩn đoán "kẹt lái": lái về 1 bên liên tục quá 2 giây thì ghi ra Output nguồn đang lái (để tìm lỗi)
@@ -3081,6 +3131,9 @@ local function dungLai()
 		return
 	end
 	dangLai = false
+	-- 4.10: bị CSGT cho tấp lề thì bước xuống bên phải (phía vỉa hè)
+	local benPhai = GD.xuongBenPhai == true
+	GD.xuongBenPhai = nil
 	ketThucDo()
 	huyCSGT()
 	RunService:UnbindFromRenderStep("LaiThuXe")
@@ -3107,7 +3160,7 @@ local function dungLai()
 					task.wait()
 				end
 				if not dangLai and hrpXuong.Parent and hum.Health > 0 then
-					hrpXuong.CFrame = hrpXuong.CFrame * CFrame.new(-3.5, 0, 0)
+					hrpXuong.CFrame = hrpXuong.CFrame * CFrame.new(if benPhai then 3.5 else -3.5, 0, 0)
 				end
 			end)
 		end
@@ -3424,6 +3477,14 @@ GD.ship.KhiThuMua = GD.choXeCu.MoThuMua
 	end,
 })
 ;(require(script.Parent:WaitForChild("SatHach") :: ModuleScript) :: any).KhoiTao({ -- 4.9 (#136): thi bằng A1
+	gui = gui,
+	GD = GD,
+	dangLai = function(): boolean
+		return dangLai
+	end,
+})
+-- 4.10 phần 1 (#138): đội CSGT tuần tra chạy mượt, đèn xoay, vẫy gậy, biên bản kiểm tra + nộp phạt
+;(require(script.Parent:WaitForChild("CSGT") :: ModuleScript) :: any).KhoiTao({
 	gui = gui,
 	GD = GD,
 	dangLai = function(): boolean

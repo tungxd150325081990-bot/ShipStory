@@ -733,6 +733,7 @@ end
 local function duDieuKien(player: Player, s: TrangThai): boolean
 	return player:GetAttribute("DuLieuSanSang") == true and XeService.DangLai(player) and not s.nghi
 		and s.dangChay == nil and s.traHang == nil and os.clock() >= s.khoaDen and player:GetAttribute("HetXang") ~= true
+		and player:GetAttribute("CSGTDung") ~= true -- 4.10 (#138): đang bị CSGT kiểm tra thì chưa nổ đơn
 end
 
 -- 3.8 (#98): lấy / giao phải xuống xe và đứng ở vòng sáng trước cửa (server tự kiểm tra, không tin client)
@@ -1540,6 +1541,17 @@ function OrderService.CongBuThungXam(player: Player, giay: number)
 	;(d :: any).buThung = giay
 	d.tgChoPhep += giay
 	gui(player, "BuThung", d.id, { giay = giay, tgChoPhep = d.tgChoPhep })
+end
+
+-- 4.10 (#138): bị CSGT dừng kiểm tra mà đi đúng luật → đơn đang chạy được cộng bù đúng số giây bị dừng (D4.4)
+function OrderService.CongBuCSGT(player: Player, giay: number)
+	local st = ds[player]
+	local d = st and st.dangChay
+	if not d or giay <= 0 then
+		return
+	end
+	d.tgChoPhep += giay
+	gui(player, "BuThung", d.id, { giay = giay, tgChoPhep = d.tgChoPhep, lyDo = "CSGT" })
 end
 
 function OrderService.CoDon(player: Player): boolean
