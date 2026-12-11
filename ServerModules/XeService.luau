@@ -1125,10 +1125,29 @@ local function dungTram()
 		end
 		-- vạch làn: 2 vạch dọc phố + chữ trên mặt đường
 		local mauVach = if laXang then Color3.fromRGB(245, 200, 40) else Color3.fromRGB(60, 200, 120)
-		for _, lech in { -5.5, 5.5 } do
-			khoi(m, "VachLan", Vector3.new(22, 0.06, 0.4), cf(t.tam + t.phap * lech, y + 0.04), mauVach)
+		local tamVe = t.tam
+		if not laXang then
+			-- 11/12 (anh báo "ổ sạc bị lỗi"): tâm làn cũ nằm sát bó vỉa nên ô đỗ + chữ đè nửa lên vỉa hè.
+			-- Dò từ trụ sạc ra đường tới chỗ mặt đất hạ xuống (mép bó vỉa), vẽ ô đỗ nằm hẳn trên lòng đường.
+			-- Chỉ dời phần vẽ: vùng sạc (TramXang.BAN_KINH 16 quanh t.tam) vẫn phủ trọn ô đỗ mới.
+			local goc = t.tam - t.phap * 5 + Vector2.new(-t.phap.Y, t.phap.X) * 7
+			local yHe = matDat(goc.X, goc.Y)
+			local bo = 5
+			for d = 0, 14, 0.25 do
+				local q = goc + t.phap * d
+				if matDat(q.X, q.Y) < yHe - 0.3 then
+					bo = d
+					break
+				end
+			end
+			tamVe = t.tam + t.phap * (bo + 6.6 - 5) -- vạch gần cách mép bó vỉa ~1 stud
+			y = matDat(tamVe.X, tamVe.Y)
 		end
-		local nen = khoi(m, "ChuLan", Vector3.new(12, 0.05, 4), cf(t.tam, y + 0.03), Color3.new(0, 0, 0))
+		for _, lech in { -5.5, 5.5 } do
+			khoi(m, "VachLan", Vector3.new(22, 0.06, 0.4), cf(tamVe + t.phap * lech, y + 0.04), mauVach)
+		end
+		-- chữ quay đầu về phía vỉa hè để người đi dưới lòng đường đọc xuôi (trước bị ngược)
+		local nen = khoi(m, "ChuLan", Vector3.new(12, 0.05, 4), cf(tamVe, y + 0.03) * CFrame.Angles(0, math.pi, 0), Color3.new(0, 0, 0))
 		nen.Transparency = 1
 		chu(nen, Enum.NormalId.Top, if laXang then "⛽ ĐỔ XĂNG" else "🔌 SẠC XE ĐIỆN", mauVach)
 		if not laXang then

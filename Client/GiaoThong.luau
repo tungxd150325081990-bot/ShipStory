@@ -31,6 +31,7 @@ local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local DenTinHieu = require(Shared:WaitForChild("DenTinHieu") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any
+local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.1: câu Đài Giao thông Phố
 
 local nguoiChoi = Players.LocalPlayer
 local GiaoThong = {}
@@ -1555,15 +1556,7 @@ end
 -- ===================== 📻 ĐÀI GIAO THÔNG PHỐ (4.3 #126) =====================
 -- Có sự cố mới thì hiện 1 dòng thông báo (giọng đọc làm ở 5.7). Chặn đường / chợ họp: báo cho mọi người;
 -- ô tô chết máy / ba gác / thủng lốp: chỉ báo khi ở gần (~200 m); ngập: gộp tên các phố ngập vào 1 câu.
-local CAU_DAI: { [string]: string } = {
-	OtoChetMay = "Có ô tô chết máy chắn làn trên %s, đường tắc, nên đi vòng.",
-	BaGac = "Xe ba gác đổ hàng ra đường trên %s, đang tắc, đi chậm nhé.",
-	ThungLop = "Có xe thủng lốp đang sửa bên lề %s, chú ý.",
-	DaoDuong = "Đào đường, cấm đi %s. Mời đi đường khác.",
-	CayDo = "Cây đổ chắn ngang %s, cấm đi. Mời đi đường khác.",
-	Ngap = "Mưa to, đường ngập ở %s. Đi chậm, cẩn thận.",
-	ChoHop = "Chợ họp %s, đường tắc, nên đi vòng.",
-}
+local CAU_DAI: { [string]: string } = CauThoai.DAI.SuCo -- 5.1: sửa câu ở Shared/CauThoai (thêm/bớt khóa = đổi loại Đài báo)
 local daBao: { [string]: boolean } = {}
 local hangDoi: { string } = {}
 local khungDai: Frame? = nil

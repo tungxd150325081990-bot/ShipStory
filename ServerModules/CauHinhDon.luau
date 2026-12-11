@@ -4,6 +4,9 @@
 -- Nguồn: LỘ TRÌNH mục D5 (công thức tiền công), #78 (thời gian cho phép), #91 (nổ đơn), #92 (chuỗi nhận đơn),
 -- "TÍNH NĂNG 100 MÓN HÀNG SHIP.md" (đặc tính, độ hiếm), "TÍNH NĂNG BOM HÀNG.md" (sao khách, COD).
 
+-- 5.1: câu thoại của khách đã gom về Shared/CauThoai (sửa lời thoại ở đó, file này chỉ trỏ tới)
+local CauThoai = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("CauThoai") :: ModuleScript) :: any
+
 local C = {}
 
 -- ===== Tiền công (D5.1) =====
@@ -16,14 +19,8 @@ C.TI_LE_COD = 0.4 -- khoảng 40% đơn là thu hộ
 C.THUONG_DAC_BIET = { H = 1.2, song = 1.1 } -- món hiếm +20%, hàng sống +10% (không cộng dồn, lấy mức cao nhất)
 C.TI_LE_BO = 0.1 -- 10% đơn được khách bo
 C.KHACH_BO = 1.1 -- bo thêm 10% tiền công
--- 3.9 (#102): câu khách nhận xét theo số sao (sau này gom vào Shared/CauThoai ở bước 5.1). Giữ luật Mild.
-C.NHAN_XET = {
-	[5] = { "Nhanh quá, cảm ơn em nhé!", "Hàng còn nguyên, giao chuẩn luôn!", "Shipper có tâm, 5 sao!", "Vừa đói đã có, tuyệt vời!" },
-	[4] = { "Đúng giờ, cảm ơn em.", "Ổn áp, lần sau lại đặt.", "Giao cẩn thận, cảm ơn nhé." },
-	[3] = { "Hơi lâu một chút, nhưng không sao.", "Lần sau nhanh hơn chút nhé em.", "Chờ hơi lâu nhưng vẫn ổn." },
-	[2] = { "Đợi lâu quá em ơi…", "Trễ nhiều quá, lần sau cố gắng nhé.", "Đói meo rồi mới tới…" },
-	[1] = { "Hàng bị hỏng mất rồi em ạ.", "Đổ hết rồi, buồn ghê." },
-} :: { [number]: { string } }
+-- 3.9 (#102): câu khách nhận xét theo số sao → nằm ở Shared/CauThoai (KHACH.NhanXet) từ 5.1. Giữ luật Mild.
+C.NHAN_XET = CauThoai.KHACH.NhanXet :: { [number]: { string } }
 C.TRAN_THOI_DIEM = 1.4 -- trần cộng dồn hệ số thời điểm (D5.5)
 
 -- ===== 4 dải quãng đường giao (D5.2, km) + thưởng đường xa =====
@@ -70,15 +67,9 @@ C.BOM_DANG_XUONG_RA = 0.6 -- …60% khách xuống thật
 C.BOM_NGHE_CAU = 5 -- đổi ý / vắng / không đặt: nghe câu thoại ~5 giây rồi chốt bom
 C.BOM_CHO_TOI_DA = 60 -- bỏ mặc cuộc gọi quá 60 giây thì tự chốt bom
 C.TI_LE_TINH_HUONG = { KhongNghe = 0.35, DangXuong = 0.2, DoiY = 0.2, VangNha = 0.15, KhongDat = 0.1 }
--- câu thoại hài, nhẹ nhàng, không xúc phạm (sau này gom vào Shared/CauThoai ở 5.1)
-C.TINH_HUONG_BOM = {
-	KhongNghe = { cau = "Tút… tút… tút… Khách không nghe máy.", cuu = true },
-	DangXuong = { cau = "“Anh chờ em một tí, em đang xuống!”", cuu = true },
-	DoiY = { cau = "“Thôi anh ơi, em không lấy nữa…”", cuu = false },
-	VangNha = { cau = "“Em đi vắng rồi, mai anh giao lại nhé!”", cuu = false },
-	KhongDat = { cau = "“Ơ, em có đặt gì đâu ạ?”", cuu = false },
-} :: { [string]: { cau: string, cuu: boolean } }
-C.CAU_CUU_DON = { "“Alo, em xuống ngay đây ạ!”", "“Xin lỗi anh, em vừa tắm xong, em ra đây!”", "“Em đây em đây, chờ em xíu!”" }
+-- câu thoại hài, nhẹ nhàng, không xúc phạm → nằm ở Shared/CauThoai (KHACH.TinhHuongBom, KHACH.CuuDon) từ 5.1
+C.TINH_HUONG_BOM = CauThoai.KHACH.TinhHuongBom :: { [string]: { cau: string, cuu: boolean } }
+C.CAU_CUU_DON = CauThoai.KHACH.CuuDon :: { string }
 
 -- ===== Chọn quán (D5.1: ưu tiên quán cách người chơi 80–170 m) =====
 C.QUAN_GAN_TU = 286 -- studs ≈ 80 m

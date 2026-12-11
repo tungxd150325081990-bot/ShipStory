@@ -474,7 +474,7 @@ end
 
 local tinDonDen = 0
 local function hienTinDon(chu: string)
-	ui.tinDon.Text = "💬 Bà chủ quán: \"" .. chu .. "\""
+	ui.tinDon.Text = "💬 Cô chủ quán: \"" .. chu .. "\""
 	ui.tinDon.Visible = true
 	tinDonDen = os.clock() + 8
 end
@@ -493,16 +493,17 @@ local function giuDangCoc()
 		local nv = pl.Character
 		if nv and nv:GetAttribute("CamCoc") then
 			local cung = nv:GetAttribute("CungLyDen")
-			local vai, khuyu
+			local vai, khuyu, xoay = 0, 0, 0
 			if typeof(cung) == "number" and bayGio < cung then
 				vai, khuyu = 150, 15 -- giơ cao cụng ly
 			else
-				-- cầm cốc trước ngực, cứ ~6 giây nhấp 1 ngụm (đưa lên miệng 1,2 giây)
+				-- cầm cốc trước ngực: khuỷu sát người, cẳng tay nằm ngang, cốc đứng thẳng (xoay vào trong 30°).
+				-- Cứ ~6 giây nhấp 1 ngụm: đưa cốc lên miệng 1,6 giây rồi hạ xuống.
 				local pha = (t + pl.UserId % 7) % 6
-				local nhap = if pha < 1.2 then math.sin(pha / 1.2 * math.pi) else 0
-				vai, khuyu = 55 + 25 * nhap, 70 + 45 * nhap
+				local nhap = if pha < 1.6 then math.sin(pha / 1.6 * math.pi) else 0
+				vai, khuyu, xoay = 20 + 15 * nhap, 75 + 45 * nhap, 30 + 30 * nhap
 			end
-			datKhop(nv, "RightShoulder", CFrame.Angles(math.rad(vai), 0, 0))
+			datKhop(nv, "RightShoulder", CFrame.Angles(math.rad(vai), math.rad(xoay), 0))
 			datKhop(nv, "RightElbow", CFrame.Angles(math.rad(khuyu), 0, 0))
 			datKhop(nv, "Right Shoulder", CFrame.Angles(0, 0, math.rad(math.min(vai + 20, 170))))
 		end

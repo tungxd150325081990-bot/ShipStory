@@ -31,6 +31,7 @@ local KhungXe = require(ServerModules:WaitForChild("KhungXe")) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local SX = require(Shared:WaitForChild("SuaXeChung") :: ModuleScript) :: any -- 4.7: mua xe cũ
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
+local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.1: câu thoại Chú Tư
 
 local ChoXeCu = {}
 
@@ -45,11 +46,7 @@ local KC_CHO = 16 -- studs (≈ 4,5 m) quanh chỗ đứng trước quầy, có 
 local DIEM_CHO = "Diem29"
 local NGUON_BAN_DUOC: { [string]: boolean } = { Mua = true, ChoXeCu = true } -- xe Robux / nhiệm vụ / sự kiện: không bán
 
-local CAU_MAC_CA = {
-	"Thôi được, chú thêm cho cháu tí tiền xăng!",
-	"Cháu chạy ship chăm thế này, chú bớt lời một tí.",
-	"Gớm, mặc cả khéo thế! Chú lên giá cho đấy.",
-}
+local CAU_MAC_CA: { string } = CauThoai.CHU_TU.MacCa -- 5.1: sửa câu ở Shared/CauThoai
 
 -- ===================== VỊ TRÍ & CẢNH =====================
 local choDung: Vector3? = nil -- chỗ đứng trước quầy Chú Tư

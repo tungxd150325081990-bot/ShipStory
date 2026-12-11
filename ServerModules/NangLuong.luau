@@ -19,6 +19,7 @@ local N = require(Shared:WaitForChild("NangLuongChung") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any
 local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any
+local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.1: câu bà chủ quán
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard") :: ModuleScript) :: any
 local EconomyService = require(ServerModules:WaitForChild("EconomyService") :: ModuleScript) :: any
 local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi") :: ModuleScript) :: any
@@ -127,31 +128,22 @@ local function dungDanhSachDiem()
 		end
 	end
 	for i, q in QuanTraDa.DS do
-		them("mua", i, q.choMua, "Quầy bà chủ · " .. tostring(q.ten))
+		them("mua", i, q.choMua, "Quầy cô chủ · " .. tostring(q.ten))
 	end
 	-- client đọc 1 lần (Attribute chuỗi JSON trên thư mục Remotes, có sẵn ở mọi máy)
 	R:SetAttribute("DiemAnMua", HttpService:JSONEncode(ds2))
 end
 
 -- ===================== TIN ĐỒN QUÁN TRÀ ĐÁ (chỉ giao thông, không bao giờ nói về CSGT — #30) =====================
-local CAU_DON: { [string]: { string } } = {
-	DaoDuong = { "Đang đào đường ở %s đấy, cấm đi luôn. Đi lối khác mà đi!", "Thằng em vừa phải quay đầu ở %s, đào đường chắn hết rồi." },
-	CayDo = { "Vừa nãy cây đổ chắn ngang %s, đừng đi đường ấy.", "Cây to đổ ở %s, công nhân đang cưa, cấm đi đấy." },
-	Ngap = { "Mưa xong %s ngập lút bánh, xe đạp lội khổ lắm.", "%s đang ngập đấy, chạy chậm kẻo tóe nước người ta." },
-	ChoHop = { "Sáng nay chợ họp kín %s, chạy chậm thôi.", "Chợ họp %s đông lắm, đi lối khác cho nhanh." },
-	OtoChetMay = { "Có cái ô tô chết máy ở %s, dồn xe một đoạn dài.", "Ô tô chết máy giữa %s, tránh ra đường khác đi." },
-	BaGac = { "Ba gác đổ hàng ở %s, đang nhặt mãi chưa xong.", "Đi qua %s thấy ba gác đổ hàng, dồn xe lắm." },
-	XeTai = { "Xe tải đỗ bốc hàng ở %s, chiều ấy hơi tắc.", "%s có xe tải đang bốc hàng, chỉ còn một làn." },
-	CaoDiem = { "Ngã tư %s đang giờ cao điểm, tắc dài lắm.", "Giờ này %s tắc cứng, đi ngõ cho nhanh." },
-	TanTruong = { "Trường %s đang tan học, phụ huynh đỗ kín cổng.", "Qua %s chạy chậm thôi, giờ tan trường đông lắm." },
-}
-local CAU_CHUNG = {
-	"Giờ này phố cổ thông thoáng, chạy cho mát!",
-	"Trà đá hôm nay mát lắm, uống thêm cốc nữa không?",
-	"Ship thì cứ đi đúng luật, đội mũ đàng hoàng là yên tâm.",
-	"Đơn nào nhiều đồ dễ vỡ thì phanh nhẹ thôi, hỏng là mất tiền.",
-	"Mấy ngõ cụt phố cổ đi một lần là nhớ cả đời đấy!",
-}
+-- 5.1: câu nằm ở Shared/CauThoai (BA_CHU_QUAN) — sửa lời ở đó
+local BCQ = CauThoai.BA_CHU_QUAN
+local CAU_DON: { [string]: { string } } = BCQ.TinDon
+local CAU_CHUNG: { string } = BCQ.ChuyenChung
+-- 5.1: câu chém gió khi uống trà đá = chuyện chung + chuyện vui
+local CAU_CHEM_GIO: { string } = table.clone(BCQ.ChuyenChung)
+for _, cau in BCQ.ChuyenVui do
+	table.insert(CAU_CHEM_GIO, cau)
+end
 local function tinDon(): string
 	local gio = DongHo.Gio()
 	local ung: { string } = {}
@@ -166,11 +158,10 @@ local function tinDon(): string
 		return string.upper(string.sub(cau, 1, 1)) .. string.sub(cau, 2) -- "phố …" đầu câu → "Phố …"
 	end
 	if (gio >= 9.3 and gio < 10) or (gio >= 16.3 and gio < 17) then
-		return if gio < 12 then "Sắp trưa rồi, mấy ngã tư lớn bắt đầu tắc đấy. Đi sớm đi!"
-			else "Sắp 5 giờ chiều, đường lớn sắp tắc rồi, tranh thủ mà chạy."
+		return if gio < 12 then CauThoai.Chon(BCQ.SapTrua) else CauThoai.Chon(BCQ.SapChieu)
 	end
 	if (gio >= 10.4 and gio < 10.75) or (gio >= 16.4 and gio < 16.75) then
-		return "Sắp tan trường đấy, qua cổng trường nhớ đi chậm."
+		return CauThoai.Chon(BCQ.SapTanTruong)
 	end
 	return CAU_CHUNG[math.random(1, #CAU_CHUNG)]
 end
@@ -216,9 +207,14 @@ local function camCoc(nv: Model)
 	coc.CanTouch = false
 	coc.CanQuery = false
 	coc.CastShadow = false
-	-- cốc đứng thẳng trong lòng bàn tay
-	local dayTay = if tay.Name == "RightHand" then tay.Size.Y / 2 + 0.05 else tay.Size.Y / 2 - 0.1
-	coc.CFrame = tay.CFrame * CFrame.new(0, -dayTay, -0.15) * CFrame.Angles(0, 0, math.pi / 2)
+	if tay.Name == "RightHand" then
+		-- R15: cốc nằm trong lòng bàn tay, đứng thẳng khi tay ở dáng cầm cốc trước ngực (Client/NangLuong:
+		-- vai 20°, khuỷu 75°, xoay vào trong 30°). Số đo trong Studio 11/12.
+		coc.CFrame = tay.CFrame * CFrame.new(0.025, -0.064, -0.117, 0.209, 0.866, 0.454, -0.115, 0.483, -0.868, -0.971, 0.129, 0.201)
+	else
+		-- R6: giữ cách cũ
+		coc.CFrame = tay.CFrame * CFrame.new(0, -(tay.Size.Y / 2 - 0.1), -0.15) * CFrame.Angles(0, 0, math.pi / 2)
+	end
 	local han = Instance.new("WeldConstraint")
 	han.Part0, han.Part1 = tay, coc
 	han.Parent = coc
@@ -249,6 +245,12 @@ local function ngoi(player: Player, s: TT, ghe: any)
 	ghe:Sit(hum)
 	s.ghe, s.quan = ghe, q
 	player:SetAttribute("NgoiQuan", q)
+	-- 5.1: cô chủ quán mời ngồi
+	task.delay(1, function()
+		if s.ghe == ghe then
+			gui(player, "TinDon", CauThoai.Chon(BCQ.MoiNgoi))
+		end
+	end)
 end
 
 local function uong(player: Player, s: TT, ma: any)
@@ -282,6 +284,13 @@ local function uong(player: Player, s: TT, ma: any)
 		task.delay(2.5, function()
 			if s.ghe then
 				gui(player, "TinDon", tinDon())
+			end
+		end)
+	else
+		-- 5.1: uống trà đá thì cô chủ quán chém gió 1 câu (không phải tin đồn đường)
+		task.delay(2.5, function()
+			if s.ghe then
+				gui(player, "TinDon", CauThoai.Chon(CAU_CHEM_GIO))
 			end
 		end)
 	end

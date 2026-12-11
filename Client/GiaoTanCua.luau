@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local DonVi = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DonVi") :: ModuleScript) :: any
+local CauThoai = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.1
 
 local nguoiChoi = Players.LocalPlayer
 
@@ -209,8 +210,8 @@ local function datVongThang(chan: Vector2?)
 end
 
 -- ===================== CẢNH NGẮN: CHỦ QUÁN / KHÁCH RA CỬA =====================
-local CAU_QUAN = { "Hàng của em đây, đi cẩn thận nhé!", "Có rồi đây em ơi!", "Đây em, giao nhanh giúp chị nhé!" }
-local CAU_KHACH = { "Cảm ơn em nhé!", "Ôi nhanh thế, cảm ơn em!", "Cảm ơn shipper nhiều!", "Đúng món rồi, cảm ơn em!" }
+local CAU_QUAN: { string } = CauThoai.CHU_QUAN.DuaHang -- 5.1: sửa câu ở Shared/CauThoai
+local CAU_KHACH: { string } = CauThoai.KHACH.RaCua
 local MAU_AO = { Color3.fromRGB(200, 70, 60), Color3.fromRGB(60, 110, 200), Color3.fromRGB(240, 200, 70), Color3.fromRGB(90, 160, 90), Color3.fromRGB(230, 230, 230) }
 -- hộp hàng theo loại (giống hộp trên tay shipper do server gắn)
 local HinhHang = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("HinhHang") :: ModuleScript) :: any
