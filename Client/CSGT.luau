@@ -7,6 +7,8 @@
 --   • Biên bản: tuýt → kiểm tra hiện dần (mũ, bằng, giấy tờ) → lỗi + mức phạt + nút "Nộp phạt" (máy tính: Enter),
 --     hoặc "Giấy tờ đầy đủ · mời đi tiếp". Xe tự tấp lề + tự xuống xe do LaiThuXe đọc Attribute "CSGTDung",
 --     "CSGTTapLe" của người chơi. CSGT đứng cạnh xe đi bộ tới / về theo Attribute DiTu, DiDen, DiT0, DiGiay (anh chốt 11/12).
+--   • 4.10 phần 2: biên bản có thêm dòng lỗi lúc đang chạy (vượt đèn đỏ, ngược chiều, vỉa hè, quá tốc độ) + lời nhắc;
+--     bị tổ tuần tra dừng thì tiêu đề "Tổ tuần tra"; xe đạp không có dòng mũ / bằng.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +18,7 @@ local ContextActionService = game:GetService("ContextActionService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
+local Luat = require(Shared:WaitForChild("CSGTLuatChung") :: ModuleScript) :: any -- 4.10 phần 2: lời nhắc trên biên bản
 
 local nguoiChoi = Players.LocalPlayer
 local CSGT = {}
@@ -234,11 +237,25 @@ end
 local function dungThe(gui: ScreenGui)
 	local the = Instance.new("Frame")
 	the.Name = "BienBanCSGT_That"
-	the.AnchorPoint = Vector2.new(0.5, 0.5)
-	the.Position = UDim2.fromScale(0.5, 0.42)
-	the.Size = UDim2.fromOffset(320, 0)
+	-- (anh góp ý 11/12) không đặt giữa màn hình che mặt nhân vật: dựa mép phải, ngay dưới nút "Lên xe",
+	-- hơi trong để vẫn thấy cảnh phía sau; màn hình nhỏ (điện thoại) thì thu nhỏ lại
+	the.AnchorPoint = Vector2.new(1, 0)
+	the.Position = UDim2.new(1, -12, 0, 68)
+	the.Size = UDim2.fromOffset(290, 0)
 	the.AutomaticSize = Enum.AutomaticSize.Y
 	the.BackgroundColor3 = MAU.the
+	the.BackgroundTransparency = 0.08
+	local tiLe = Instance.new("UIScale")
+	tiLe.Parent = the
+	local function canTiLe()
+		local cam = workspace.CurrentCamera
+		local cao = if cam then cam.ViewportSize.Y else 720
+		tiLe.Scale = math.clamp(cao / 620, 0.72, 1)
+	end
+	canTiLe()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(canTiLe)
+	end
 	the.Visible = false
 	the.ZIndex = 30
 	the.Parent = gui
@@ -304,12 +321,189 @@ local function dungThe(gui: ScreenGui)
 	ui.nut = nut
 end
 
+-- ===================== HỘI THOẠI TRÊN ĐẦU + CSGT GIƠ TAY CHÀO (anh góp ý 11/12) =====================
+-- Lúc kiểm tra: CSGT giơ tay chào → bong bóng thoại trên đầu CSGT chào hỏi → người chơi đáp (bong bóng trên đầu mình)
+-- → CSGT đọc kết quả kiểm tra trong bong bóng. Màn hình chỉ còn nút "Nộp phạt" ở mép phải.
+-- Chỉ hiển thị trên máy này (BillboardGui trong PlayerGui), người khác không thấy biên bản của mình.
+local TRUOC_KIEM = 3.1 -- giây chào hỏi trước khi kiểm tra (server KIEM_TRA_GIAY đã cộng thêm cho đủ)
+
+type Bong = { bb: BillboardGui, tieuDe: TextLabel, chu: TextLabel, tiLe: UIScale }
+local bongCS: Bong? = nil
+local bongNg: Bong? = nil
+
+local function tiLeManHinh(): number
+	local cam = workspace.CurrentCamera
+	local cao = if cam then cam.ViewportSize.Y else 720
+	return math.clamp(cao / 620, 0.72, 1)
+end
+
+local function taoBong(ten: string, rong: number, nen: Color3): Bong
+	local bb = Instance.new("BillboardGui")
+	bb.Name = ten
+	bb.Size = UDim2.fromOffset(rong + 20, 400)
+	bb.SizeOffset = Vector2.new(0, 0.5) -- đáy khung nằm ngay trên đầu người nói, bong bóng lớn dần lên trên
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 1.3, 0)
+	bb.AlwaysOnTop = true
+	bb.LightInfluence = 0
+	bb.MaxDistance = 160
+	bb.ResetOnSpawn = false
+	bb.Enabled = false
+	local khung = Instance.new("Frame")
+	khung.AnchorPoint = Vector2.new(0.5, 1)
+	khung.Position = UDim2.new(0.5, 0, 1, -10)
+	khung.Size = UDim2.fromOffset(rong, 0)
+	khung.AutomaticSize = Enum.AutomaticSize.Y
+	khung.BackgroundColor3 = nen
+	khung.ZIndex = 2
+	khung.Parent = bb
+	bo(khung, 12)
+	local vien = Instance.new("UIStroke")
+	vien.Color = Color3.fromRGB(190, 196, 206)
+	vien.Thickness = 1
+	vien.Parent = khung
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 7), UDim.new(0, 9)
+	pad.Parent = khung
+	local ds = Instance.new("UIListLayout")
+	ds.Padding = UDim.new(0, 3)
+	ds.SortOrder = Enum.SortOrder.LayoutOrder
+	ds.Parent = khung
+	local tiLe = Instance.new("UIScale")
+	tiLe.Scale = tiLeManHinh()
+	tiLe.Parent = khung
+	-- đuôi bong bóng chỉ xuống người đang nói
+	local duoi = Instance.new("Frame")
+	duoi.AnchorPoint = Vector2.new(0.5, 0.5)
+	duoi.Position = UDim2.new(0.5, 0, 1, -10)
+	duoi.Size = UDim2.fromOffset(14, 14)
+	duoi.Rotation = 45
+	duoi.BackgroundColor3 = nen
+	duoi.BorderSizePixel = 0
+	duoi.ZIndex = 1
+	duoi.Parent = bb
+	local function nhan(thuTu: number, co: number, mau: Color3): TextLabel
+		local t = Instance.new("TextLabel")
+		t.LayoutOrder = thuTu
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.new(1, 0, 0, 0)
+		t.AutomaticSize = Enum.AutomaticSize.Y
+		t.TextWrapped = true
+		t.RichText = true
+		t.TextXAlignment = Enum.TextXAlignment.Left
+		t.Font = Enum.Font.GothamMedium
+		t.TextSize = co
+		t.TextColor3 = mau
+		t.ZIndex = 3
+		t.Text = ""
+		t.Parent = khung
+		return t
+	end
+	local b: Bong = { bb = bb, tieuDe = nhan(1, 12, MAU.phu), chu = nhan(2, 15, MAU.chu), tiLe = tiLe }
+	bb.Parent = nguoiChoi:WaitForChild("PlayerGui")
+	return b
+end
+
+-- CSGT đứng cạnh xe gần mình nhất (chốt phố, đầu ngõ hoặc chỗ dừng của tổ tuần tra)
+local function timCSGTDung(): Model?
+	local nv = nguoiChoi.Character
+	local goc = nv and nv:FindFirstChild("HumanoidRootPart")
+	if not (goc and goc:IsA("BasePart")) then
+		return nil
+	end
+	local tot: Model? = nil
+	local kcTot = 60
+	for _, chot in CollectionService:GetTagged("ChotCSGT") do
+		local d = chot:FindFirstChild("CSGTDung")
+		if d and d:IsA("Model") and (d:FindFirstChild("Dau") or d:FindFirstChild("Mu")) then
+			local kc = (d:GetPivot().Position - goc.Position).Magnitude
+			if kc < kcTot then
+				tot, kcTot = d, kc
+			end
+		end
+	end
+	return tot
+end
+
+local function noiCSGT(ng: Model, tieuDe: string?, chu: string)
+	local b = bongCS or taoBong("BongThoaiCSGT", 280, Color3.fromRGB(252, 252, 250))
+	bongCS = b
+	b.bb.Adornee = ng:FindFirstChild("Mu") or ng:FindFirstChild("Dau")
+	b.tieuDe.Text = tieuDe or ""
+	b.tieuDe.Visible = tieuDe ~= nil and tieuDe ~= ""
+	b.chu.Text = chu
+	b.tiLe.Scale = tiLeManHinh()
+	b.bb.Enabled = true
+end
+
+local function noiNguoi(chu: string)
+	local nv = nguoiChoi.Character
+	local dau = nv and nv:FindFirstChild("Head")
+	if not dau then
+		return
+	end
+	local b = bongNg or taoBong("BongThoaiNguoiChoi", 200, Color3.fromRGB(222, 238, 255))
+	bongNg = b
+	b.bb.Adornee = dau :: Instance
+	b.tieuDe.Visible = false
+	b.chu.Text = chu
+	b.tiLe.Scale = tiLeManHinh()
+	b.bb.Enabled = true
+end
+
+local function anNguoi()
+	if bongNg then
+		bongNg.bb.Enabled = false
+	end
+end
+
+local function anBong()
+	if bongCS then
+		bongCS.bb.Enabled = false
+	end
+	anNguoi()
+end
+
+-- CSGT giơ tay phải lên vành mũ chào (~1,6 giây) rồi hạ tay. Chỉ xoay khối "TayPhai" trên máy này.
+local dangChao: { [Model]: boolean } = {}
+local function chao(ng: Model)
+	local tay = ng:FindFirstChild("TayPhai")
+	if not (tay and tay:IsA("BasePart")) or dangChao[ng] then
+		return
+	end
+	dangChao[ng] = true
+	local vai = Vector3.new(0.98, 3.95, 0) -- vai phải (so với chân CSGT, mặt nhìn -Z)
+	local dich = Vector3.new(0.42, 4.85, -0.6) -- mép mũ bên phải, trước trán
+	local huong = (dich - vai).Unit
+	local nghi = CFrame.new(0.98, 3.15, 0) -- tay buông thõng
+	local gio = CFrame.lookAt(vai, vai + huong) * CFrame.Angles(-math.pi / 2, 0, 0) * CFrame.new(0, 0.85, 0)
+	task.spawn(function()
+		local t0 = os.clock()
+		while tay.Parent do
+			local t = os.clock() - t0
+			if t > 1.6 then
+				break
+			end
+			local a = if t < 0.25 then t / 0.25 elseif t < 1.35 then 1 else 1 - (t - 1.35) / 0.25
+			tay.CFrame = ng:GetPivot() * nghi:Lerp(gio, math.clamp(a, 0, 1))
+			task.wait()
+		end
+		if tay.Parent then
+			tay.CFrame = ng:GetPivot() * nghi
+		end
+		dangChao[ng] = nil
+	end)
+end
+
 local function an()
 	phien += 1
 	choNop = false
+	anBong()
 	if ui.the then
 		ui.the.Visible = false
 		ui.nut.Visible = false
+		ui.tieuDe.Visible = true
+		ui.noiDung.Visible = true
 	end
 end
 
@@ -352,28 +546,69 @@ local function khiKiemTra(du: any)
 	phien += 1
 	local ph = phien
 	choNop = false
-	ui.the.Visible = true
+	-- (anh góp ý 11/12) hiện thành đoạn hội thoại trên đầu CSGT; không thấy CSGT (ở xa / chưa tải) thì dùng thẻ cũ
+	local ng = timCSGTDung()
+	local dungBong = ng ~= nil
+	ui.the.Visible = not dungBong
+	ui.tieuDe.Visible = true
+	ui.noiDung.Visible = true
 	ui.nut.Visible = false
-	ui.tieuDe.Text = "🚓 Trạm kiểm soát · " .. tostring(du.chot)
+	local tenChot = tostring(du.chot or "")
+	if du.tuanTra then
+		-- tổ tuần tra: thêm tên phố nếu server biết ("tuần tra" = không rõ phố thì bỏ, tránh lặp chữ)
+		ui.tieuDe.Text = "🚓 Tổ tuần tra" .. (if tenChot ~= "" and tenChot ~= "tuần tra" then " · " .. tenChot else "")
+	else
+		ui.tieuDe.Text = "🚓 Trạm kiểm soát · " .. tenChot
+	end
 	local loi = if typeof(du.loi) == "table" then du.loi else {}
 	local tong = tonumber(du.tong) or 0
 	local giay = tonumber(du.giay) or 4.6
 	task.spawn(function()
 		local dong = { "CSGT kiểm tra:" }
+		if dungBong then
+			-- giống ngoài đời: CSGT giơ tay chào → chào hỏi → người chơi đáp → mới kiểm tra
+			chao(ng :: Model)
+			task.wait(0.6)
+			if ph ~= phien then
+				return
+			end
+			noiCSGT(ng :: Model, ui.tieuDe.Text, "<b>Chào bạn!</b> Đề nghị bạn cho kiểm tra mũ bảo hiểm và giấy tờ xe.")
+			task.wait(1.5)
+			if ph ~= phien then
+				return
+			end
+			noiNguoi("Vâng, giấy tờ của tôi đây ạ.")
+			task.wait(1.0)
+			if ph ~= phien then
+				return
+			end
+			anNguoi()
+			giay = math.max(2.5, giay - TRUOC_KIEM)
+			dong = { "Để tôi kiểm tra…" }
+		end
 		local function hien()
-			if ph == phien then
+			if ph ~= phien then
+				return
+			end
+			if dungBong then
+				noiCSGT(ng :: Model, ui.tieuDe.Text, table.concat(dong, "\n"))
+			else
 				ui.noiDung.Text = table.concat(dong, "\n")
 			end
 		end
 		hien()
 		local moc = giay / 5.5
 		task.wait(moc)
-		table.insert(dong, string.format(if du.mu then DUNG else SAI, "Mũ bảo hiểm"))
+		if du.xeDap then
+			table.insert(dong, string.format(DUNG, "Xe đạp: không cần mũ, bằng lái")) -- 4.10 phần 2
+		else
+			table.insert(dong, string.format(if du.mu then DUNG else SAI, "Mũ bảo hiểm"))
+		end
 		hien()
 		task.wait(moc)
 		if du.canBang then
 			table.insert(dong, string.format(if du.bang then DUNG else SAI, "Bằng lái " .. tostring(du.loaiBang or "A1")))
-		else
+		elseif not du.xeDap then
 			table.insert(dong, string.format(DUNG, "Bằng lái: xe 50 cc không cần"))
 		end
 		hien()
@@ -396,7 +631,12 @@ local function khiKiemTra(du: any)
 		end
 		local ten = tostring(du.xe or "xe")
 		for _, l in loi do
-			table.insert(dong, string.format("%s: %d%% giá xe = <b>%s</b>", tostring(l.ten), math.floor((tonumber(l.phanTram) or 0) + 0.5), tien(tonumber(l.tien) or 0)))
+			if l.ma ~= nil and (tonumber(l.tien) or 0) <= 0 then
+				-- 4.10 phần 2: cả biên bản đã chạm mức trần (12% giá xe)
+				table.insert(dong, string.format("%s: không tính thêm (đã đủ mức trần biên bản)", tostring(l.ten)))
+			else
+				table.insert(dong, string.format("%s: %d%% giá xe = <b>%s</b>", tostring(l.ten), math.floor((tonumber(l.phanTram) or 0) + 0.5), tien(tonumber(l.tien) or 0)))
+			end
 		end
 		table.insert(dong, string.format('<font size="12">Giá xe %s: %s</font>', ten, tien(tonumber(du.gia) or 0)))
 		if not du.bang and du.canBang then
@@ -405,7 +645,23 @@ local function khiKiemTra(du: any)
 		if not du.mu then
 			table.insert(dong, '<font size="12" color="#2F6FD8">⛑️ Bấm nút ⛑️ (phím J) để đội mũ</font>')
 		end
+		-- 4.10 phần 2: lời nhắc lịch sự cho lỗi lúc đang chạy (không trích luật thật, #30)
+		for _, l in loi do
+			local nhacLoi = if typeof(l.ma) == "string" then Luat.LOI_NHAC[l.ma] else nil
+			if typeof(nhacLoi) == "string" and l.ma ~= "KhongMu" then
+				table.insert(dong, '<font size="12" color="#2F6FD8">💡 ' .. nhacLoi .. '</font>')
+			end
+		end
 		hien()
+		if ph ~= phien then
+			return
+		end
+		if dungBong then
+			-- biên bản đã ở bong bóng trên đầu CSGT: màn hình chỉ hiện nút nộp phạt ở mép phải
+			ui.tieuDe.Visible = false
+			ui.noiDung.Visible = false
+			ui.the.Visible = true
+		end
 		ui.nut.Text = "Nộp phạt " .. tien(tong)
 		ui.nut.Visible = true
 		choNop = true
@@ -422,7 +678,14 @@ local function khiXong(du: any)
 	if du and du.coDon and (tonumber(du.bu) or 0) > 0 then
 		them = "\nĐơn đang chạy được cộng bù " .. DonVi.DinhDangThoiGian(tonumber(du.bu) or 0) .. "."
 	end
-	ui.noiDung.Text = '<font color="#107850"><b>✅ Giấy tờ đầy đủ. Mời lên xe đi tiếp!</b></font>' .. them
+	local chu = '<font color="#107850"><b>✅ Giấy tờ đầy đủ. Cảm ơn bạn, mời lên xe đi tiếp!</b></font>' .. them
+	local ng = timCSGTDung()
+	if ng then
+		ui.the.Visible = false
+		noiCSGT(ng, ui.tieuDe.Text, chu)
+	else
+		ui.noiDung.Text = chu
+	end
 	task.delay(2.5, function()
 		if ph == phien then
 			an()
@@ -432,6 +695,17 @@ end
 
 local function khiDaNop(du: any)
 	an()
+	-- CSGT chào tạm biệt trong bong bóng 2,5 giây
+	local ng = timCSGTDung()
+	if ng then
+		local ph = phien
+		noiCSGT(ng, nil, "Cảm ơn bạn đã hợp tác. Đi đường cẩn thận nhé!")
+		task.delay(2.5, function()
+			if ph == phien then
+				anBong()
+			end
+		end)
+	end
 	local so = tonumber(du and du.tien) or 0
 	local thieu = tonumber(du and du.thieu) or 0
 	local chu = "🚓 Đã nộp phạt " .. tien(so)

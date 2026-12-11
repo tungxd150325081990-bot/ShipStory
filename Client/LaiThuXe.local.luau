@@ -910,6 +910,8 @@ function BDN.nhanXang(k: number): TextLabel
 	return t
 end
 
+-- 4.10 phần 2: chấm 🚨 đội CSGT người chơi đang nhìn thấy (Client/CSGTBanDo)
+BDN.csgt = require(script.Parent:WaitForChild("CSGTBanDo") :: ModuleScript) :: any
 -- 4.7 (#133): chấm 🧰 thợ vá lưu động đang tới mình (Client/SuaXe đặt GD.thoBD); ra ngoài tầm thì ghim ở mép
 function BDN.veTho(x: number, z: number, c: number, sn: number, h: number)
 	local p = GD.thoBD :: Vector2?
@@ -1050,6 +1052,7 @@ local function capNhatBanDoNho(dt: number, x: number, z: number, gocXoay: number
 	end
 	veXang(x, z, c, sn, h)
 	BDN.veTho(x, z, c, sn, h)
+	BDN.csgt.Ve(banDoNho, x, z, c, sn, h, TI_LE_NHO) -- 4.10 phần 2
 	-- kim la bàn: chạy trên mép, mũi kim chỉ ra ngoài về hướng Bắc
 	local r = CO_NHO / 2 - 1 -- nằm trên viền, không đè lên ghim điểm đến
 	chuBac.Position = UDim2.new(0.5, r * sn, 0.5, -r * c)
