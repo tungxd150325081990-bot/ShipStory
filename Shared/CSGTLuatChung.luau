@@ -62,12 +62,20 @@ M.NUA_GOC_NHIN = 60 -- độ, mỗi bên
 M.TAM_GAN = 43 -- ≈ 12 m, nhìn quanh 360°
 M.NHO_VI_PHAM = 2.0 -- vi phạm xảy ra trong 2 giây gần nhất mới tính là "thấy"
 
--- Không đội mũ: phải thấy liên tục ≥ 1 giây, đang chạy ≥ 5 km/h
+-- Không đội mũ: phải thấy liên tục ≥ 1 giây, đang chạy > 6 km/h
 M.MU_THAY_GIAY = 1.0
-M.MU_TOC_DO = 5
+M.MU_TOC_DO = 6 -- sửa 13/12: 5 trùng tốc độ dắt xe hết xăng (XeService.TOC_DAT = 5), đặt 6 như vỉa hè
 
 -- Vượt đèn đỏ
-M.DEN_BAN_KINH_NUT = 22 -- ≈ 6 m quanh tâm ngã tư = "đã vào ngã tư"
+-- Sửa 11/12 (soát lại): bỏ vòng cố định 22 studs (lệch vạch dừng / chỗ xe NPC dừng). Mỗi ngã tư giờ có 2 vòng
+--   theo bề rộng đường lớn nhất ở nút (rongNut, cùng cách Client/GiaoThong tính chỗ NPC dừng):
+--   • vòng VẠCH DỪNG = rongNut/2 + DEN_LUI_VACH (đúng chỗ xe NPC dừng chờ đèn);
+--   • LÒNG NGÃ TƯ = rongNut/2 + DEN_LONG_THEM.
+--   Chỉ tính vượt đèn khi xe vượt vạch dừng lúc đèn đã đỏ > DEN_AN_HAN, rồi đi VÀO lòng ngã tư khi đèn vẫn đỏ,
+--   đang chạy > DEN_TOC_DO. Dừng sau xe NPC / nhích tới vạch thì không bao giờ bị tính.
+M.DEN_RONG_MAC_DINH = 20 -- studs, đoạn không ghi bề rộng
+M.DEN_LUI_VACH = 3 -- vạch dừng = rongNut/2 + 3 (giống chỗ NPC dừng)
+M.DEN_LONG_THEM = 0 -- lòng ngã tư = rongNut/2 (mép phố cắt ngang)
 M.DEN_AN_HAN = 1.0 -- đèn vừa chuyển đỏ dưới 1 giây thì bỏ qua
 M.DEN_TOC_DO = 5 -- km/h, nhích sát vạch không tính
 
@@ -85,6 +93,11 @@ M.VIAHE_CHU_KY = 0.5 -- dò tia xuống mặt đất mỗi 0,5 giây
 -- Quá tốc độ
 M.DUNG_SAI_TUAN_TRA = 10 -- đội đang chạy chỉ tuýt khi vượt giới hạn > 10 km/h (lỗi "rõ ràng")
 M.DUNG_SAI_BAN = 5 -- máy bắn tốc độ ở chốt: vượt > 5 km/h
+-- Sửa 11/12 (soát lại): vị trí xe do máy người chơi gửi lên, lag dồn gói có thể ra tốc độ ảo →
+M.TOC_DO_AO = 1.1 -- mẫu đo > tốc độ tối đa của xe × 1,1 là tốc độ ảo: bỏ, không tính quá tốc độ
+M.VUOT_GIAY = 2.0 -- tuần tra: phải vượt liên tục ≥ 2 giây trên CÙNG một phố mới ghi lỗi (2 cửa sổ đo 1 giây liền nhau)
+M.DOAN_SONG_SONG = 0.7 -- |cos góc| giữa hướng xe và đoạn đường ≥ 0,7 thì coi là đang đi DỌC đoạn đó
+M.DOAN_THEM_LE = 4 -- bán kính tìm đoạn đường = nửa bề rộng đoạn + 4 studs
 
 -- ---------------------------------------------------------------------------
 -- 3. BẮN TỐC ĐỘ (đi kèm chốt tạm, đặt ở "chỗ bắn" ≈ 50 m trước chốt, #57)

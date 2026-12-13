@@ -274,15 +274,46 @@ function XangXe.TranKmh(): number
 end
 
 -- ===================== MỖI KHUNG HÌNH =====================
+-- Sửa 11/12 (soát lại): CapNhat chạy mỗi khung hình nhưng chỉ gửi đề xuất / dòng trạng thái sang HanhDong 5 lần mỗi giây
+-- (hoặc ngay khi chữ đổi); xóa (chu = nil) thì xóa NGAY để nút không còn treo khi đã ra khỏi tầm
+local NHIP_GUI = 0.2
+local nutDaGui: string? = nil
+local nutGuiLuc = -math.huge
+local theDaGui: string? = nil
+local theGuiLuc = -math.huge
 local function datNut(chu: string?, mau: Color3?, giu: boolean?, lam: (() -> ())?)
 	-- #129: không tự vẽ nút nữa — gửi đề xuất vào nút hành động chung (ưu tiên 90)
-	nutHienTai = if chu and lam then { chu = chu, giu = giu == true, lam = lam } else nil
 	ui.nut.Visible = false
+	if not (chu and lam) then
+		if nutDaGui ~= nil or nutHienTai ~= nil then
+			nutHienTai, nutDaGui = nil, nil
+			HanhDong.Dat("Xang", nil)
+		end
+		return
+	end
+	local bayGio = os.clock()
+	if chu == nutDaGui and bayGio - nutGuiLuc < NHIP_GUI then
+		return
+	end
+	nutHienTai = { chu = chu, giu = giu == true, lam = lam }
+	nutDaGui, nutGuiLuc = chu, bayGio
 	HanhDong.Dat("Xang", chu, mau or Color3.fromRGB(232, 120, 20), giu == true, lam, 90)
 end
 
 local function datThe(chu: string?)
 	ui.the.Visible = false
+	if not chu then
+		if theDaGui ~= nil then
+			theDaGui = nil
+			HanhDong.TrangThai("Xang", nil)
+		end
+		return
+	end
+	local bayGio = os.clock()
+	if theDaGui ~= nil and bayGio - theGuiLuc < NHIP_GUI then
+		return -- chữ đổi liên tục (số lít đang đổ, giây đếm ngược) cũng chỉ cập nhật 5 lần / giây
+	end
+	theDaGui, theGuiLuc = chu, bayGio
 	HanhDong.TrangThai("Xang", chu)
 end
 
@@ -294,6 +325,7 @@ local function khoangCachTram(viTri: Vector3, loai: string): string
 	return DonVi.DinhDangKhoangCach(kc)
 end
 
+local MOC_NHAC = { 20, 10 }
 function XangXe.CapNhat(dt: number)
 	local c = nc
 	if not (c and dangLai) then
@@ -313,7 +345,7 @@ function XangXe.CapNhat(dt: number)
 			elseif xang < 20 then Color3.fromRGB(245, 160, 30)
 			else Color3.fromRGB(90, 205, 110)
 		-- nhắc 1 lần khi tụt xuống dưới 20% và dưới 10%
-		for _, moc in { 20, 10 } do
+		for _, moc in MOC_NHAC do -- Sửa 11/12 (soát lại): dùng bảng hằng, không tạo bảng mỗi khung hình
 			if xangCu >= moc and xang < moc and xang > 0 then
 				thongBao(string.format("%s Sắp hết %s · %s gần nhất %s", if nl.dien then "🔋" else "⛽",
 					if nl.dien then "pin" else "xăng", if nl.dien then "trạm sạc" else "cây xăng", khoangCachTram(viTri, loaiTram)), 4)
@@ -500,6 +532,7 @@ function XangXe.KetThuc()
 	thaGiu()
 	HanhDong.Dat("Xang", nil)
 	HanhDong.TrangThai("Xang", nil)
+	nutDaGui, theDaGui = nil, nil -- Sửa 11/12 (soát lại): lần lên xe sau gửi lại ngay
 	if ui.nut then
 		ui.nut.Visible, ui.the.Visible, ui.vach.Visible = false, false, false
 	end

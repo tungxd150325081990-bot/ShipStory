@@ -21,6 +21,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any
@@ -37,7 +38,7 @@ local nguoiChoi = Players.LocalPlayer
 local GiaoThong = {}
 
 -- ===================== CẤU HÌNH (cân lại khi đo FPS ở 6.5) =====================
-local SO_NPC = { Thap = 30, Vua = 50, Cao = 80 } -- xe máy NPC
+local SO_NPC = { Thap = 25, Vua = 50, Cao = 80 } -- xe máy NPC -- Sửa 11/12 (soát lại): Thấp 30 → 25 cho vừa ngân sách điện thoại (~25 xe)
 local SO_OTO = { Thap = 2, Vua = 5, Cao = 8 } -- ô tô con
 local SO_BUYT = { Thap = 0, Vua = 1, Cao = 2 } -- xe buýt nhỏ
 local BAN_KINH_NPC = 260 -- studs ≈ 73 m quanh camera (phía sau camera tính xa gấp 2,5)
@@ -145,7 +146,10 @@ local function napDen()
 		if typeof(n) == "number" then
 			for _, mat in cot:GetChildren() do
 				if mat.Name == "MatDen" and mat:IsA("Model") then
-					local lv = mat:GetPivot().LookVector
+					-- Sửa 11/12 (soát lại): hướng mặt đèn đọc từ part "HopDen" (hợp đồng #3). Model MatDen không có
+					-- PrimaryPart nên GetPivot() có thể trả trục thế giới cho MỌI mặt → NPC dừng / chạy sai đèn.
+					local hop = mat:FindFirstChild("HopDen")
+					local lv = if hop and hop:IsA("BasePart") then hop.CFrame.LookVector else mat:GetPivot().LookVector
 					matTheoNut[n] = matTheoNut[n] or {}
 					table.insert(matTheoNut[n], { pha = (mat:GetAttribute("Pha") :: number?) or 1, nhin = Vector2.new(lv.X, lv.Z), cot = cot })
 				end
@@ -394,9 +398,13 @@ local function taoXe(so: number, kieu: string): Xe
 	return x
 end
 
+-- Sửa 13/12 (🟠8 mới): "TuDong" (mặc định hồ sơ mới) → điện thoại / máy bảng (cảm ứng, không bàn phím) dùng "Thap", máy khác "Vua"
 local function hieuUng(): string
 	local v = nguoiChoi:GetAttribute("CaiDat_HieuUng")
-	return if typeof(v) == "string" and SO_NPC[v] then v else "Vua"
+	if typeof(v) == "string" and SO_NPC[v] then
+		return v
+	end
+	return if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "Thap" else "Vua"
 end
 
 local function datDen(x: Xe)
@@ -1222,7 +1230,8 @@ local function phatVong(vt: Vector3, tu: number, den: number, song: number, mo: 
 end
 
 type NguonNuoc = { banh: Vector3, sau: Vector3, truoc: Vector3, phai: Vector3, v: number, oto: boolean }
-local viTriCu: { [Instance]: Vector3 } = {}
+-- Sửa 11/12 (soát lại): bảng khóa yếu — HumanoidRootPart cũ (hồi sinh / rời game) tự được dọn, không rò bộ nhớ
+local viTriCu: { [Instance]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
 local tichGiot: { [any]: number } = {}
 local tgVongBanh: { [any]: number } = {}
 local tgGonSong = 0
@@ -1878,22 +1887,56 @@ local function taoBuocBaGac(tt: BaGacTT)
 	end
 end
 
-local function themBaGac(inst: Instance)
+-- Sửa 11/12 (soát lại): ba gác đang chờ "NguoiNhat" tải về (StreamingEnabled), tránh mở 2 lượt chờ cho cùng 1 model
+local baGacDangCho: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local CHI_NGUOI_NHAT = { "Chan1", "Chan2", "Than", "Dau", "Tay1", "Tay2" }
+
+local function themBaGac(inst: Instance, daCho: boolean?)
 	if not inst:IsA("Model") then
 		return
 	end
 	local g = inst:GetAttribute("GocXe")
-	local nn = inst:FindFirstChild("NguoiNhat")
-	if typeof(g) ~= "CFrame" or not nn then
+	if typeof(g) ~= "CFrame" then
 		return
 	end
-	local n: { [string]: BasePart } = {}
-	for _, ten in { "Chan1", "Chan2", "Than", "Dau", "Tay1", "Tay2" } do
-		local bp = nn:FindFirstChild(ten)
-		if not (bp and bp:IsA("BasePart")) then
+	local nn = inst:FindFirstChild("NguoiNhat")
+	local du = nn ~= nil
+	if nn then
+		for _, ten in CHI_NGUOI_NHAT do
+			local bp = nn:FindFirstChild(ten)
+			if not (bp and bp:IsA("BasePart")) then
+				du = false
+				break
+			end
+		end
+	end
+	if not du then
+		-- Sửa 11/12 (soát lại): model ba gác có thể tới trước con "NguoiNhat" / các khúc người (StreamingEnabled).
+		-- Trước đây bỏ qua vĩnh viễn (người nhặt đứng im) → giờ chờ trong 1 luồng riêng (tối đa ~15 s) rồi thử lại 1 lần.
+		if daCho or baGacDangCho[inst] then
 			return
 		end
-		n[ten] = bp
+		baGacDangCho[inst] = true
+		task.spawn(function()
+			local nnCho = inst:WaitForChild("NguoiNhat", 15)
+			if nnCho then
+				for _, ten in CHI_NGUOI_NHAT do
+					if not nnCho:WaitForChild(ten, 5) then
+						break
+					end
+				end
+			end
+			baGacDangCho[inst] = nil
+			if nnCho and inst.Parent and not baGacDs[inst :: Model] then
+				themBaGac(inst, true)
+			end
+		end)
+		return
+	end
+	local nnDu = nn :: Instance
+	local n: { [string]: BasePart } = {}
+	for _, ten in CHI_NGUOI_NHAT do
+		n[ten] = nnDu:FindFirstChild(ten) :: BasePart
 	end
 	local hang: { [number]: BasePart } = {}
 	local goc0: { [number]: CFrame } = {}
@@ -2285,22 +2328,52 @@ function GiaoThong.KhoiTao(c: NgCanh)
 	f.Parent = workspace
 	thuMucNpc = f
 	-- tạo sẵn kho xe (ở dưới đất, chưa hiện), chia nhỏ cho khỏi khựng lúc vào game
-	task.spawn(function()
-		for i = 1, SO_NPC.Cao do
-			local r = i % 10
-			table.insert(xeMay, taoXe(i, if r <= 4 then "Ga" elseif r <= 8 then "So" else "Dap"))
-			if i % 10 == 0 then
-				task.wait()
+	-- Sửa 13/12 (🟠8 mới): chỉ dựng đủ cho mức đang chọn (trước đây luôn dựng mức Cao: 80 xe máy + 8 ô tô + 2 buýt,
+	-- ~1.000 Part và ~90 Sound trên cả điện thoại). Người chơi nâng mức trong Cài đặt thì dựng thêm phần thiếu.
+	-- Hạ mức thì giữ kho cũ (xe thừa nằm im dưới đất, phanCong chỉ dùng tới số của mức mới).
+	local dangDungKho = false
+	local function damBaoKho()
+		if dangDungKho then
+			return
+		end
+		dangDungKho = true
+		while true do
+			local muc = hieuUng()
+			local soOto, soBuyt = 0, 0
+			for _, x in oto do
+				if x.kieu == "Buyt" then
+					soBuyt += 1
+				else
+					soOto += 1
+				end
 			end
+			if #xeMay >= SO_NPC[muc] and soOto >= SO_OTO[muc] and soBuyt >= SO_BUYT[muc] then
+				break
+			end
+			for i = #xeMay + 1, SO_NPC[muc] do
+				local r = i % 10
+				table.insert(xeMay, taoXe(i, if r <= 4 then "Ga" elseif r <= 8 then "So" else "Dap"))
+				if i % 10 == 0 then
+					task.wait()
+				end
+			end
+			for i = soOto + 1, SO_OTO[muc] do
+				table.insert(oto, taoXe(100 + i, "Oto"))
+			end
+			for i = soBuyt + 1, SO_BUYT[muc] do
+				table.insert(oto, taoXe(200 + i, "Buyt"))
+			end
+			-- vòng lại: lỡ người chơi đổi mức lần nữa trong lúc đang dựng
 		end
-		for i = 1, SO_OTO.Cao do
-			table.insert(oto, taoXe(100 + i, "Oto"))
-		end
-		for i = 1, SO_BUYT.Cao do
-			table.insert(oto, taoXe(200 + i, "Buyt"))
-		end
+		dangDungKho = false
+	end
+	task.spawn(function()
+		damBaoKho()
 		taoKhoi()
 		taoNuoc()
+	end)
+	nguoiChoi:GetAttributeChangedSignal("CaiDat_HieuUng"):Connect(function()
+		task.spawn(damBaoKho)
 	end)
 	do
 		local am = Instance.new("Sound")
@@ -2353,7 +2426,10 @@ function GiaoThong.KhoiTao(c: NgCanh)
 	-- việc chậm: giới hạn tắc + đèn + tiếng ồn 4 lần / giây, phân công xe NPC 1 lần / giây, nạp lại đèn tín hiệu 10 giây / lần
 	task.spawn(function()
 		local dem = 0
-		while true do
+		local daBaoLoi = false
+		-- Sửa 13/12 (🟠9 mới): thân vòng bọc pcall. Trước đây 1 lỗi (vd vật bị streaming gỡ giữa chừng) làm vòng chết hẳn:
+		-- GD.tranTac giữ giá trị cuối (kẹt tốc độ tắc cả phiên), đèn / xe NPC đứng im.
+		local function motNhip()
 			capNhatTran()
 			capNhatDenNpc()
 			capNhatTiengDong()
@@ -2393,6 +2469,19 @@ function GiaoThong.KhoiTao(c: NgCanh)
 			end
 			if dem % 40 == 0 then
 				napDen()
+			end
+		end
+		while true do
+			local ok, loi = pcall(motNhip)
+			if not ok then
+				if not daBaoLoi then
+					daBaoLoi = true
+					warn("[GiaoThong] vòng 0,25 giây lỗi: " .. tostring(loi))
+				end
+				local c = nc
+				if c then
+					c.GD.tranTac = nil -- lỗi thì trả tốc độ về bình thường, không kẹt
+				end
 			end
 			task.wait(0.25)
 		end

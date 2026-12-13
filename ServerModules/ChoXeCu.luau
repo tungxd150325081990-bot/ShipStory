@@ -27,6 +27,8 @@ local EconomyService = require(ServerModules:WaitForChild("EconomyService")) :: 
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard")) :: any
 local XeService = require(ServerModules:WaitForChild("XeService")) :: any
 local OrderService = require(ServerModules:WaitForChild("OrderService")) :: any
+-- Sửa 11/12 (soát lại): dùng SoThuNhap.CatLyDo để lý do tiền có tên xe luôn ≤ 64 byte (SoThuNhap không require module này → không vòng)
+local SoThuNhap = require(ServerModules:WaitForChild("SoThuNhap")) :: any
 local KhungXe = require(ServerModules:WaitForChild("KhungXe")) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local SX = require(Shared:WaitForChild("SuaXeChung") :: ModuleScript) :: any -- 4.7: mua xe cũ
@@ -360,7 +362,7 @@ local function banXe(player: Player, thamSo: any)
 	local gia = if tanNoi then g.tanNoi else g.cho
 	-- XÓA XE rồi CỘNG TIỀN trong cùng một bước (không có chỗ chờ giữa 2 việc)
 	du.Xe[ma] = nil
-	if not EconomyService.CongTien(player, gia, "Bán xe: " .. ts.ten .. (if tanNoi then " (thu mua tận nơi)" else "")) then
+	if not EconomyService.CongTien(player, gia, SoThuNhap.CatLyDo("Bán xe: " .. ts.ten .. (if tanNoi then " (thu mua tận nơi)" else ""))) then
 		du.Xe[ma] = xe -- cộng tiền lỗi: trả xe lại
 		return loi(player, "Có lỗi, xe vẫn còn trong gara · thử lại nhé")
 	end
@@ -449,6 +451,10 @@ local function muaCu(player: Player, id: any)
 	if XeService.DangLai(player) or XeService.DangLaiThu(player) then
 		return loi(player, "Xuống xe rồi mới mua được")
 	end
+	-- Sửa 11/12 (soát lại): đồng bộ với bán xe / đổi xe — đang có đơn thì chưa mua (mua xong tự chuyển sang xe vừa mua = đổi xe)
+	if OrderService.CoDon(player) then
+		return loi(player, "Đang có đơn · giao xong rồi mua xe nhé")
+	end
 	if du.CapShipper < (ts.capShipper or 1) then
 		return loi(player, string.format("Cần cấp shipper %d", ts.capShipper or 1))
 	end
@@ -460,7 +466,7 @@ local function muaCu(player: Player, id: any)
 		return loi(player, string.format("Gara đầy (%d/%d chỗ) · bán bớt xe hoặc thêm chỗ gara", soXeChiemCho(du), du.SoChoGara))
 	end
 	-- trừ tiền + tạo xe trong cùng một bước
-	if not EconomyService.TruTien(player, x.gia, "Mua xe cũ: " .. ts.ten) then
+	if not EconomyService.TruTien(player, x.gia, SoThuNhap.CatLyDo("Mua xe cũ: " .. ts.ten)) then
 		return loi(player, "Chưa đủ tiền · cần " .. DonVi.DinhDangTien(x.gia))
 	end
 	local ma = DuLieuNguoiChoi.ThemXe(player, ts.ma, x.gia, "ChoXeCu")

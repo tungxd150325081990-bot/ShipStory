@@ -169,6 +169,11 @@ end
 -- ===================== NGỒI QUÁN TRÀ ĐÁ =====================
 local function dungDay(player: Player, s: TT)
 	local g = s.ghe
+	-- Sửa 13/12 (🟡, rất có thể là lỗi #128 "thử chỉ thấy +20"): đứng dậy giữa chừng thì cộng nốt phần chưa hồi
+	-- (đã trả tiền đủ). Trước đây phần còn lại bị xóa.
+	if s.uongCon > 0 then
+		datNL(player, s, s.nl + s.uongCon)
+	end
 	s.ghe, s.quan, s.uongCon = nil, nil, 0
 	player:SetAttribute("NgoiQuan", nil)
 	local nv = player.Character
@@ -279,7 +284,9 @@ local function uong(player: Player, s: TT, ma: any)
 	if nv then
 		camCoc(nv)
 	end
-	gui(player, "Nhac", string.format("%s · −%s · đang hồi +%d", goi.ten, DonVi.DinhDangTien(goi.gia), goi.hoi))
+	-- Sửa 13/12 (🟡): báo số hồi thật (gần đầy thì không còn +40 thật)
+	local hoiThat = math.max(0, math.floor(math.min(goi.hoi, N.TOI_DA - s.nl) + 0.5))
+	gui(player, "Nhac", string.format("%s · −%s · đang hồi +%d", goi.ten, DonVi.DinhDangTien(goi.gia), hoiThat))
 	if ma == "HuongDuong" then
 		task.delay(2.5, function()
 			if s.ghe then
@@ -477,6 +484,7 @@ local function vong(dt: number)
 		-- đang ngồi quán mà ghế không còn (nhảy khỏi ghế, xe tới đón…) → coi như đứng dậy
 		if s.ghe and s.ghe.Occupant == nil then
 			dungDay(player, s)
+			nl = s.nl -- dungDay vừa cộng nốt phần trà chưa hồi
 		end
 		if s.ghe and s.uongCon > 0 then
 			local them = math.min(s.uongCon, s.uongToc * dt)

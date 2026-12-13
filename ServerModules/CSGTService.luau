@@ -32,7 +32,9 @@ local CollectionService = game:GetService("CollectionService")
 local ServerModules = ServerStorage:WaitForChild("ServerModules")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 
-local CSGT = require(Shared:WaitForChild("CSGTKhu1") :: ModuleScript) :: any
+-- Sửa 11/12 (soát lại): CSGTKhu1 (vị trí chốt, điểm bắn tốc độ) chuyển sang ServerStorage/ServerModules — client
+-- không đọc được nữa (chống "báo chốt", #30)
+local CSGT = require(ServerModules:WaitForChild("CSGTKhu1") :: ModuleScript) :: any
 local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
 local TimDuong = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
@@ -44,6 +46,7 @@ local OrderService = require(ServerModules:WaitForChild("OrderService")) :: any
 local GiamSat = require(ServerModules:WaitForChild("GiamSat")) :: any
 -- 4.10 phần 2: CSGT bắt lỗi khi đang chạy (vượt đèn đỏ, ngược chiều, vỉa hè, quá tốc độ, máy bắn tốc độ)
 local ViPham = require(ServerModules:WaitForChild("CSGTViPham") :: ModuleScript) :: any
+local Luat = require(Shared:WaitForChild("CSGTLuatChung") :: ModuleScript) :: any -- sửa 13/12: % phạt mũ / bằng lấy chung 1 chỗ
 
 local CSGTService = {}
 
@@ -61,7 +64,8 @@ local XA_BO_DI = 35 -- studs: đang kiểm tra mà đi xa hơn thì coi như b�
 local KIEM_TRA_GIAY = 7.7 -- client hiện dần từng dòng, sau mốc này mới nộp được (11/12: 4,6 + 3,1 giây CSGT giơ tay chào, chào hỏi)
 local TU_NOP_SAU = 25 -- không bấm "Nộp phạt" thì tự nộp sau 25 giây
 local LECH_LAN = 4 -- xe tuần tra chạy lệch phải khỏi tim đường
-local PHAT = { KhongMu = 0.02, KhongBang = 0.05 } -- % giá mua xe đang lái (LỘ TRÌNH mục D1)
+-- Sửa 13/12 (🟡): % phạt mũ / bằng lấy từ CSGTLuatChung.PHAN_TRAM_PHAT (trước đây giữ số riêng, cân bằng 1 chỗ không ăn)
+local PHAT = { KhongMu = Luat.PHAN_TRAM_PHAT.KhongMu / 100, KhongBang = Luat.PHAN_TRAM_PHAT.KhongBang / 100 }
 -- dừng xe như ngoài đời (anh chốt 11/12): tuýt → xe tự tấp sát lề → tự xuống xe → CSGT đi bộ tới → kiểm tra
 local CHO_XUONG_XE = 12 -- giây tối đa chờ xe tấp lề + xuống xe (quá thì CSGT vẫn đi tới kiểm tra)
 local V_DI_BO = 7 -- studs/giây (~7 km/h) CSGT đi bộ tới chỗ người chơi
@@ -87,6 +91,7 @@ type Chot = {
 	tam: Vector2, -- tâm vùng bắt xe (chỗ CSGT đứng giữa làn)
 	dich: Vector2, -- chỗ đội tuần tra chạy tới trước khi dựng chốt
 	dangCo: any, -- đội đang đứng chốt này (nil = trống)
+	maDoan: string?, -- Sửa 11/12 (soát lại): mã đoạn BanDoKhu1 của chốt phố (CSGTKhu1.chot cột 2) → giới hạn máy bắn
 }
 local dsChot: { Chot } = {}
 local vungAnToan: { { p: Vector2, r: number } } = {}
@@ -114,6 +119,7 @@ local function napChot()
 		local ch: Chot = {
 			ma = "P" .. c[1], ten = c[9], ngo = false, p = p, h = h, rong = rong,
 			tam = p + trai * math.min(4, rong / 4 + 1), dich = p + h * 12, dangCo = nil,
+			maDoan = tostring(c[2]),
 		}
 		if typeof(c[7]) == "number" and typeof(c[8]) == "number" then
 			diemBan[ch.ma] = Vector2.new(c[7], c[8])
@@ -445,6 +451,22 @@ local dsDoi: { Doi } = {}
 local soDoiDaTao = 0
 local batDauLuc = 0
 
+-- Sửa 11/12 (soát lại): chế độ tải (StreamingEnabled) của Model đội tuần tra.
+--   • ĐANG CHẠY: giữ Persistent. Server chỉ đặt xe ở đầu/cuối chặng, máy người chơi tự cho xe chạy theo chặng
+--     (Client/CSGT.datXe) → vị trí THẬT trên server của xe có thể cách chỗ xe đang hiện cả km. Nếu để Atomic, engine
+--     tải/bỏ Model theo vị trí trên server nên xe tuần tra chạy ngang mặt người chơi sẽ không hiện (mà vẫn tuýt được).
+--   • ĐANG ĐỨNG CHỐT: xe đã đặt đúng chỗ chốt trên server → Atomic: máy ở xa không cần giữ đội này (giảm lộ chốt).
+local function datCheDoTai(doi: Doi, cheDo: Enum.ModelStreamingMode)
+	if doi.mo.ModelStreamingMode ~= cheDo then
+		local ok, loi = pcall(function()
+			doi.mo.ModelStreamingMode = cheDo
+		end)
+		if not ok then
+			warn("[CSGT] không đổi được ModelStreamingMode: " .. tostring(loi))
+		end
+	end
+end
+
 local function cho(doi: Doi, giay: number): boolean
 	local het = os.clock() + giay
 	local ph = doi.phien
@@ -516,6 +538,7 @@ local function diToi(doi: Doi, den: Vector2): boolean
 	doi.mo:SetAttribute("V", V)
 	doi.mo:SetAttribute("T0", doi.t0)
 	doi.mo:SetAttribute("Chang", table.concat(chuoi, ";"))
+	datCheDoTai(doi, Enum.ModelStreamingMode.Persistent) -- Sửa 11/12 (soát lại): chạy tuần tra cần Persistent (xem datCheDoTai)
 	doi.mo:SetAttribute("TrangThai", "Chay")
 	-- đặt xe ở đầu chặng (máy người chơi tự cho chạy tiếp)
 	local p0, h0 = viTriChang(doi, 0)
@@ -586,6 +609,7 @@ local function lapChot(doi: Doi, c: Chot, giay: number): boolean
 	c.dangCo = doi
 	doi.chot = c
 	doi.trangThai = "Chot"
+	datCheDoTai(doi, Enum.ModelStreamingMode.Atomic) -- Sửa 11/12 (soát lại): đứng chốt thì Atomic (xem datCheDoTai)
 	doi.mo:SetAttribute("TrangThai", "Chot")
 	doi.mo:SetAttribute("Chang", "")
 	doi.chotMo = dungChot(doi, c)
@@ -743,6 +767,7 @@ local function taoDoi(): Doi?
 	local m = Instance.new("Model")
 	m.Name = "DoiTuanTra_" .. soDoiDaTao
 	-- luôn có ở mọi máy (chỉ 1–4 đội, ~50 khối mỗi đội) để máy người chơi tự cho chạy theo chặng
+	-- (Sửa 11/12 (soát lại): chỉ khi đang chạy; đứng chốt đổi sang Atomic — datCheDoTai)
 	m.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	local xeA = dungXe("XeA")
 	local xeB = dungXe("XeB")
@@ -900,6 +925,34 @@ local function nopPhat(player: Player, tuDong: boolean)
 	ketThuc(player)
 end
 
+-- Sửa 11/12 (soát lại): người chơi THOÁT GAME khi đang bị kiểm tra. Trước đây biên bản bị bỏ (thoát = né phạt 100%)
+-- và CSGT không đi về chỗ cũ. Giờ: nếu đã tới bước có biên bản (KiemTra / ChoNop, có lỗi) thì trừ
+-- min(tổng phạt, số dư) qua EconomyService — giống bỏ đi giữa chừng — rồi kết thúc như sau khi nộp phạt.
+-- Chưa tới bước chấm lỗi (Tuyt / DiToi) thì không trừ gì. Gọi được nhiều lần (lần sau không làm gì).
+-- LƯU Ý thứ tự: ví bị xoá trong DuLieuNguoiChoi.khiRaGame (PlayerRemoving). Roblox không hứa thứ tự các hàm nối
+-- PlayerRemoving, nên nếu ví đã bị xoá trước thì không trừ được (có warn). Muốn chắc chắn: đầu khiRaGame gọi
+-- CSGTService.KhiRoiGame(player) (xem nhật ký sửa).
+local function roiKhiDangKiem(player: Player)
+	local k = dangKiem[player]
+	if not k then
+		return
+	end
+	if (k.buoc == "KiemTra" or k.buoc == "ChoNop") and #k.loi > 0 then
+		k.buoc = "DaNop"
+		local so = math.min(k.tong, EconomyService.LaySoDu(player))
+		local daTru = so > 0 and EconomyService.TruTien(player, so, "PhatCSGT")
+		if daTru then
+			print(string.format("[CSGT] %s thoát game khi đang kiểm tra: trừ phạt %s (%s) ở %s", player.Name,
+				DonVi.DinhDangTien(so), k.tomTat, k.chot.ten))
+		else
+			warn(string.format("[CSGT] %s thoát game khi đang kiểm tra: không trừ được phạt %s (ví đã đóng hoặc hết tiền)",
+				player.Name, DonVi.DinhDangTien(k.tong)))
+		end
+	end
+	ketThuc(player) -- cùng đường với nộp phạt xong: xoá lỗi đang ghi, CSGT đi về chỗ cũ, đội được trả về
+	mienDen[player] = nil -- người đã rời: không giữ bảng theo người chơi
+end
+
 -- chỗ xe tự tấp vào lề khi bị tuýt: sát lề PHẢI theo chiều xe đang đi, trước CSGT, đủ xa để phanh êm.
 -- s = toạ độ dọc theo hướng chốt (âm = trước chỗ đứng chốt).
 local function diemTapLe(c: Chot, viTri: Vector3): Vector3
@@ -937,9 +990,15 @@ local function batDauKiemTra(player: Player, doi: Doi, c: Chot, ts: any)
 	if not h then
 		return
 	end
+	-- Sửa 13/12 (🔴A): lấy lỗi đang ghi chờ ở chốt này NGAY LÚC TUÝT, trước khi đặt CSGTDung. Vòng đo 0,25 giây của
+	-- CSGTViPham xoá ChoChot khi thấy CSGTDung = true, còn biên bản (vaoKiemTra) lập sau đó 3–12 giây → trước đây
+	-- mọi lỗi tổ đứng chốt / máy bắn thấy đều mất, xe đạp vượt đèn bị dừng xong lại "giấy tờ đầy đủ".
+	local loiCho = ViPham.LayLoiChoChot(player, c.ma)
 	dangKiem[player] = {
 		doi = doi, chot = c, ts = ts, t0 = os.clock(), buoc = "Tuyt", tKiem = 0, tDen = 0, p0 = h.Position,
 		loi = {}, tong = 0, tomTat = "",
+		loiCho = loiCho, -- Sửa 13/12 (🔴A)
+		coMu = player:GetAttribute("DoiMu") == true, -- Sửa 13/12 (🟠2 mới): mũ tính lúc bị tuýt, đội mũ sau đó không xoá lỗi
 	}
 	player:SetAttribute("CSGTDung", true)
 	-- máy người chơi đọc Attribute này: tự lái tới đây thật chậm, dừng hẳn rồi tự xuống xe
@@ -977,21 +1036,34 @@ local function vaoKiemTra(player: Player, k: any)
 	k.buoc = "KiemTra"
 	k.tKiem = os.clock()
 	k.p0 = if h then h.Position else k.p0
-	local coMu = player:GetAttribute("DoiMu") == true
+	-- Sửa 13/12 (🟠2 mới): phải có mũ cả lúc bị tuýt lẫn lúc kiểm tra (trước đây bấm J sau khi bị tuýt là thoát lỗi)
+	local coMu = k.coMu == true and player:GetAttribute("DoiMu") == true
 	local canBang = ts.bang ~= nil and ts.bang ~= ""
 	local coBang = not canBang or (ts.bang == "A1" and player:GetAttribute("BangA1") == true)
 	local gia = ts.gia or 0
 	local laXeDap = ts.khung == "XeDap" -- 4.10 phần 2: xe đạp chỉ bị dừng vì vượt đèn đỏ, không xét mũ
 	local loi = {}
 	if not coMu and not laXeDap then
-		table.insert(loi, { ten = "Không đội mũ bảo hiểm", phanTram = PHAT.KhongMu * 100, tien = lamTron100(gia * PHAT.KhongMu) })
+		-- Sửa 13/12 (🟡): áp mức tối thiểu chung PHAT_TOI_THIEU như mọi lỗi khác; toiThieu = true để biên bản ghi đúng
+		local t = lamTron100(gia * PHAT.KhongMu)
+		table.insert(loi, { ten = "Không đội mũ bảo hiểm", phanTram = PHAT.KhongMu * 100, tien = math.max(Luat.PHAT_TOI_THIEU, t),
+			toiThieu = t < Luat.PHAT_TOI_THIEU })
 	end
 	if not coBang then
 		table.insert(loi, { ten = if ts.bang == "A1" then "Không có bằng lái A1" else ("Không có bằng lái " .. tostring(ts.bang)),
-			phanTram = PHAT.KhongBang * 100, tien = lamTron100(gia * PHAT.KhongBang) })
+			phanTram = PHAT.KhongBang * 100, tien = math.max(Luat.PHAT_TOI_THIEU, lamTron100(gia * PHAT.KhongBang)),
+			toiThieu = lamTron100(gia * PHAT.KhongBang) < Luat.PHAT_TOI_THIEU })
 	end
 	-- 4.10 phần 2: lỗi CSGT thấy lúc đang chạy (lỗi chờ ở chốt này + lỗi tổ tuần tra vừa thấy), trần 12% giá xe
-	ViPham.ThemVaoBienBan(player, k.chot.ma, k.loiThem, gia, laXeDap, coMu, loi)
+	-- Sửa 13/12 (🔴A): gộp lỗi chờ đã chụp lúc tuýt (k.loiCho) với lỗi tổ tuần tra thấy (k.loiThem)
+	local loiThem = {}
+	for _, l in k.loiCho or {} do
+		table.insert(loiThem, l)
+	end
+	for _, l in k.loiThem or {} do
+		table.insert(loiThem, l)
+	end
+	ViPham.ThemVaoBienBan(player, k.chot.ma, loiThem, gia, laXeDap, coMu, loi)
 	local tong = 0
 	local ten = {}
 	for _, l in loi do
@@ -1010,7 +1082,7 @@ local function capNhatKiemTra()
 	local bayGio = os.clock()
 	for player, k in dangKiem do
 		if player.Parent ~= Players then
-			dangKiem[player] = nil
+			roiKhiDangKiem(player) -- Sửa 11/12 (soát lại): không bỏ biên bản / bỏ kẹt đội CSGT
 			continue
 		end
 		local h = hrp(player)
@@ -1067,9 +1139,36 @@ local function capNhatKiemTra()
 	end
 end
 
+-- Sửa 11/12 (soát lại): hướng ĐI của người chơi đo từ 2 vị trí liên tiếp (5 lần / giây), không dùng LookVector của
+-- HumanoidRootPart (máy người chơi xoay được). Gần như đứng yên (≤ 0,5 stud / nhịp 0,2 giây) thì dùng LookVector.
+local viTriQuet: { [Player]: Vector2 } = {}
+local huongQuet: { [Player]: Vector2 } = {}
+local function capNhatHuongDi()
+	for _, player in Players:GetPlayers() do
+		local h = hrp(player)
+		if not h then
+			viTriQuet[player] = nil
+			huongQuet[player] = nil
+			continue
+		end
+		local p = Vector2.new(h.Position.X, h.Position.Z)
+		local truoc = viTriQuet[player]
+		viTriQuet[player] = p
+		if truoc then
+			local d = p - truoc
+			if d.Magnitude > 0.5 and d.Magnitude < 60 then
+				huongQuet[player] = d.Unit
+			else
+				huongQuet[player] = nil -- gần như đứng yên (→ dùng LookVector) hoặc dịch chuyển tức thời (đo lại)
+			end
+		end
+	end
+end
+
 -- tìm người chơi đi tới vùng chốt (5 lần / giây)
 local function quetChot()
 	local bayGio = os.clock()
+	capNhatHuongDi() -- Sửa 11/12 (soát lại)
 	for _, doi in dsDoi do
 		local c = doi.chot
 		if doi.trangThai ~= "Chot" or not c or not doi.chotMo or string.sub(c.ma, 1, 1) == "T" then
@@ -1093,7 +1192,8 @@ local function quetChot()
 				continue
 			end
 			-- trong vùng chốt, hoặc đang chạy thẳng tới chốt (bị tuýt từ xa để kịp dừng trước chốt)
-			local nhin = Vector2.new(h.CFrame.LookVector.X, h.CFrame.LookVector.Z)
+			-- Sửa 11/12 (soát lại): hướng đi thật (đo từ vị trí); chỉ khi gần như đứng yên mới dùng LookVector
+			local nhin = huongQuet[player] or Vector2.new(h.CFrame.LookVector.X, h.CFrame.LookVector.Z)
 			local dangToi = kc > 0.1 and nhin.Magnitude > 0.1 and nhin.Unit:Dot(toi.Unit) > 0.6
 			if kc <= VUNG_CHOT or dangToi then
 				local ts = xeBiKiemTra(player) or xeDapCoLoi(player, c) -- 4.10 phần 2: xe đạp vượt đèn đỏ
@@ -1145,9 +1245,12 @@ function CSGTService.BatDau()
 		khiVao(p)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
+		roiKhiDangKiem(player) -- Sửa 11/12 (soát lại): trừ phạt (nếu đã có biên bản) + trả đội CSGT, trước khi dọn bảng
 		dangKiem[player] = nil
 		mienDen[player] = nil
 		vaoLuc[player] = nil
+		viTriQuet[player] = nil
+		huongQuet[player] = nil
 	end)
 
 	-- quét chốt 5 lần / giây, cân số đội mỗi 15 giây
@@ -1305,6 +1408,7 @@ function CSGTService.DanhSachDoi(): { any }
 				chot = {
 					Ma = c.ma, ViTri = viTri, HuongNhin = huong, LaNgo = c.ngo, TenPho = c.ten,
 					DiemBanTocDo = if b then Vector3.new(b.X, 0, b.Y) else nil,
+					MaDoan = c.maDoan, -- Sửa 11/12 (soát lại): máy bắn lấy giới hạn đúng phố của chốt
 				}
 			end
 		else
@@ -1390,6 +1494,12 @@ function CSGTService.TuytTuanTra(doiId: string, player: Player, loi: { any }): b
 	dd.phien += 1 -- ngắt chặng đang chạy, chạy tới chỗ dừng
 	print(string.format("[CSGT] đội %d tuýt %s (%d lỗi thấy khi đang chạy) ở %s", dd.so, player.Name, #loi, c.ten))
 	return true
+end
+
+-- Sửa 11/12 (soát lại): móc cho module lưu dữ liệu gọi ĐẦU PlayerRemoving (trước khi xoá ví) để chắc chắn
+-- người thoát game giữa lúc bị kiểm tra vẫn bị trừ phạt. Gọi nhiều lần không sao.
+function CSGTService.KhiRoiGame(player: Player)
+	roiKhiDangKiem(player)
 end
 
 -- đang bị CSGT dừng xe / kiểm tra (OrderService tạm dừng nổ đơn)

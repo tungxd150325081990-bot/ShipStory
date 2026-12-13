@@ -39,14 +39,41 @@ local TEN_LY_DO: { [string]: string } = {
 	SuaXe = "🛠 Sửa xe",
 	DoShipper = "🎒 Đồ shipper", -- 4.8 (#134): mũ, túi giữ nhiệt, dây chằng, bộ đồ đi mưa
 	LePhiThiA1 = "📝 Lệ phí thi bằng A1", -- 4.9 (#136): tính vào "chi khác" của lần chơi
+	-- Sửa 11/12 (soát lại): mã CSGT trước đây hiện thô "PhatCSGT"; trả hàng về quán dùng mã ngắn cố định
+	PhatCSGT = "🚓 Phạt CSGT", -- tính vào "chi khác"
+	TraHang = "↩️ Trả hàng về quán", -- thưởng mang hàng bị bom trả quán, tính vào "thu khác"
 }
 -- Nhóm chi phí xe (trừ vào "thực nhận")
 local LA_CHI_XE: { [string]: boolean } = { DoXang = true, SacPin = true, CuuHoXang = true, SacGara = true, HoanSacGara = true,
 	VaXam = true, VaLuuDong = true, SuaXe = true, -- 4.7 (#132): vá / sửa xe cũng là chi phí xe
 	DoShipper = true } -- 4.8 (#134): đồ shipper tính như chi phí xe
 -- Mua sắm (mua xe, thêm chỗ gara) và bán xe cũ (#120): chỉ ghi sổ ví, không tính vào "thực nhận" của lần chơi
+-- Sửa 11/12 (soát lại): "Hoàn tiền mua xe" / "Hoàn tiền mua xe cũ" (hoàn lại khi hồ sơ lỗi) cũng là mua sắm,
+-- trước đây bị tính vào "thu khác" làm "thực nhận" bị đội lên (khoản mua tương ứng không tính là chi)
 local function laMuaSam(lyDo: string): boolean
 	return string.sub(lyDo, 1, #"Mua xe") == "Mua xe" or string.sub(lyDo, 1, #"Bán xe") == "Bán xe" or string.sub(lyDo, 1, #"Mua biển") == "Mua biển" or lyDo == "MuaChoGara"
+		or string.sub(lyDo, 1, #"Hoàn tiền mua xe") == "Hoàn tiền mua xe"
+end
+
+-- Sửa 11/12 (soát lại): EconomyService chỉ nhận lý do ≤ 64 BYTE. Lý do có nối tên món / tên xe thì cắt bớt ở cuối,
+-- đúng ranh giới ký tự UTF-8 (không cắt đôi chữ có dấu), giữ nguyên tiền tố ("Giao đơn: ", "Mua xe: "…) để phân loại.
+local LY_DO_TOI_DA = 64
+function SoThuNhap.CatLyDo(lyDo: string): string
+	if #lyDo <= LY_DO_TOI_DA then
+		return lyDo
+	end
+	if utf8.len(lyDo) == nil then
+		return string.sub(lyDo, 1, LY_DO_TOI_DA) -- chuỗi không phải UTF-8 hợp lệ (không xảy ra với dữ liệu game): cắt theo byte
+	end
+	local cat = 0
+	for viTri in utf8.codes(lyDo) do
+		-- ký tự bắt đầu ở viTri: mọi ký tự trước nó kết thúc ở byte viTri - 1
+		if viTri - 1 > LY_DO_TOI_DA then
+			break
+		end
+		cat = viTri - 1
+	end
+	return string.sub(lyDo, 1, cat)
 end
 
 export type Phien = {

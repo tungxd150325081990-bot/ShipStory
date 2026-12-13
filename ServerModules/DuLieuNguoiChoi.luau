@@ -16,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerModules = script.Parent
 local ProfileStore = require(ServerModules:WaitForChild("ProfileStore"))
 local KinhNghiem = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("KinhNghiem")) -- 3.11: cấp shipper từ EXP
+local BienSoLuat = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BienSo")) -- sửa 13/12: chặn số nhạy cảm / số đẹp khi phát biển miễn phí
 local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard"))
 
@@ -68,7 +69,7 @@ export type HoSo = {
 		BenTay: string, -- "Trai" / "Phai": cần lái bên nào
 		GocNhin: string, -- "TuDong" / "Gan" / "Xa"
 		TuDoiGocNgo: boolean, -- #83: tự hạ camera khi vào ngõ
-		HieuUng: string, -- "Thap" / "Vua" / "Cao"
+		HieuUng: string, -- "TuDong" / "Thap" / "Vua" / "Cao" (TuDong: điện thoại → Thap, máy khác → Vua)
 	},
 	Xe: { [string]: XeBanGhi }, -- theo mã xe
 	XeDangDung: string,
@@ -117,7 +118,7 @@ local MAU_HO_SO: HoSo = {
 	BangLai = { A1 = false, A = false },
 	TongKm = 0,
 	SoDonDaGiao = 0,
-	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", TuDoiGocNgo = true, HieuUng = "Vua" },
+	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", TuDoiGocNgo = true, HieuUng = "TuDong" }, -- HieuUng "TuDong": sửa 13/12 (🟠8 mới), client tự chọn Thấp (điện thoại) / Vừa
 	Xe = {},
 	XeDangDung = "",
 	SoTay = { HuyHieu = {}, DiemChamChi = 0, NhiemVu = {}, NgoCut = {}, MonDaGiao = {}, ThongKe = {} },
@@ -143,7 +144,7 @@ local CAI_DAT_HOP_LE: { [string]: { any } } = {
 	BenTay = { "Trai", "Phai" },
 	GocNhin = { "TuDong", "Gan", "Xa" },
 	TuDoiGocNgo = { true, false }, -- #83: tự đổi sang góc ngõ (tắt được trong Cài đặt, 6.2)
-	HieuUng = { "Thap", "Vua", "Cao" },
+	HieuUng = { "TuDong", "Thap", "Vua", "Cao" }, -- "TuDong" thêm 13/12 (🟠8 mới)
 }
 
 local kho = ProfileStore.New(TEN_KHO, MAU_HO_SO)
@@ -153,9 +154,16 @@ local dangTai: { [Player]: boolean } = {} -- đang mở hồ sơ (chưa xong)
 -- ========== TIỆN ÍCH ==========
 
 -- Biển số thường kiểu Hà Nội "29-SP xxx.xx" (#47); biển đẹp bán riêng ở bước 3.12 / 7.1
+-- Sửa 13/12 (🟠5 mới): quay lại tới khi không dính dãy bị chặn (1488, 6969) và là "Số thường"
+-- (số đẹp để bán ở Giai đoạn 7, không phát không). Tối đa 20 lần, rồi dùng số an toàn cố định.
 local function bienSoNgauNhien(): string
-	local so = math.random(10000, 99999)
-	return string.format("29-SP %03d.%02d", so // 100, so % 100)
+	for _ = 1, 20 do
+		local so5 = tostring(math.random(10000, 99999))
+		if not BienSoLuat.BiChan(so5) and BienSoLuat.PhanLoai(so5) == "Thuong" then
+			return BienSoLuat.DinhDang(so5)
+		end
+	end
+	return BienSoLuat.DinhDang("10203")
 end
 
 local function maXeMoi(): string
@@ -290,6 +298,18 @@ local function khiVaoGame(player: Player)
 end
 
 local function khiRaGame(player: Player)
+	-- Sửa 11/12 (soát lại): người thoát game giữa lúc CSGT kiểm tra → trừ phạt TRƯỚC khi chép số dư và đóng hồ sơ.
+	-- require lúc này (không require ở đầu file) để tránh vòng require; CSGTService đã nạp xong từ lúc khởi động.
+	local mCSGT = ServerModules:FindFirstChild("CSGTService")
+	if mCSGT and mCSGT:IsA("ModuleScript") then
+		local ok, CSGTService = pcall(require, mCSGT)
+		if ok and type(CSGTService) == "table" and type((CSGTService :: any).KhiRoiGame) == "function" then
+			local ok2, loi = pcall((CSGTService :: any).KhiRoiGame, player)
+			if not ok2 then
+				warn("[DuLieuNguoiChoi] CSGTService.KhiRoiGame lỗi:", loi)
+			end
+		end
+	end
 	local profile = hoSo[player]
 	if profile then
 		-- chép số dư cuối cùng một lần nữa cho chắc rồi đóng hồ sơ (ProfileStore lưu lần cuối)
@@ -380,12 +400,35 @@ function DuLieuNguoiChoi.DatXeDangDung(player: Player, ma: string): boolean
 end
 
 -- Lưu ngay (dùng sau giao dịch quan trọng như mua xe đắt, nhận đồ Robux)
+-- Sửa 13/12 (🟡): giới hạn mỗi người 1 lần lưu / LUU_NGAY_CACH giây. Gọi dồn (vd gắn / tháo biển liên tục ~2 lần / giây)
+-- thì hẹn đúng 1 lần lưu ở cuối khoảng chờ, không mất thay đổi, không làm đầy hàng đợi DataStore.
+local LUU_NGAY_CACH = 12
+local luuLuc: { [Player]: number } = {}
+local henLuu: { [Player]: boolean } = {}
 function DuLieuNguoiChoi.LuuNgay(player: Player)
 	local profile = hoSo[player]
-	if profile and profile:IsActive() then
+	if not (profile and profile:IsActive()) then
+		return
+	end
+	local con = (luuLuc[player] or -math.huge) + LUU_NGAY_CACH - os.clock()
+	if con <= 0 then
+		luuLuc[player] = os.clock()
 		profile:Save()
+	elseif not henLuu[player] then
+		henLuu[player] = true
+		task.delay(con, function()
+			henLuu[player] = nil
+			local p = hoSo[player]
+			if p and p:IsActive() and player.Parent then
+				luuLuc[player] = os.clock()
+				p:Save()
+			end
+		end)
 	end
 end
+Players.PlayerRemoving:Connect(function(player: Player)
+	luuLuc[player] = nil -- henLuu tự xóa khi task.delay chạy; hồ sơ đã nhả thì không lưu
+end)
 
 -- ========== ĐỒNG HỒ CÁ NHÂN (bước 2.4) ==========
 -- Chỉ chạy khi người chơi online; thoát game là dừng (không ai bị phạt oan khi đi ngủ).

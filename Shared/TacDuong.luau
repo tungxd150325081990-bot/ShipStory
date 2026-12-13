@@ -221,7 +221,9 @@ end
 -- Tính lại khi dữ liệu tắc / giờ (nền) / mưa đổi, nhớ trong bảng.
 local boNho: { [number]: number } = {}
 local khoaBoNho = ""
-local function heSoDoan(doan: number, xuoi: boolean): number
+-- Sửa 11/12 (soát lại): choQuaChan = false (lượt tìm đầu của TimDuong) → đoạn bị CHẶN trả math.huge = không đi được;
+-- chỉ khi không còn tuyến nào khác TimDuong mới tìm lại với choQuaChan = true (đoạn chặn tính ×60 như cũ).
+local function heSoDoan(doan: number, xuoi: boolean, choQuaChan: boolean?): number
 	local g = DongHo.Gio()
 	local mua = DongHo.DangMua()
 	local khoa = phienBan .. "|" .. math.floor(g) .. "|" .. tostring(mua)
@@ -230,7 +232,9 @@ local function heSoDoan(doan: number, xuoi: boolean): number
 		table.clear(boNho)
 	end
 	if chanDoan[doan] then
-		return 60 -- bị chặn: coi như rất chậm (vẫn còn đường nếu đó là lối duy nhất, vd nhà ở ngay đoạn đó)
+		-- bị chặn: không đi qua (Sửa 11/12: trước chỉ ×60 nên xe tuần tra / chỉ đường vẫn xuyên rào chắn);
+		-- lượt tìm lại khi không còn đường nào khác thì coi như rất chậm (vd nhà ở ngay đoạn đó)
+		return if choQuaChan then 60 else math.huge
 	end
 	local ma = doan * 2 + (if xuoi then 1 else 0)
 	local co = boNho[ma]

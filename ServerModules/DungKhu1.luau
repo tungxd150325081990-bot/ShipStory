@@ -356,6 +356,9 @@ function DungKhu1.Dung()
 			local tamHop = Vector3.new(d[1], CAO_VIA_HE + CAO_COT - 3, d[2]) + huong * 0.6
 			local hop = taoTam("HopDen", CFrame.lookAt(tamHop, tamHop + huong), Vector3.new(1.3, 3.6, 0.8), Color3.fromRGB(25, 25, 28), Enum.Material.SmoothPlastic, mat)
 			hop.CanCollide = false
+			-- Sửa 11/12 (soát lại): pivot của mặt đèn = HopDen (LookVector = hướng mặt đèn nhìn về xe tới); trước đây
+			-- không có PrimaryPart nên GetPivot() có thể thẳng trục thế giới → server/NPC chọn sai pha đèn
+			mat.PrimaryPart = hop
 			local mauDen = { { "Do", Color3.fromRGB(110, 20, 20), 1.1 }, { "Vang", Color3.fromRGB(110, 85, 15), 0 }, { "Xanh", Color3.fromRGB(15, 90, 40), -1.1 } }
 			for _, md in mauDen do
 				local tamDen = tamHop + huong * 0.42 + Vector3.new(0, md[3] :: number, 0)
@@ -1262,7 +1265,8 @@ function DungKhu1.DungLaiTapThe(): string
 	assert(not RunService:IsRunning(), "Chỉ dựng map ở chế độ Edit")
 	local thuMucNha = workspace:FindFirstChild("Khu1") and workspace.Khu1:FindFirstChild("Nha")
 	assert(thuMucNha, "Chưa có Workspace.Khu1.Nha")
-	local Nha = require((ReplicatedStorage:WaitForChild("Shared"):WaitForChild("NhaKhu1") :: ModuleScript):Clone()) :: any
+	-- Sửa 11/12 (soát lại): NhaKhu1 đã chuyển sang ServerStorage/ServerModules (không còn trong Shared)
+	local Nha = require((game:GetService("ServerStorage"):WaitForChild("ServerModules"):WaitForChild("NhaKhu1") :: ModuleScript):Clone()) :: any
 	local Sua: any = { doi = {} }
 	local nguonSua = script.Parent and script.Parent:FindFirstChild("SuaNhaKhu1")
 		or game:GetService("ServerStorage"):FindFirstChild("SuaNhaKhu1", true)
@@ -1314,7 +1318,8 @@ function DungKhu1.DungNha()
 	assert(khu, "Chưa có Workspace.Khu1 — chạy DungKhu1.Dung() trước")
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local BanDo = require((Shared:WaitForChild("BanDoKhu1") :: ModuleScript):Clone()) :: any
-	local Nha = require((Shared:WaitForChild("NhaKhu1") :: ModuleScript):Clone()) :: any
+	-- Sửa 11/12 (soát lại): NhaKhu1 đã chuyển sang ServerStorage/ServerModules (không còn trong Shared)
+	local Nha = require((game:GetService("ServerStorage"):WaitForChild("ServerModules"):WaitForChild("NhaKhu1") :: ModuleScript):Clone()) :: any
 
 	for _, ten in { "Nha", "BienPho" } do
 		local cu = khu:FindFirstChild(ten)
@@ -1840,7 +1845,8 @@ end
 -- Bước 1.7 (bản nháp để duyệt): đánh dấu điểm được lập chốt tạm, chỗ bắn tốc độ, vùng an toàn từ Shared/CSGTKhu1.
 -- Chỉ là khối đánh dấu tĩnh (cọc tiêu + biển), chưa có đội tuần tra / kiểm tra / phạt (làm ở Giai đoạn 4).
 function DungKhu1.DungCSGT(): string
-	local CSGT = require((ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CSGTKhu1") :: ModuleScript):Clone()) :: any
+	-- Sửa 11/12 (soát lại): CSGTKhu1 đã chuyển sang ServerStorage/ServerModules (client không được đọc vị trí chốt)
+	local CSGT = require((game:GetService("ServerStorage"):WaitForChild("ServerModules"):WaitForChild("CSGTKhu1") :: ModuleScript):Clone()) :: any
 	local khu = workspace:FindFirstChild("Khu1")
 	assert(khu, "Chưa có Workspace/Khu1: chạy Dung() trước")
 	local cu = khu:FindFirstChild("CSGT_Nhap")

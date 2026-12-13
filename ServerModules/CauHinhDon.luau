@@ -97,7 +97,10 @@ C.SO_VACH_DAY_CHANG = 4 -- 4.8 (#134): hàng 💥 có dây chằng (Shared/DoShi
 C.TRE_TUI_NHIET = 1.2 -- 4.8 (#134): có túi giữ nhiệt thì trễ tới 20% vẫn "còn nóng / mát"
 C.VACH_GIAM_TOC = 38 -- studs/s²: giảm tốc mạnh hơn mức này (phanh gấp, đâm) thì mất 1 vạch…
 C.VACH_TOC_DO_TU = 20 -- …khi đang chạy nhanh hơn ~20 km/h
-C.VACH_NAY = 14 -- studs/s: vận tốc dọc đổi đột ngột (leo vỉa hè, ổ gà, rơi) — chỉ tính với 💧 dễ đổ
+-- Sửa 13/12 (🔴B): vận tốc giờ tính từ VỊ TRÍ (trung bình 0,2 giây) nên cú nảy dọc nhỏ hơn số đọc vật lý cũ:
+-- 14 → 6 (SỐ TẠM, phải đo lại trong Studio: leo vỉa hè 1 lần ở 25 km/h phải mất vạch, chạy phẳng không mất).
+C.VACH_NAY = 6 -- studs/s: vận tốc dọc đổi đột ngột (leo vỉa hè, ổ gà, rơi) — chỉ tính với 💧 dễ đổ
+C.VACH_DICH_CHUYEN = 60 -- studs / nhịp 0,2 giây: hơn mức này là bị dịch chuyển (hồi sinh, game đưa đi) → đo lại, không trừ vạch
 C.VACH_NGHI = 1.5 -- giây: mất 1 vạch rồi thì chờ chừng này mới tính tiếp
 
 -- ===== Nổ đơn (#91) & chuỗi (#92) =====
@@ -135,5 +138,5 @@ C.NGO_CUT_TU_DON = 10 -- người mới: phải giao xong ít nhất 10 đơn m�
 C.NGO_CUT_CACH_DON = 10 -- tối đa 1 lần dẫn nhầm mỗi 10 đơn
 C.NGO_CUT_LOI_TOI_THIEU = 8 -- giây: tuyến qua "lối tắt" phải nhanh hơn tuyến thật ít nhất ngần này mới tính là dính
 C.NGO_CUT_BU_TU, C.NGO_CUT_BU_DEN = 25, 60 -- giây cộng bù khi bị dẫn nhầm (tính theo quãng vào + ra ngõ)
-C.NGO_CUT_KC_KIEM = 70 -- studs: server chỉ nhận "đã vào ngõ cụt" khi người chơi đứng cách cuối ngõ ≤ ngần này
+C.NGO_CUT_KC_KIEM = 70 -- studs: mức tối thiểu; server nhận "đã vào ngõ cụt" khi cách cuối ngõ ≤ max(70, dài ngõ / 3 + 30) (sửa 13/12)
 return C

@@ -6,7 +6,7 @@
 --   • "XuongXe": cất xe.  • "Coi": bấm còi (mọi người nghe), có giới hạn tần suất.
 --   • Mỗi giây server tự đo quãng đường thật của nhân vật khi đang trên xe → cộng km vào bản ghi xe và tổng km
 --     (client KHÔNG gửi số km). Quãng đường vượt tốc độ tối đa của xe bị cắt bớt và ghi cảnh báo (chống hack, 3.13).
---   • "DoiXeThu": đổi sang mẫu xe khác để thử — CHỈ Studio / tài khoản chủ game, không lưu vào hồ sơ.
+--   • "DoiXeThu": đổi sang mẫu xe khác để thử — CHỈ Studio, không lưu vào hồ sơ.
 --   • Xăng / pin (bước 3.3, #85): server trừ xăng theo km thật; đổ xăng / sạc / gọi cứu hộ / đẩy giúp đều do
 --     server kiểm tra (đứng đúng làn, đủ tiền, khóa chống bấm 2 lần) rồi mới trừ tiền qua EconomyService.
 -- Attribute trên Player cho client đọc: "DangLaiXe" (bool), "XeMau" (mã mẫu xe đang chạy),
@@ -30,6 +30,7 @@ local ThongSoXe = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild(
 local TramXang = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TramXang"))
 local GiamSat = require(ServerModules:WaitForChild("GiamSat")) -- 3.13 (#123): miễn kiểm tra khi game tự đưa người đi
 local SX = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SuaXeChung")) :: any -- 4.7 (#132): độ bền, thủng xăm
+local DonVi = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DonVi")) :: any -- sửa 13/12: định dạng tiền trong câu báo
 
 local XeService = {}
 
@@ -111,11 +112,13 @@ local thuMucXeDo = Instance.new("Folder")
 thuMucXeDo.Name = "XeDo"
 thuMucXeDo.Parent = workspace
 local cuuHo: { [Player]: boolean } = {} -- đang chờ xăng cứu hộ
-local lanCuuMienPhi: { [Player]: number } = {}
+-- Sửa 11/12 (soát lại): hạn cứu hộ miễn phí và trần thưởng đẩy giúp lưu theo UserId, KHÔNG xoá khi rời game
+-- (trước đây xoá khi rời → thoát vào lại là reset, 2 tài khoản đẩy nhau in tiền). Mốc cũ được dọn khi có người rời.
+local lanCuuMienPhi: { [number]: number } = {} -- UserId → os.clock() lần cứu hộ miễn phí gần nhất
 type PhienDay = { nguoi: Player, quang: number, tgXa: number }
 local duocDay: { [Player]: PhienDay } = {} -- người hết xăng → phiên đẩy
 local dangDay: { [Player]: Player } = {} -- người đẩy → người được đẩy
-local lanThuongDay: { [Player]: { number } } = {}
+local lanThuongDay: { [number]: { number } } = {} -- UserId → các mốc os.clock() được thưởng đẩy trong 60 phút
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local thongBao = Remotes:FindFirstChild("XeThongBao") :: RemoteEvent?
@@ -580,7 +583,7 @@ function XeService._ketThucDay(mucTieu: Player, lyDo: string)
 	nguoi:SetAttribute("DangDay", nil)
 	local tien = 0
 	if phien.quang >= DAY.quangThuong then
-		local ds = lanThuongDay[nguoi] or {}
+		local ds = lanThuongDay[nguoi.UserId] or {} -- Sửa 11/12 (soát lại): khoá theo UserId
 		local bayGio = os.clock()
 		for i = #ds, 1, -1 do
 			if bayGio - ds[i] > 3600 then
@@ -591,7 +594,7 @@ function XeService._ketThucDay(mucTieu: Player, lyDo: string)
 			table.insert(ds, bayGio)
 			tien = DAY.thuong
 		end
-		lanThuongDay[nguoi] = ds
+		lanThuongDay[nguoi.UserId] = if #ds > 0 then ds else nil
 	end
 	bao(nguoi, "KetThucDay", { vaiTro = "NguoiDay", lyDo = lyDo, ten = mucTieu.DisplayName, tien = tien, quang = phien.quang })
 end
@@ -768,6 +771,12 @@ local function batDauSac(player: Player)
 		return
 	end
 	local thieu = 100 - banGhi.Xang
+	-- Sửa 13/12 (🟡): ví dưới 100đ thì báo ngay lúc cắm (trước đây chờ 15–180 giây, pin trên màn hình vẫn tăng,
+	-- tới cuối mới báo không đủ tiền). Cùng ngưỡng 100đ với muaNhienLieu.
+	if EconomyService.LaySoDu(player) < 100 then
+		bao(player, "KhongDuTien", { can = lamTron100(nl.giaDay * (if gara then SAC_GARA.heSoGia else 1) * thieu / 100) })
+		return
+	end
 	local tg = if gara then TramXang.TgSacGara(thieu) else TG_SAC
 	local phien = os.clock()
 	dangSac[player] = phien
@@ -975,7 +984,7 @@ local function goiCuuHo(player: Player)
 	local tien = lamTron100(CUU_HO.heSoGia * nl.giaDay * them / 100)
 	local mienPhi = EconomyService.LaySoDu(player) < tien
 	if mienPhi then
-		local con = CUU_HO.choMienPhi - (os.clock() - (lanCuuMienPhi[player] or -1e9))
+		local con = CUU_HO.choMienPhi - (os.clock() - (lanCuuMienPhi[player.UserId] or -1e9)) -- Sửa 11/12 (soát lại): theo UserId
 		if con > 0 then
 			bao(player, "CuuHoCho", { giay = math.ceil(con) })
 			return
@@ -1002,7 +1011,7 @@ local function goiCuuHo(player: Player)
 			mien = true -- vừa tiêu hết tiền trong lúc chờ: vẫn cứu, tính là lần miễn phí
 		end
 		if mien then
-			lanCuuMienPhi[player] = os.clock()
+			lanCuuMienPhi[player.UserId] = os.clock() -- Sửa 11/12 (soát lại): theo UserId
 		end
 		bg.Xang = math.max(bg.Xang, them)
 		XeService._capNhatXang(player)
@@ -1166,9 +1175,10 @@ local function dungTram()
 end
 task.defer(dungTram)
 
--- Công cụ thử: chỉ trong Studio hoặc tài khoản chủ game (#82)
-local function laCongCuThu(player: Player): boolean
-	return RunService:IsStudio() or (game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId)
+-- Công cụ thử: chỉ trong Studio (#82)
+-- Sửa 11/12 (soát lại): công cụ thử chỉ bật trong Studio, bỏ nhánh chủ game ngoài server live
+local function laCongCuThu(_player: Player): boolean
+	return RunService:IsStudio()
 end
 
 -- ========== REMOTE ==========
@@ -1284,8 +1294,26 @@ Players.PlayerRemoving:Connect(function(player: Player)
 	lanDam[player] = nil
 	goDaySac(player)
 	cuuHo[player] = nil
-	lanCuuMienPhi[player] = nil
-	lanThuongDay[player] = nil
+	-- Sửa 11/12 (soát lại): không xoá lanCuuMienPhi / lanThuongDay của người rời (giữ trần khi vào lại);
+	-- chỉ dọn mốc đã hết hạn của mọi người (nhẹ: mỗi người tối đa vài mốc)
+	local bayGio = os.clock()
+	for id, t in lanCuuMienPhi do
+		if bayGio - t >= CUU_HO.choMienPhi then
+			lanCuuMienPhi[id] = nil
+		end
+	end
+	for id, ds in lanThuongDay do
+		local conMoc = false
+		for _, t in ds do
+			if bayGio - t <= 3600 then
+				conMoc = true
+				break
+			end
+		end
+		if not conMoc then
+			lanThuongDay[id] = nil
+		end
+	end
 end)
 
 -- Cất xe từ module khác (vd bị CSGT tạm giữ xe, bản 1.3)
@@ -1413,7 +1441,7 @@ function XeService.BatDauSacGara(player: Player, maXe: string): (boolean, string
 	end
 	local tien = math.max(100, gia)
 	if not EconomyService.TruTien(player, tien, "SacGara") then
-		return false, "Không đủ tiền · cần " .. tostring(tien)
+		return false, "Không đủ tiền · cần " .. DonVi.DinhDangTien(tien) -- sửa 13/12: trước in "cần 2500" thiếu dấu chấm và "đ"
 	end
 	xe.SacGara = { bd = du.DongHo.TgChoi, xangDau = xe.Xang, them = 100 - xe.Xang, tien = tien }
 	return true, nil

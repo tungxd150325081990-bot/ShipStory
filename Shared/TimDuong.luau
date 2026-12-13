@@ -22,7 +22,8 @@ export type KetQua = {
 
 local TimDuong = {}
 -- 4.2 (#125): hàm (doan, xuoi) → hệ số thời gian ≥ 1 do tắc; Shared/TacDuong gắn vào khi được nạp (tránh nạp vòng)
-TimDuong.HeSoCanh = nil :: ((number, boolean) -> number)?
+-- Sửa 11/12 (soát lại): thêm tham số thứ 3 choQuaChan; hàm trả math.huge = cạnh không đi được (đoạn bị chặn)
+TimDuong.HeSoCanh = nil :: ((number, boolean, boolean?) -> number)?
 
 -- ===================== DỰNG ĐỒ THỊ (1 lần khi nạp module) =====================
 local diemDoan: { [number]: { Vector2 } } = {} -- polyline mỗi đoạn theo chiều a → b
@@ -166,7 +167,72 @@ end
 -- canhGia (4.4, #127): các "lối tắt giả" từ cuối ngõ cụt sang phố bên kia (Shared/NgoCut.CanhGia) — chỉ dùng khi
 -- đơn bị dính ngõ cụt; mỗi phần tử { ma, tu, toi, pA, pB, ten, giay }
 local GIA = 1000000 -- mã trạng thái của lối tắt giả: GIA + thứ tự
+
+-- Sửa 11/12 (soát lại): hàng đợi ưu tiên = đống nhị phân nhỏ nhất (thay vòng quét tìm min tuyến tính O(n²)).
+-- Phần tử { chi phí, mã trạng thái, số thứ tự đẩy vào }; bằng chi phí thì phần tử đẩy trước ra trước.
+-- Không xoá phần tử cũ khi chi phí giảm: lúc lấy ra, phần tử đã xong / lệch chi phí hiện tại thì bỏ qua.
+-- Đã so với bản cũ bằng bản chép Python trên 2.550 cặp điểm ngẫu nhiên (có hệ số tắc + đoạn chặn): cùng chi phí, cùng tuyến.
+type PhanTuDong = { number }
+local function nhoHon(a: PhanTuDong, b: PhanTuDong): boolean
+	return a[1] < b[1] or (a[1] == b[1] and a[3] < b[3])
+end
+local function dayVaoDong(dong: { PhanTuDong }, pt: PhanTuDong)
+	table.insert(dong, pt)
+	local i = #dong
+	while i > 1 do
+		local cha = i // 2
+		if nhoHon(dong[i], dong[cha]) then
+			dong[i], dong[cha] = dong[cha], dong[i]
+			i = cha
+		else
+			break
+		end
+	end
+end
+local function layKhoiDong(dong: { PhanTuDong }): PhanTuDong?
+	local n = #dong
+	if n == 0 then
+		return nil
+	end
+	local dau = dong[1]
+	local cuoi = dong[n]
+	dong[n] = nil
+	n -= 1
+	if n > 0 then
+		dong[1] = cuoi
+		local i = 1
+		while true do
+			local trai, phai = i * 2, i * 2 + 1
+			local nho = i
+			if trai <= n and nhoHon(dong[trai], dong[nho]) then
+				nho = trai
+			end
+			if phai <= n and nhoHon(dong[phai], dong[nho]) then
+				nho = phai
+			end
+			if nho == i then
+				break
+			end
+			dong[i], dong[nho] = dong[nho], dong[i]
+			i = nho
+		end
+	end
+	return dau
+end
+
+local timMotLan: (Vector2, Vector2, Vector2?, { any }?, boolean) -> KetQua?
+
 function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { any }?): KetQua?
+	-- Sửa 11/12 (soát lại): lượt đầu không đi qua đoạn bị CHẶN (Shared/TacDuong); chỉ khi không còn tuyến nào khác
+	-- mới tìm lại cho phép đi qua đoạn chặn (tính rất chậm như cũ)
+	local kq = timMotLan(tu, den, huongXe, canhGia, false)
+	if kq == nil and TimDuong.HeSoCanh ~= nil then
+		kq = timMotLan(tu, den, huongXe, canhGia, true)
+	end
+	return kq
+end
+
+timMotLan = function(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { any }?, choQuaChan: boolean): KetQua?
 	local giaRa: { [number]: { number } } = {}
 	if canhGia then
 		for k, g in canhGia do
@@ -189,18 +255,26 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { a
 	local vaoCuoi: { [number]: Vector2 } = {}
 	local nutCuoi: { [number]: number } = {}
 	local xong: { [number]: boolean } = {}
+	local dong: { PhanTuDong } = {} -- Sửa 11/12 (soát lại): đống nhị phân
+	local soThuTu = 0
+	local function day(c: number, id: number)
+		soThuTu += 1
+		dayVaoDong(dong, { c, id, soThuTu })
+	end
 	local AO_B, AO_A = -1, -2
 	if doanA[5] ~= -1 then
 		chiPhi[AO_B] = (LA - sA) / vA + phatQuayDau(hA)
 		truoc[AO_B] = 0
 		nutCuoi[AO_B] = doanA[2]
 		vaoCuoi[AO_B] = huongTai(dA, LA)
+		day(chiPhi[AO_B], AO_B)
 	end
 	if doanA[5] ~= 1 then
 		chiPhi[AO_A] = sA / vA + phatQuayDau(-hA)
 		truoc[AO_A] = 0
 		nutCuoi[AO_A] = doanA[1]
 		vaoCuoi[AO_A] = -huongTai(dA, 0)
+		day(chiPhi[AO_A], AO_A)
 	end
 	local tot, totTu = math.huge, nil :: number?
 	-- đi thẳng trong cùng một đoạn
@@ -211,9 +285,16 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { a
 	end
 	while true do
 		local u, best = nil :: number?, math.huge
-		for k, v in chiPhi do
-			if not xong[k] and v < best then
-				u, best = k, v
+		-- Sửa 11/12 (soát lại): lấy trạng thái chưa xong có chi phí nhỏ nhất từ đống (bỏ phần tử cũ)
+		while true do
+			local pt = layKhoiDong(dong)
+			if pt == nil then
+				break
+			end
+			local id = pt[2]
+			if not xong[id] and pt[1] == chiPhi[id] then
+				u, best = id, pt[1]
+				break
 			end
 		end
 		if not u or best >= tot then
@@ -237,13 +318,17 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { a
 		for _, id in canhRa[n] or {} do
 			local e = dsCanh[id]
 			-- 4.2 (#125): đoạn đang tắc thì tốn thời gian hơn → tự chọn đường tránh (hệ số do Shared/TacDuong gắn vào)
-			local hs = if TimDuong.HeSoCanh then TimDuong.HeSoCanh(e.doan, e.xuoi) else 1
+			local hs = if TimDuong.HeSoCanh then TimDuong.HeSoCanh(e.doan, e.xuoi, choQuaChan) else 1
+			if hs == math.huge then
+				continue -- Sửa 11/12 (soát lại): đoạn bị chặn, lượt này không đi qua
+			end
 			local c = best + phatRe(vao, e.dauRa) + e.giay * hs
 			if not chiPhi[id] or c < chiPhi[id] then
 				chiPhi[id] = c
 				truoc[id] = u
 				nutCuoi[id] = e.toi
 				vaoCuoi[id] = e.cuoiVao
+				day(c, id)
 			end
 		end
 		if canhGia then
@@ -258,6 +343,7 @@ function TimDuong.Tim(tu: Vector2, den: Vector2, huongXe: Vector2?, canhGia: { a
 					truoc[id] = u
 					nutCuoi[id] = g.toi
 					vaoCuoi[id] = huongG
+					day(c, id)
 				end
 			end
 		end

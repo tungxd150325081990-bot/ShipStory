@@ -39,6 +39,7 @@ local MAU = {
 	vang = Color3.fromRGB(255, 196, 40),
 	do_ = Color3.fromRGB(230, 80, 70),
 	nau = Color3.fromRGB(150, 60, 50),
+	mo = Color3.fromRGB(108, 112, 124), -- Sửa 11/12 (soát lại): chữ mờ cho dòng xe không bán được
 }
 local ICON_KHUNG = { XeDap = "🚲", XeSo = "🏍️", XeGa = "🛵" }
 
@@ -106,6 +107,19 @@ local function kcToiCho(): number
 	return (Vector3.new(h.Position.X, 0, h.Position.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude
 end
 
+-- Sửa 13/12 (🟡): bảng 📱 thu mua tận nơi tự đóng khi đi xa chỗ mở bảng > 40 studs hoặc nhân vật chết
+local viTriMoTanNoi: Vector3? = nil
+local function nenDongTanNoi(): boolean
+	local nv = nguoiChoi.Character
+	local h = nv and nv:FindFirstChild("HumanoidRootPart")
+	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
+	if not (h and h:IsA("BasePart")) or not hum or hum.Health <= 0 then
+		return true
+	end
+	local p0 = viTriMoTanNoi
+	return p0 ~= nil and (h.Position - p0).Magnitude > 40
+end
+
 local baoDen = 0
 local function bao(chu: string, giay: number?, mau: Color3?)
 	ui.bao.Text = chu
@@ -129,6 +143,11 @@ local function ganGiu(b: TextButton, lam: () -> ()): { bat: () -> (), tha: () ->
 		local p, bd = phien, os.clock()
 		task.spawn(function()
 			while phien == p do
+				-- Sửa 11/12 (soát lại): bảng vẽ lại (veBang) giữa lúc giữ → nút cũ đã bị hủy → dừng, không làm việc của dòng cũ
+				if not b.Parent then
+					phien += 1
+					return
+				end
 				local t = (os.clock() - bd) / 0.5
 				thanhGiu.Size = UDim2.fromScale(math.min(t, 1), 1)
 				if t >= 1 then
@@ -288,6 +307,8 @@ local function veBang()
 	end
 	ui.phuDe.Text = if tanNoi
 		then "Chú Tư cho người tới tận nơi · không phải chạy ra chợ nhưng chỉ được 80% · không mặc cả"
+		-- Sửa 11/12 (soát lại): dưới cấp 5 mặc cả chưa được thêm % nào → không ghi "+0%" gây hiểu nhầm, ghi mở từ cấp 5
+		elseif (d.cap or 1) < 5 then string.format("Giá = 60%% giá mua × độ bền · mặc cả được thêm %% từ cấp shipper 5 (bạn đang cấp %d) · giá sàn 20%%", d.cap or 1)
 		else string.format("Giá = 60%% giá mua × độ bền · mặc cả 1 lần mỗi xe: +%d%% (cấp shipper %d) · giá sàn 20%%", math.floor((d.ds[1] and d.ds[1].thuongNeuMacCa or 0) * 100 + 0.5), d.cap or 1)
 	local coXeBan = false
 	for i, x in d.ds do
@@ -312,7 +333,7 @@ local function veBang()
 			dong2 = string.format("Mua %s · bền %d%% · %s km%s", tien(x.giaMua), x.doBen, (string.gsub(tostring(x.km), "%.", ",")),
 				if x.daMacCa and x.thuong > 0 then string.format(" · đã mặc cả +%d%%", math.floor(x.thuong * 100 + 0.5)) else "")
 		end
-		local t2 = nhan(f, dong2, 12, false, if x.khongBan then MAU.phu else MAU.phu)
+		local t2 = nhan(f, dong2, 12, false, if x.khongBan then MAU.mo else MAU.phu) -- Sửa 11/12 (soát lại): 2 nhánh từng giống hệt nhau; xe không bán được giờ chữ mờ hơn
 		t2.Size = UDim2.new(0.6, 0, 0, 34)
 		t2.Position = UDim2.fromOffset(10, 28)
 		if not x.khongBan then
@@ -438,11 +459,18 @@ end
 local function mo(laTanNoi: boolean, cheDoMo: string?)
 	moBang = true
 	tanNoi = laTanNoi
+	do -- sửa 13/12: nhớ chỗ mở bảng thu mua tận nơi
+		local nv = nguoiChoi.Character
+		local h = nv and nv:FindFirstChild("HumanoidRootPart")
+		viTriMoTanNoi = if laTanNoi and h and h:IsA("BasePart") then h.Position else nil
+	end
 	cheDo = if laTanNoi then "ban" else (cheDoMo or "ban")
 	duLieu, duLieuMua = nil, nil
 	chon = 1
 	-- phím khi bảng đang mở (ưu tiên cao hơn phím đi bộ W / S và phím E mở bảng)
-	ContextActionService:BindActionAtPriority("ChoXeCu_Bang", phimBang, false, 1700,
+	-- Sửa 13/12 (🟠10 mới): điều khiển đi bộ mặc định của Roblox gắn ở mức 2000 (Medium) và cho phím đi tiếp,
+	-- 1700 thấp hơn nên W / S vừa chọn xe vừa làm nhân vật đi (quá 24 studs bảng tự đóng). Đặt trên 3000 để nuốt phím.
+	ContextActionService:BindActionAtPriority("ChoXeCu_Bang", phimBang, false, Enum.ContextActionPriority.High.Value + 100,
 		Enum.KeyCode.E, Enum.KeyCode.R, Enum.KeyCode.Q, Enum.KeyCode.W, Enum.KeyCode.S, Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Return,
 		Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonA, Enum.KeyCode.ButtonB, Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown)
 	ui.bang.Visible = true
@@ -589,7 +617,7 @@ local function taoGiaoDien()
 	local bt = Instance.new("TextLabel")
 	bt.Name = "BaoChoXe"
 	bt.AnchorPoint = Vector2.new(0.5, 0)
-	bt.Position = UDim2.new(0.5, 0, 0, 64)
+	bt.Position = UDim2.new(0.5, 0, 0, 64) -- Sửa 11/12 (soát lại): mỗi thông báo giữa trên có 1 hàng riêng, hiện cùng lúc không đè nhau: BaoChoXe 64 (cao ≤ 54) · TingVi 124 (40) · BaoThoiTiet 170 (30) · BaoSuaXe 206 (≤ 54)
 	bt.Size = UDim2.fromOffset(460, 0)
 	bt.AutomaticSize = Enum.AutomaticSize.Y
 	bt.BackgroundColor3 = MAU.xanh
@@ -626,24 +654,13 @@ local function capNhat(dt: number)
 	tg = 0
 	local dangLai = c.dangLai()
 	local kc = kcToiCho()
-	if moBang and not tanNoi and (dangLai or kc > XA_DONG) then
+	-- Sửa 11/12 (soát lại): bảng 📱 thu mua tận nơi cũng tự đóng khi lên xe (bảng giữ W / S / E / R / Q ở ưu tiên 1700, che phím lái)
+	if moBang and (dangLai or (not tanNoi and kc > XA_DONG) or (tanNoi and nenDongTanNoi())) then
 		ChoXeCu.Dong()
 	end
-	local gan = not dangLai and kc <= GAN_MO
-	if gan ~= ganCho then
-		ganCho = gan
-		if false then -- #129: phím E mở bảng do Client/HanhDong giữ (nút hành động chung)
-			ContextActionService:BindActionAtPriority("ChoXeCu_Mo", function(_, tt: Enum.UserInputState): Enum.ContextActionResult
-				if tt == Enum.UserInputState.Begin and ganCho and not moBang then
-					mo(false)
-					return Enum.ContextActionResult.Sink
-				end
-				return Enum.ContextActionResult.Pass
-			end, false, 1500, Enum.KeyCode.E)
-		else
-			ContextActionService:UnbindAction("ChoXeCu_Mo")
-		end
-	end
+	-- Sửa 11/12 (soát lại): bỏ khối code chết `if false then` (gán phím E "ChoXeCu_Mo"); phím E do Client/HanhDong giữ (#129)
+	ganCho = not dangLai and kc <= GAN_MO
+	local gan = ganCho
 	ui.nutMo.Visible = false
 	if gan and not moBang then
 		HanhDong.Dat("ChoXeCu", "🤝 Bán xe cho Chú Tư", MAU.nau, false, function()

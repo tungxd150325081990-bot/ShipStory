@@ -320,6 +320,11 @@ function NhaTroService.BatDau()
 	end
 	remote = r :: RemoteEvent
 	if not napNhaTro() then
+		-- Sửa 11/12 (soát lại): thiếu bản đồ nhà trọ thì vẫn nghe remote và báo cho người chơi (trước đây bấm nút không phản hồi)
+		warn("[NhaTro] Không nạp được nhà trọ → tắt dịch vụ nhà trọ, người chơi bấm sẽ nhận thông báo \"chưa mở\"")
+		RemoteGuard.KetNoi(remote, { ten = "NhaTro", soLan = 6, trongGiay = 4 }, function(player: Player, _lenh: any, _a: any)
+			gui(player, "Loi", { chu = "Nhà trọ đang sửa sang, tạm thời chưa mở cửa · quay lại sau nhé" })
+		end)
 		return
 	end
 	RemoteGuard.KetNoi(remote, { ten = "NhaTro", soLan = 6, trongGiay = 4 }, function(player: Player, lenh: any, a: any)

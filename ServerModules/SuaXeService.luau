@@ -276,9 +276,11 @@ local function vaTai(player: Player, diem: any)
 	if not EconomyService.TruTien(player, gia, "VaXam") then
 		return loi(player, string.format("Chưa đủ %s · gọi vá lưu động (không đủ tiền thì thợ vá miễn phí)", tien(gia)))
 	end
+	-- Sửa 11/12 (soát lại): ghi kết quả vá vào hồ sơ NGAY khi đã trừ tiền — trước đây thoát game trong 8–10 giây chờ
+	-- là mất tiền mà lốp vẫn thủng. Thời gian chờ giờ chỉ là phần trình diễn (xe vẫn bị giữ đứng yên qua SuaXeDen).
+	banGhi.ThungXam = false
 	gui(player, "BatDau", { viec = "va", giay = SX.GIAY_VA, tien = gia })
 	lamViec(player, SX.GIAY_VA, function()
-		banGhi.ThungXam = false
 		XeService._capNhatXang(player)
 		gui(player, "Xong", { viec = "va", tien = gia })
 	end)
@@ -310,11 +312,12 @@ local function suaBen(player: Player)
 		return loi(player, string.format("Chưa đủ tiền · sửa lên 100%% cần %s", tien(gia)))
 	end
 	local tu = math.floor(banGhi.DoBen)
+	-- Sửa 11/12 (soát lại): áp độ bền 100% và lưu hồ sơ NGAY khi đã trừ tiền (thoát giữa lúc chờ không mất tiền oan)
+	banGhi.DoBen = 100
+	DuLieuNguoiChoi.LuuNgay(player)
 	gui(player, "BatDau", { viec = "sua", giay = SX.GIAY_SUA, tien = gia })
 	lamViec(player, SX.GIAY_SUA, function()
-		banGhi.DoBen = 100
 		XeService._capNhatXang(player)
-		DuLieuNguoiChoi.LuuNgay(player)
 		gui(player, "Xong", { viec = "sua", tien = gia, tu = tu })
 	end)
 end
@@ -460,9 +463,10 @@ local function thoToiNoi(player: Player, t: Tho, xe: Vector3)
 	end
 	t.pha, t.xe = "sua", xe
 	phatTho(player, t)
+	-- Sửa 11/12 (soát lại): cùng lỗi với vá tại hàng — ghi kết quả ngay khi đã thu tiền
+	bg.ThungXam = false
 	gui(player, "BatDau", { viec = "va", giay = SX.GIAY_VA, tien = gia, luuDong = true })
 	lamViec(player, SX.GIAY_VA, function()
-		bg.ThungXam = false
 		XeService._capNhatXang(player)
 		gui(player, "Xong", { viec = "va", tien = gia, luuDong = true })
 		if tho[player] == t then

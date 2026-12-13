@@ -11,6 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local ContentProvider = game:GetService("ContentProvider")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MaTaiNguyen = require(Shared:WaitForChild("MaTaiNguyen") :: ModuleScript) :: any
@@ -101,9 +102,12 @@ function GiongDoc.Noi(cau: { string } | string, khoa: string?)
 	end
 	khoaCuoi, tgCuoi = k, bayGio
 	-- 6 câu gần nhất, để kiểm tra khi thử (SoundService.GiongDoc_Ting → Attribute "CauGanDay")
-	local lichSu = string.split(tostring(ting:GetAttribute("CauGanDay") or ""), " / ")
-	table.insert(lichSu, 1, table.concat(ds, " "))
-	ting:SetAttribute("CauGanDay", table.concat(lichSu, " / ", 1, math.min(#lichSu, 6)))
+	-- Sửa 11/12 (soát lại): attribute gỡ lỗi chỉ ghi khi chạy thử trong Studio, ngoài game thật bỏ qua
+	if RunService:IsStudio() then
+		local lichSu = string.split(tostring(ting:GetAttribute("CauGanDay") or ""), " / ")
+		table.insert(lichSu, 1, table.concat(ds, " "))
+		ting:SetAttribute("CauGanDay", table.concat(lichSu, " / ", 1, math.min(#lichSu, 6)))
+	end
 	luot += 1
 	local cuaToi = luot
 	dungHet()

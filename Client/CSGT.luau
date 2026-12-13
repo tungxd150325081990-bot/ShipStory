@@ -245,16 +245,21 @@ local function dungThe(gui: ScreenGui)
 	the.AutomaticSize = Enum.AutomaticSize.Y
 	the.BackgroundColor3 = MAU.the
 	the.BackgroundTransparency = 0.08
+	-- Sửa 11/12 (soát lại): thẻ nằm trong LaiThuGui vốn đã có UIScale chung (coGian 0,65–1,15). UIScale riêng cũ
+	-- (cao/620, 0,72–1) NHÂN THÊM vào đó → điện thoại ngang còn ~0,55: chữ 7–8 px, nút "Nộp phạt" ~24 px.
+	-- Giờ UIScale của thẻ chỉ BÙ lại khi giao diện chung bị thu quá nhỏ: tỉ lệ thực = max(coGian, 0,92)
+	-- → nút cao 44 luôn ≥ ~40 px, chữ nội dung ≥ ~13 px; màn lớn giữ nguyên như coGian.
+	local TI_LE_THAP_NHAT = 0.92
 	local tiLe = Instance.new("UIScale")
 	tiLe.Parent = the
+	local tiLeCha = gui:FindFirstChildOfClass("UIScale")
 	local function canTiLe()
-		local cam = workspace.CurrentCamera
-		local cao = if cam then cam.ViewportSize.Y else 720
-		tiLe.Scale = math.clamp(cao / 620, 0.72, 1)
+		local sCha = if tiLeCha then tiLeCha.Scale else 1
+		tiLe.Scale = if sCha > 0 then math.max(1, TI_LE_THAP_NHAT / sCha) else 1
 	end
 	canTiLe()
-	if workspace.CurrentCamera then
-		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(canTiLe)
+	if tiLeCha then
+		tiLeCha:GetPropertyChangedSignal("Scale"):Connect(canTiLe)
 	end
 	the.Visible = false
 	the.ZIndex = 30
@@ -634,6 +639,9 @@ local function khiKiemTra(du: any)
 			if l.ma ~= nil and (tonumber(l.tien) or 0) <= 0 then
 				-- 4.10 phần 2: cả biên bản đã chạm mức trần (12% giá xe)
 				table.insert(dong, string.format("%s: không tính thêm (đã đủ mức trần biên bản)", tostring(l.ten)))
+			elseif l.toiThieu == true then
+				-- Sửa 13/12 (🟡): xe rẻ / miễn phí bị nâng lên mức tối thiểu, không in "x% giá xe" sai
+				table.insert(dong, string.format("%s: mức phạt tối thiểu <b>%s</b>", tostring(l.ten), tien(tonumber(l.tien) or 0)))
 			else
 				table.insert(dong, string.format("%s: %d%% giá xe = <b>%s</b>", tostring(l.ten), math.floor((tonumber(l.phanTram) or 0) + 0.5), tien(tonumber(l.tien) or 0)))
 			end

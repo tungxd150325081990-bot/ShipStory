@@ -45,10 +45,15 @@ type Cho = { Loi: Luat.Loi, Het: number }
 type TheoDoi = {
 	LichSu: { Mau }, -- vị trí 2 giây gần nhất
 	TocDo: number, -- km/h
+	TocDoTruoc: number, -- Sửa 11/12 (soát lại): km/h của cửa sổ 1 giây NGAY TRƯỚC (để đòi 2 cửa sổ liền nhau cùng vượt)
+	MaxKmh: number, -- Sửa 11/12 (soát lại): tốc độ tối đa của xe đang lái (mẫu > × 1,1 là tốc độ ảo do lag)
+	VuotMa: string?, -- Sửa 11/12 (soát lại): mã phố đang bị đo vượt tốc độ liên tục (tuần tra)
+	VuotTu: number, -- lúc bắt đầu vượt liên tục trên phố VuotMa
 	Huong: Vector3, -- hướng đang đi (XZ, đơn vị)
 	Buoc: number, -- quãng đi được từ lần đo trước (studs)
 	Nut: DuongPho.NutDen?, -- ngã tư có đèn đang đứng trong
-	ViTriNgoaiNut: Vector3?, -- vị trí cuối cùng TRƯỚC khi vào ngã tư
+	ViTriNgoaiNut: Vector3?, -- vị trí cuối cùng còn ở NGOÀI vạch dừng (Sửa 11/12: trước là ngoài vòng 22 studs)
+	LucNgoaiNut: number?, -- Sửa 11/12 (soát lại): lúc ghi ViTriNgoaiNut (≈ lúc vượt vạch dừng)
 	QuangNguoc: number,
 	QuangViaHe: number,
 	TrenViaHe: boolean,
@@ -97,10 +102,15 @@ local function taoTheoDoi(): TheoDoi
 	return {
 		LichSu = {},
 		TocDo = 0,
+		TocDoTruoc = 0,
+		MaxKmh = 80,
+		VuotMa = nil,
+		VuotTu = 0,
 		Huong = Vector3.new(0, 0, -1),
 		Buoc = 0,
 		Nut = nil,
 		ViTriNgoaiNut = nil,
+		LucNgoaiNut = nil,
 		QuangNguoc = 0,
 		QuangViaHe = 0,
 		TrenViaHe = false,
@@ -117,9 +127,12 @@ end
 local function datLaiTam(td: TheoDoi)
 	table.clear(td.LichSu)
 	td.TocDo = 0
+	td.TocDoTruoc = 0
+	td.VuotMa = nil
 	td.Buoc = 0
 	td.Nut = nil
 	td.ViTriNgoaiNut = nil
+	td.LucNgoaiNut = nil
 	td.QuangNguoc = 0
 	td.QuangViaHe = 0
 	td.TrenViaHe = false
@@ -151,6 +164,7 @@ end
 
 -- Đang bật Ga giới hạn (Cài đặt, server ghi Attribute "CaiDat_GaGioiHan") → không bị bắt quá tốc độ,
 -- cả tổ tuần tra lẫn máy bắn (Nhật ký #78; anh xác nhận lại 11/12, #139). Các lỗi khác vẫn bắt bình thường.
+-- Sửa 13/12: anh chốt giữ miễn TUYỆT ĐỐI như #78 (không dùng ngưỡng +15 km/h của bản soát lại).
 local function gaGioiHan(player: Player): boolean
 	return player:GetAttribute("CaiDat_GaGioiHan") == true
 end
@@ -203,35 +217,64 @@ local function capNhatDo(td: TheoDoi, now: number, pos: Vector3)
 	else
 		td.TocDo = 0
 	end
+	-- Sửa 11/12 (soát lại): tốc độ cửa sổ 1 giây liền trước (mẫu cũ nhất cách `goc` ≤ ~1 giây → goc)
+	td.TocDoTruoc = 0
+	if goc then
+		local g = goc :: Mau
+		for _, m in ls do
+			if m ~= g and g.T - m.T <= Luat.CUA_SO_TOC_DO + 0.13 then
+				if g.T - m.T > 0.2 then
+					td.TocDoTruoc = phang(g.P - m.P).Magnitude / (g.T - m.T) * Luat.STUD_RA_KMH
+				end
+				break
+			end
+		end
+	end
+end
+
+-- Sửa 11/12 (soát lại): vị trí do máy người chơi gửi lên; lag dồn gói ra tốc độ ảo. Cả 2 cửa sổ đo gần nhất phải
+-- không vượt tốc độ tối đa của xe × TOC_DO_AO thì mới dùng để bắt quá tốc độ (mẫu ảo bị bỏ).
+local function tocDoTin(td: TheoDoi): boolean
+	local tran = td.MaxKmh * Luat.TOC_DO_AO
+	return td.TocDo <= tran and td.TocDoTruoc <= tran
 end
 
 -- ---------------------------------------------------------------------------
 -- PHÁT HIỆN VI PHẠM (chỉ ghi sự kiện; phạt hay không là do đội có thấy không)
 -- ---------------------------------------------------------------------------
 local function phatHien(player: Player, td: TheoDoi, now: number, pos: Vector3)
-	local doan = DuongPho.DoanGan(pos, 20)
+	-- Sửa 11/12 (soát lại): bán kính theo bề rộng đoạn (nil) + ưu tiên đoạn đi dọc theo hướng xe (không khớp nhầm ngõ)
+	local doan = DuongPho.DoanGan(pos, nil, td.Huong)
 	local tenPho = if doan then doan.TenPho else nil
 
 	-- 1. Vượt đèn đỏ (cả xe đạp)
-	local nut = DuongPho.NutDenGan(pos)
-	if nut then
+	-- Sửa 11/12 (soát lại): luật mới (thay vòng 22 studs): chỉ tính khi xe vượt VẠCH DỪNG (rongNut/2 + 3, đúng chỗ
+	-- xe NPC dừng) lúc đèn hướng mình đã đỏ > DEN_AN_HAN, rồi đi VÀO LÒNG ngã tư (rongNut/2) khi đèn vẫn đỏ, đang
+	-- chạy > DEN_TOC_DO. Dừng sau xe NPC / nhích sát vạch / lỡ qua vạch rồi chờ xanh mới đi đều không bị tính.
+	local nut, kcNut = DuongPho.NutDenGan(pos)
+	if nut == nil then
+		-- ngoài vạch dừng của mọi ngã tư có đèn
+		td.Nut = nil
+		td.ViTriNgoaiNut = pos
+		td.LucNgoaiNut = now
+	elseif kcNut <= nut.BanKinh then
 		if td.Nut == nil or (td.Nut :: DuongPho.NutDen).Ma ~= nut.Ma then
 			td.Nut = nut
 			local truoc = td.ViTriNgoaiNut
-			if truoc and td.TocDo >= Luat.DEN_TOC_DO then
+			local lucTruoc = td.LucNgoaiNut
+			if truoc and lucTruoc and td.TocDo > Luat.DEN_TOC_DO then
 				local vao = nut.ViTri - phang(truoc)
 				if vao.Magnitude > 1 and vao.Magnitude < 80 then
-					local pha, giay = CauNoi.PhaDen(nut, vao.Unit, now)
-					if pha == "Do" and giay > Luat.DEN_AN_HAN then
+					local phaVach, giayVach = CauNoi.PhaDen(nut, vao.Unit, lucTruoc)
+					local phaNay = CauNoi.PhaDen(nut, vao.Unit, now)
+					if phaVach == "Do" and giayVach > Luat.DEN_AN_HAN and phaNay == "Do" then
 						ghiSuKien(td, now, pos, { Ma = "VuotDen", TenPho = tenPho })
 					end
 				end
 			end
 		end
-	else
-		td.Nut = nil
-		td.ViTriNgoaiNut = pos
 	end
+	-- (giữa vạch dừng và lòng ngã tư: giữ nguyên, chờ xem có đi vào lòng ngã tư không)
 
 	if td.LaXeDap then
 		return -- xe đạp chỉ bị bắt vượt đèn đỏ
@@ -271,7 +314,8 @@ local function phatHien(player: Player, td: TheoDoi, now: number, pos: Vector3)
 	end
 
 	-- 4. Không đội mũ khi đang chạy
-	if not CauNoi.DangDoiMu(player) and td.TocDo > Luat.MU_TOC_DO then
+	-- Sửa 13/12 (🟡): dắt xe hết xăng (TOC_DAT = 5 km/h) không tính lỗi mũ
+	if not CauNoi.DangDoiMu(player) and td.TocDo > Luat.MU_TOC_DO and player:GetAttribute("HetXang") ~= true then
 		local tu = td.KhongMuTu
 		if tu == nil then
 			td.KhongMuTu = now
@@ -282,23 +326,45 @@ local function phatHien(player: Player, td: TheoDoi, now: number, pos: Vector3)
 		td.KhongMuTu = nil
 	end
 
-	-- 5. Quá tốc độ rõ ràng (đội tuần tra nhìn thấy); bật Ga giới hạn thì không tính
-	if doan and not gaGioiHan(player) and td.TocDo > doan.GioiHanKmh + Luat.DUNG_SAI_TUAN_TRA then
-		ghiSuKien(td, now, pos, {
-			Ma = "QuaTocDo",
-			DoKmh = td.TocDo,
-			GioiHanKmh = doan.GioiHanKmh,
-			TenPho = doan.TenPho,
-			Nguon = "TuanTra",
-		})
+	-- 5. Quá tốc độ rõ ràng (đội tuần tra nhìn thấy)
+	-- Sửa 11/12 (soát lại):
+	--   • đoạn để lấy giới hạn: đi dọc theo hướng xe, nhiều đoạn song song thì lấy giới hạn CAO nhất (miệng ngõ,
+	--     ngõ chạy sát phố lớn không còn làm giới hạn tụt xuống 30 km/h);
+	--   • bỏ mẫu tốc độ ảo (> tốc độ tối đa của xe × 1,1) và phải vượt LIÊN TỤC ≥ VUOT_GIAY trên CÙNG một phố;
+	--   • bật Ga giới hạn: miễn hẳn lỗi quá tốc độ (#78, anh chốt lại 13/12).
+	local doanTD = DuongPho.DoanGan(pos, nil, td.Huong, true)
+	local dangVuot = false
+	if doanTD and tocDoTin(td) and not gaGioiHan(player) then
+		local d = doanTD :: DuongPho.Doan
+		local nguong = d.GioiHanKmh + Luat.DUNG_SAI_TUAN_TRA
+		if td.TocDo > nguong then
+			dangVuot = true
+			if td.VuotMa ~= d.Ma then
+				td.VuotMa = d.Ma
+				td.VuotTu = now
+			elseif now - td.VuotTu >= Luat.VUOT_GIAY then
+				ghiSuKien(td, now, pos, {
+					Ma = "QuaTocDo",
+					DoKmh = td.TocDo,
+					GioiHanKmh = d.GioiHanKmh,
+					TenPho = d.TenPho,
+					Nguon = "TuanTra",
+				})
+			end
+		end
+	end
+	if not dangVuot then
+		td.VuotMa = nil
 	end
 end
 
 -- Máy bắn tốc độ ở các chốt đang lập
 local function kiemTraBan(player: Player, td: TheoDoi, now: number, pos: Vector3, dangMua: boolean)
-	if td.LaXeDap or (dangMua and not Luat.BAN_KHI_MUA) or gaGioiHan(player) then
+	-- Sửa 11/12 (soát lại): mẫu tốc độ ảo (lag) thì bỏ. Ga giới hạn: miễn hẳn (#78, anh chốt lại 13/12)
+	if td.LaXeDap or (dangMua and not Luat.BAN_KHI_MUA) or not tocDoTin(td) or gaGioiHan(player) then
 		return
 	end
+	local dungSai = Luat.DUNG_SAI_BAN
 	for ma, b in chotCoBan do
 		local tuMay = phang(pos) - b.DiemBan
 		if tuMay.Magnitude > Luat.BAN_BAN_KINH then
@@ -308,7 +374,8 @@ local function kiemTraBan(player: Player, td: TheoDoi, now: number, pos: Vector3
 		if veChot.Magnitude < 1 or td.Huong:Dot(veChot.Unit) < 0.3 then
 			continue -- đi ngược ra xa chốt thì không tính
 		end
-		if td.TocDo <= b.GioiHan + Luat.DUNG_SAI_BAN then
+		-- Sửa 11/12 (soát lại): 2 cửa sổ đo 1 giây liền nhau đều phải vượt (1 gói lag dồn không đủ để bị phạt)
+		if td.TocDo <= b.GioiHan + dungSai or td.TocDoTruoc <= b.GioiHan + dungSai then
 			continue
 		end
 		local lan = td.BanLuc[ma]
@@ -378,6 +445,7 @@ local function vongDo()
 			continue
 		end
 		td.LaXeDap = (info :: CauNoi.ThongTinLai).LaXeDap
+		td.MaxKmh = (info :: CauNoi.ThongTinLai).MaxKmh -- Sửa 11/12 (soát lại): để bỏ mẫu tốc độ ảo
 		capNhatDo(td, now, pos :: Vector3)
 		phatHien(player, td, now, pos :: Vector3)
 		kiemTraBan(player, td, now, pos :: Vector3, dangMua)
@@ -433,7 +501,9 @@ local function vongNhin()
 	local conChot: { [string]: boolean } = {}
 	for _, doi in dsDoi do
 		local c = doi.Chot
-		if doi.TrangThai == "Chot" and c and c.Ma ~= "" then
+		-- Sửa 13/12 (🟠1 mới): đội đứng chốt đang kiểm 1 người (TrangThai "XuLy", Chot vẫn có) = chốt còn lập. Trước đây
+		-- coi như dỡ chốt → gỡ máy bắn, xoá lỗi chờ của mọi người, kiểm xong lại tung xúc xắc máy bắn lần nữa.
+		if (doi.TrangThai == "Chot" or doi.TrangThai == "XuLy") and c and c.Ma ~= "" then
 			conChot[c.Ma] = true
 			if chotDangLap[c.Ma] == nil then
 				M.KhiLapChot(doi.Id, c)
@@ -479,7 +549,7 @@ local function vongNhin()
 					M.DaXuLy(p)
 				end
 			end
-		elseif doi.TrangThai == "Chot" and doi.Chot then
+		elseif (doi.TrangThai == "Chot" or doi.TrangThai == "XuLy") and doi.Chot then -- Sửa 13/12 (🟠1 mới): chốt có 2–3 người, đang kiểm 1 người vẫn ghi lỗi người khác
 			local chot = doi.Chot :: CauNoi.ChotInfo
 			for player, td in theoDoi do
 				if next(td.SuKien) == nil or (td.LaXeDap and td.SuKien.VuotDen == nil) then
@@ -552,7 +622,13 @@ function M.KhiLapChot(doiId: string, chotGoc: CauNoi.ChotInfo)
 		return
 	end
 	local diem = chot.DiemBanTocDo :: Vector3
-	local doan = DuongPho.DoanGan(diem, 30)
+	-- Sửa 11/12 (soát lại): giới hạn lấy theo ĐOẠN CỦA CHÍNH CHỐT (CSGTKhu1.chot cột 2), không lấy đoạn gần điểm bắn
+	-- nhất (chốt P5 trên phố 60 km/h từng lấy nhầm ngõ 30 km/h cách điểm bắn 2,9 studs). Dự phòng: đoạn gần nhất đi
+	-- DỌC theo hướng xe tới chốt (= -HuongNhin), ưu tiên giới hạn cao.
+	local doan = if chot.MaDoan then DuongPho.DoanTheoMa(chot.MaDoan :: string) else nil
+	if doan == nil then
+		doan = DuongPho.DoanGan(diem, 30, -chot.HuongNhin, true)
+	end
 	chotCoBan[chot.Ma] = {
 		DiemBan = phang(diem),
 		ChotViTri = chot.ViTri,
@@ -646,7 +722,9 @@ function M.ThemVaoBienBan(player: Player, maChot: string, loiThem: { Luat.Loi }?
 		if l.Ma == "KhongMu" then
 			ten = "Không đội mũ bảo hiểm khi đang chạy"
 		end
-		table.insert(loi, { ten = ten, phanTram = d.PhanTram, tien = tien, ma = l.Ma })
+		-- Sửa 13/12 (🟡): toiThieu = tiền dòng này là mức tối thiểu (xe rẻ / miễn phí), biên bản không in "x% giá xe"
+		table.insert(loi, { ten = ten, phanTram = d.PhanTram, tien = tien, ma = l.Ma,
+			toiThieu = tien > 0 and lamTron(gia * d.PhanTram / 100) < Luat.PHAT_TOI_THIEU })
 	end
 end
 

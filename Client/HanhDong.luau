@@ -3,7 +3,9 @@
 -- Mọi tính năng "đứng gần thì bấm / giữ" (lấy · giao hàng, đổ xăng · cứu hộ · đẩy giúp, cắm · rút sạc, cửa hàng xe, nhà xe,
 -- Chợ xe cũ, ngồi trà, ăn tại quán, mua đồ…) KHÔNG tự vẽ nút / tự bắt phím nữa mà gửi "đề xuất" vào đây.
 --   • Mỗi lúc chỉ 1 NÚT CHÍNH (giữ 0,5 giây · máy tính giữ E · tay cầm giữ X): đề xuất có ưu tiên cao nhất, cùng ưu tiên thì gần nhất.
---   • Còn việc thứ 2 ở gần (khác tính năng) → 1 NÚT PHỤ nhỏ bên phải (phím R · tay cầm D-pad phải).
+--   • Còn việc thứ 2 ở gần (khác tính năng) → 1 NÚT PHỤ nhỏ bên phải (phím R · tay cầm RB).
+--     Sửa 11/12 (soát lại): tay cầm đổi D-pad phải → RB (D-pad phải bị phím rẽ phải của xe nuốt khi đang lái; Y là còi xe);
+--     màn hẹp thì nút phụ không bị cắt mép: ghép đôi giữa màn (< 666 px) hoặc xếp lên trên nút chính (< 476 px).
 --   • Thông báo trạng thái (không bấm được, vd "🔌 Đang sạc · còn 9 giây") → dòng nhỏ dưới dòng giờ + thanh ⚡ (góc trái),
 --     không chiếm giữa màn hình.
 -- Ưu tiên gợi ý: giao / lấy hàng 100 · xăng 90 · sạc 80 · cửa hàng xe / nhà xe / Chợ xe cũ 60 · trà / ăn 50 · mua đồ 45.
@@ -109,6 +111,34 @@ local function tha(loai: string)
 	phien[loai] += 1
 end
 
+-- ===================== VỊ TRÍ NÚT THEO BỀ NGANG MÀN HÌNH =====================
+-- Sửa 11/12 (soát lại): trước đây nút phụ luôn đặt ở tâm + 145 px (rộng 180) → mép phải ở tâm + 325, bị cắt trên màn < 650 px.
+--   rộng ≥ 666 px (hoặc không có nút phụ): như cũ · 476–665 px: dời nút chính sang trái, cặp nút nằm giữa màn
+--   < 476 px: nút phụ xếp ngay trên nút chính
+local kieuViTri = ""
+local function datViTri(coPhu: boolean)
+	local cam = workspace.CurrentCamera
+	local rong = if cam then cam.ViewportSize.X else 1000
+	local kieu = if not coPhu or rong >= 666 then "rong" elseif rong >= 476 then "ghep" else "chong"
+	if kieu == kieuViTri then
+		return
+	end
+	kieuViTri = kieu
+	if kieu == "rong" then
+		ui.chinh.Position = UDim2.new(0.5, 0, 1, -106)
+		ui.phu.AnchorPoint = Vector2.new(0, 1)
+		ui.phu.Position = UDim2.new(0.5, 145, 1, -111)
+	elseif kieu == "ghep" then
+		ui.chinh.Position = UDim2.new(0.5, -95, 1, -106) -- nút chính: tâm − 230 … tâm + 40
+		ui.phu.AnchorPoint = Vector2.new(0, 1)
+		ui.phu.Position = UDim2.new(0.5, 50, 1, -111) -- nút phụ: tâm + 50 … tâm + 230
+	else
+		ui.chinh.Position = UDim2.new(0.5, 0, 1, -106)
+		ui.phu.AnchorPoint = Vector2.new(0.5, 1)
+		ui.phu.Position = UDim2.new(0.5, 0, 1, -164) -- ngay trên nút chính (cao 52 + cách 6)
+	end
+end
+
 -- ===================== MỖI KHUNG HÌNH: chọn nút chính / phụ =====================
 local function hon(a: DeXuat, b: DeXuat): boolean
 	if a.uuTien ~= b.uuTien then
@@ -137,15 +167,18 @@ local function capNhat()
 		ui.dayPhu.Size = UDim2.fromScale(0, 1)
 	end
 	chinh, phu = moiChinh, moiPhu
+	datViTri(phu ~= nil) -- Sửa 11/12 (soát lại)
 	local banPhim = UserInputService.KeyboardEnabled
+	-- Sửa 11/12 (soát lại): đang dùng tay cầm thì ghi phím tay cầm ([X] / [RB]) thay cho [E] / [R]
+	local tayCam = string.sub(UserInputService:GetLastInputType().Name, 1, 7) == "Gamepad"
 	ui.chinh.Visible = chinh ~= nil
 	if chinh then
-		ui.chinh.Text = chinh.chu .. (if banPhim then "  [E]" else "")
+		ui.chinh.Text = chinh.chu .. (if tayCam then "  [X]" elseif banPhim then "  [E]" else "")
 		ui.chinh.BackgroundColor3 = chinh.mau
 	end
 	ui.phu.Visible = phu ~= nil
 	if phu then
-		ui.phu.Text = phu.chu .. (if banPhim then "  [R]" else "")
+		ui.phu.Text = phu.chu .. (if tayCam then "  [RB]" elseif banPhim then "  [R]" else "")
 		ui.phu.BackgroundColor3 = phu.mau:Lerp(Color3.fromRGB(30, 32, 40), 0.25)
 	end
 	-- dòng trạng thái (góc trái, dưới dòng giờ)
@@ -218,7 +251,9 @@ function HanhDong.KhoiTao(gui: ScreenGui)
 		end
 	end
 	ContextActionService:BindActionAtPriority("HanhDong_Chinh", phim("chinh"), false, 1000, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
-	ContextActionService:BindActionAtPriority("HanhDong_Phu", phim("phu"), false, 1000, Enum.KeyCode.R, Enum.KeyCode.DPadRight)
+	-- Sửa 11/12 (soát lại): tay cầm dùng RB (ButtonR1) thay D-pad phải — lúc lái LaiThuXe gán D-pad phải (rẽ phải, ưu tiên cao hơn)
+	-- nên nút phụ không bấm được; Y đã là còi xe, B xuống xe, X nút chính. RB chỉ bị bảng cửa hàng xe (ưu tiên 1600) dùng khi đang mở.
+	ContextActionService:BindActionAtPriority("HanhDong_Phu", phim("phu"), false, 1000, Enum.KeyCode.R, Enum.KeyCode.ButtonR1)
 	RunService.Heartbeat:Connect(capNhat)
 end
 

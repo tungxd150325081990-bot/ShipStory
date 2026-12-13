@@ -641,6 +641,38 @@ local function vaiTheoRong(rong: number): (CFrame, CFrame)
 	end
 	return c[1], c[2]
 end
+-- Sửa 11/12 (soát lại): nhớ sẵn các khớp tay của từng nhân vật (bảng khóa yếu: nhân vật cũ tự được dọn). Trước đây
+-- mỗi khung gọi nv:FindFirstChild(ten, true) (duyệt cả cây nhân vật) cho từng khớp × từng người đang bê hàng.
+-- Tìm lại khi có khớp đã bị gỡ (đổi avatar / hồi sinh) hoặc mỗi 2 giây (khớp tải muộn, R6 ↔ R15).
+type KhopNV = { khop: { [string]: Instance }, tgTim: number }
+local khopTheoNV: { [Model]: KhopNV } = setmetatable({}, { __mode = "k" }) :: any
+local function layKhop(nv: Model): { [string]: Instance }
+	local bay = os.clock()
+	local c = khopTheoNV[nv]
+	if c and bay - c.tgTim < 2 then
+		local conDu = true
+		for _, k in c.khop do
+			if k.Parent == nil then
+				conDu = false
+				break
+			end
+		end
+		if conDu then
+			return c.khop
+		end
+	end
+	local khop: { [string]: Instance } = {}
+	for ten in DANG_TAY do
+		-- avatar mới của Roblox dùng khớp AnimationConstraint, avatar cũ dùng Motor6D: cả 2 đều có Transform
+		local k = nv:FindFirstChild(ten, true)
+		if k and (k:IsA("AnimationConstraint") or k:IsA("Motor6D")) then
+			khop[ten] = k
+		end
+	end
+	khopTheoNV[nv] = { khop = khop, tgTim = bay }
+	return khop
+end
+
 local function giuDangTay()
 	for _, pl in Players:GetPlayers() do
 		local nv = pl.Character
@@ -650,15 +682,15 @@ local function giuDangTay()
 			if typeof(rong) == "number" then
 				vaiPhai, vaiTrai = vaiTheoRong(rong)
 			end
+			local dsKhop = layKhop(nv) -- Sửa 11/12 (soát lại): dùng khớp đã nhớ, không tìm đệ quy mỗi khung
 			for ten, goc in DANG_TAY do
 				if ten == "RightShoulder" and vaiPhai then
 					goc = vaiPhai
 				elseif ten == "LeftShoulder" and vaiTrai then
 					goc = vaiTrai
 				end
-				-- avatar mới của Roblox dùng khớp AnimationConstraint, avatar cũ dùng Motor6D: cả 2 đều có Transform
-				local khop = nv:FindFirstChild(ten, true)
-				if khop and (khop:IsA("AnimationConstraint") or khop:IsA("Motor6D")) then
+				local khop = dsKhop[ten]
+				if khop then
 					(khop :: any).Transform = goc
 				end
 			end

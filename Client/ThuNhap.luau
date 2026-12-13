@@ -172,7 +172,8 @@ local function ve()
 	local thucNhan = p.thuDon + p.thuKhac - p.chiXe - p.chiKhac
 	local lon = chu(t1, tienDau(thucNhan), 26, true, if thucNhan >= 0 then MAU.xanh else MAU.do_)
 	lon.LayoutOrder = 2
-	chu(t1, "Thực nhận = tiền công − xăng / sạc", 11, false, MAU.phu).LayoutOrder = 3
+	-- Sửa 11/12 (soát lại): nhãn ghi đủ các khoản đúng như phép tính thucNhan ở trên (trước bỏ sót tiền bù / thưởng và chi khác)
+	chu(t1, "Thực nhận = tiền công + tiền bù / thưởng − xăng / sạc − chi khác", 11, false, MAU.phu).LayoutOrder = 3
 	hang(t1, 4, "📦 Đơn đã giao", tostring(p.soDon))
 	hang(t1, 5, "💵 Tiền công", tienDau(p.thuDon), MAU.xanh)
 	if p.thuKhac > 0 then
@@ -308,23 +309,24 @@ local function ve()
 	-- ④ TỪ TRƯỚC TỚI NAY
 	local tg = sd.tong
 	local t4 = the(cuon, 100)
+	-- Sửa 11/12 (soát lại): mỗi dòng 1 LayoutOrder riêng (trước có 2 cặp trùng số 1 và 2 → thứ tự hiện không chắc chắn)
 	chu(t4, "📊 Từ trước tới nay", 12, true, MAU.phu).LayoutOrder = 1
-	chu(t4, "Tiền công, xăng, sao, tỉ lệ nhận đơn tính từ 29/11/2026", 10, false, MAU.phu).LayoutOrder = 1
+	chu(t4, "Tiền công, xăng, sao, tỉ lệ nhận đơn tính từ 29/11/2026", 10, false, MAU.phu).LayoutOrder = 2
 	-- 3.11 (#113): cấp shipper + EXP
 	local tongExp = nguoiChoi:GetAttribute("EXP")
 	local cap, coExp, canExp = KinhNghiem.TuTong(if typeof(tongExp) == "number" then tongExp else 0)
-	hang(t4, 2, "🏅 Cấp shipper", string.format("Cấp %d · %d/%d EXP", cap, coExp, canExp), MAU.vang)
-	hang(t4, 2, "📦 Đơn đã giao", tostring(nguoiChoi:GetAttribute("SoDonDaGiao") or tg.soDon))
+	hang(t4, 3, "🏅 Cấp shipper", string.format("Cấp %d · %d/%d EXP", cap, coExp, canExp), MAU.vang)
+	hang(t4, 4, "📦 Đơn đã giao", tostring(nguoiChoi:GetAttribute("SoDonDaGiao") or tg.soDon))
 	local km = nguoiChoi:GetAttribute("TongKm")
-	hang(t4, 3, "🛣️ Quãng đường", DonVi.DinhDangKhoangCach(DonVi.KmSangStuds(if typeof(km) == "number" then km else tg.km)))
-	hang(t4, 4, "💵 Tiền công", tienDau(tg.thuDon), MAU.xanh)
-	hang(t4, 5, "⛽ Xăng / sạc", tienDau(-tg.chiXe), if tg.chiXe > 0 then MAU.do_ else nil)
-	hang(t4, 6, "⭐ Khách chấm", if tg.soLanSao > 0 then soThapPhan(tg.tongSao / tg.soLanSao) .. " / 5" else "—", MAU.vang)
+	hang(t4, 5, "🛣️ Quãng đường", DonVi.DinhDangKhoangCach(DonVi.KmSangStuds(if typeof(km) == "number" then km else tg.km)))
+	hang(t4, 6, "💵 Tiền công", tienDau(tg.thuDon), MAU.xanh)
+	hang(t4, 7, "⛽ Xăng / sạc", tienDau(-tg.chiXe), if tg.chiXe > 0 then MAU.do_ else nil)
+	hang(t4, 8, "⭐ Khách chấm", if tg.soLanSao > 0 then soThapPhan(tg.tongSao / tg.soLanSao) .. " / 5" else "—", MAU.vang)
 	local no = tg.noNhan + tg.noBoQua
-	hang(t4, 7, "✅ Tỉ lệ nhận đơn", if no > 0 then string.format("%d%%", math.floor(tg.noNhan / no * 100 + 0.5)) else "—")
-	hang(t4, 8, "💣 Bom / cứu / trả", string.format("%d · %d · %d", tg.biBom or 0, tg.cuuDon or 0, tg.traHang or 0))
+	hang(t4, 9, "✅ Tỉ lệ nhận đơn", if no > 0 then string.format("%d%%", math.floor(tg.noNhan / no * 100 + 0.5)) else "—")
+	hang(t4, 10, "💣 Bom / cứu / trả", string.format("%d · %d · %d", tg.biBom or 0, tg.cuuDon or 0, tg.traHang or 0))
 	local tgc = nguoiChoi:GetAttribute("TgChoi")
-	hang(t4, 9, "⏱️ Thời gian chơi", thoiLuong(if typeof(tgc) == "number" then tgc else tg.giayChoi))
+	hang(t4, 11, "⏱️ Thời gian chơi", thoiLuong(if typeof(tgc) == "number" then tgc else tg.giayChoi))
 	local g = chu(cuon, "Tiền thu hộ (💵) không phải thu nhập: shipper chuyển hết cho quán. Tỉ lệ nhận đơn chỉ để xem, không ảnh hưởng gì.", 10, false, MAU.phu)
 	g.LayoutOrder = 101
 end
@@ -334,7 +336,7 @@ local function taoTing(gui: ScreenGui)
 	local f = Instance.new("Frame")
 	f.Name = "TingVi"
 	f.AnchorPoint = Vector2.new(0.5, 0)
-	f.Position = UDim2.new(0.5, 0, 0, 92)
+	f.Position = UDim2.new(0.5, 0, 0, 124) -- Sửa 11/12 (soát lại): mỗi thông báo giữa trên có 1 hàng riêng, hiện cùng lúc không đè nhau: BaoChoXe 64 (cao ≤ 54) · TingVi 124 (40) · BaoThoiTiet 170 (30) · BaoSuaXe 206 (≤ 54)
 	f.Size = UDim2.fromOffset(0, 40)
 	f.AutomaticSize = Enum.AutomaticSize.X
 	f.BackgroundColor3 = Color3.fromRGB(18, 20, 26)

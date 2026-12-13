@@ -19,7 +19,7 @@
 -- 4) CHỐNG PHÁ: người chơi không va chạm nhau (CollisionGroup "NguoiChoi") → không ai đứng chặn cửa phòng,
 --    cầu thang, quầy hàng.
 --
--- Chủ game (và mọi người khi thử trong Studio) được miễn theo dõi, để công cụ thử dịch chuyển dùng được.
+-- Studio được miễn theo dõi, để công cụ thử dịch chuyển dùng được (Sửa 11/12: chủ game trên server thật không còn được miễn).
 -- Muốn thử chống hack trong Studio: đặt Attribute ServerStorage.GiamSatThu = true (bật lúc đang Play).
 
 local Players = game:GetService("Players")
@@ -75,24 +75,26 @@ type TheoDoi = {
 	diem: { { t: number, d: number } },
 	nghiDen: number,
 	don: { number }, -- thời điểm giao xong các đơn gần đây
-	tien: { { t: number, so: number } }, -- tiền công các đơn trong 60 phút
+	donPhatLuc: number, -- sửa 13/12: lần cuối bị +điểm vì giao quá nhanh (mỗi 60 giây chỉ phạt 1 lần)
 	daMoiRa: boolean,
 	vuotTacDem: number, -- số lần đo liền nhau chạy nhanh hơn 1,5 × giới hạn tắc
 	vuotTacLuc: number, -- lần cuối bị ghi "chạy quá nhanh trong đoạn tắc" (os.clock)
 	vuotTacBao: number,
 }
 local ds: { [Player]: TheoDoi } = {}
-
-local function laChuGame(player: Player): boolean
-	return game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId
-end
+-- Sửa 11/12 (soát lại): tiền công 60 phút lưu theo UserId (không theo đối tượng Player) → thoát vào lại cùng server
+-- không reset trần; không xoá khi rời, chỉ dọn mốc quá 60 phút (lúc đọc + mỗi phút trong vòng đo)
+local tienTheoId: { [number]: { { t: number, so: number } } } = {}
+-- Sửa 11/12 (soát lại): giữ kết nối CharacterAdded theo người để ngắt khi rời
+local ketNoiNhanVat: { [Player]: RBXScriptConnection } = {}
 
 -- có theo dõi người này không (chủ game / Studio được miễn, trừ khi bật GiamSatThu để thử)
 local function canTheoDoi(player: Player): boolean
 	if ServerStorage:GetAttribute("GiamSatThu") == true then
 		return true
 	end
-	return not (RunService:IsStudio() or laChuGame(player))
+	-- Sửa 11/12 (soát lại): công cụ thử giờ chỉ có trong Studio → chủ game trên server thật cũng bị theo dõi như mọi người
+	return not RunService:IsStudio()
 end
 
 local function layTheoDoi(player: Player): TheoDoi
@@ -100,7 +102,7 @@ local function layTheoDoi(player: Player): TheoDoi
 	if not t then
 		t = {
 			viTriCu = nil, tCu = 0, hopLe = nil, nganSach = 0, mienDen = 0, lolung = 0, yCu = 0,
-			diem = {}, nghiDen = 0, don = {}, tien = {}, daMoiRa = false, vuotTacDem = 0, vuotTacLuc = -1, vuotTacBao = 0,
+			diem = {}, nghiDen = 0, don = {}, donPhatLuc = -math.huge, daMoiRa = false, vuotTacDem = 0, vuotTacLuc = -1, vuotTacBao = 0,
 		}
 		ds[player] = t
 	end
@@ -338,33 +340,57 @@ function GiamSat.DuocGiaoDon(player: Player): boolean
 	end
 	t.don = con
 	if #con >= DON_MOI_PHUT then
-		viPham(player, "DonQuaNhanh", string.format("%d đơn trong 60 giây", #con + 1))
+		-- Sửa 13/12 (🟡): client gửi lại nhiều lần trong cùng cửa sổ 60 giây thì chỉ +điểm vi phạm 1 lần (tránh kick oan);
+		-- đơn vẫn bị từ chối như cũ
+		if bay - t.donPhatLuc >= 60 then
+			t.donPhatLuc = bay
+			viPham(player, "DonQuaNhanh", string.format("%d đơn trong 60 giây", #con + 1))
+		end
 		return false
 	end
 	table.insert(con, bay)
 	return true
 end
 
--- OrderService gọi trước khi trả tiền công: còn dưới trần 60 phút thì ghi lại và cho trả
-function GiamSat.DuocTraTien(player: Player, so: number): boolean
-	local t = layTheoDoi(player)
-	local bay = os.clock()
+-- Sửa 11/12 (soát lại): tách làm 2 bước — DuocTraTien chỉ KIỂM TRA, GhiTraTien chỉ GHI sau khi CongTien thành công
+-- (trước đây ghi vào bộ đếm ngay cả khi cộng tiền thất bại)
+local function tienTrongGio(userId: number, bay: number): ({ { t: number, so: number } }, number)
 	local tong = 0
 	local con = {}
-	for _, m in t.tien do
+	local cu = tienTheoId[userId]
+	if not cu then
+		return {}, 0
+	end
+	for _, m in cu do
 		if bay - m.t < 3600 then
 			tong += m.so
 			table.insert(con, m)
 		end
 	end
-	t.tien = con
+	tienTheoId[userId] = if #con > 0 then con else nil
+	return con, tong
+end
+
+-- OrderService gọi trước khi trả tiền công: còn dưới trần 60 phút thì cho trả (chưa ghi)
+function GiamSat.DuocTraTien(player: Player, so: number): boolean
+	local _, tong = tienTrongGio(player.UserId, os.clock())
 	if tong + so > TRAN_TIEN_GIO then
 		warn(string.format("[GiamSat] %s (%d) vượt trần tiền công 60 phút: %d + %d > %d · đơn này không trả tiền",
 			player.Name, player.UserId, tong, so, TRAN_TIEN_GIO))
 		return false
 	end
-	table.insert(con, { t = bay, so = so })
 	return true
+end
+
+-- OrderService gọi SAU KHI EconomyService.CongTien trả true: ghi số tiền vào trần 60 phút
+function GiamSat.GhiTraTien(player: Player, so: number)
+	if so <= 0 then
+		return
+	end
+	local bay = os.clock()
+	local con = tienTrongGio(player.UserId, bay)
+	table.insert(con, { t = bay, so = so })
+	tienTheoId[player.UserId] = con
 end
 
 -- Công cụ thử trong Studio: xem trạng thái
@@ -391,7 +417,12 @@ function GiamSat.BatDau()
 		if player.Character then
 			khiCoNhanVat(player, player.Character)
 		end
-		player.CharacterAdded:Connect(function(nv)
+		-- Sửa 11/12 (soát lại): lưu kết nối để Disconnect khi rời (không dựa vào việc engine tự huỷ Player)
+		local cu = ketNoiNhanVat[player]
+		if cu then
+			cu:Disconnect()
+		end
+		ketNoiNhanVat[player] = player.CharacterAdded:Connect(function(nv)
 			khiCoNhanVat(player, nv)
 		end)
 	end
@@ -401,6 +432,11 @@ function GiamSat.BatDau()
 	Players.PlayerAdded:Connect(vao)
 	Players.PlayerRemoving:Connect(function(player)
 		ds[player] = nil
+		local kn = ketNoiNhanVat[player]
+		if kn then
+			kn:Disconnect()
+			ketNoiNhanVat[player] = nil
+		end
 	end)
 
 	-- Remote 1 chiều (server → máy người chơi): người hack gửi ngược lên thì bỏ qua, tránh Output đầy lỗi "queue exhausted"
@@ -426,7 +462,12 @@ function GiamSat.BatDau()
 			if lenh == "ThuDon" then
 				return GiamSat.DuocGiaoDon(player)
 			elseif lenh == "ThuTien" then
-				return GiamSat.DuocTraTien(player, so or 0)
+				-- Sửa 11/12 (soát lại): thử như OrderService — kiểm tra rồi ghi
+				local duoc = GiamSat.DuocTraTien(player, so or 0)
+				if duoc then
+					GiamSat.GhiTraTien(player, so or 0)
+				end
+				return duoc
 			end
 			return GiamSat._TrangThai(player)
 		end
@@ -435,9 +476,18 @@ function GiamSat.BatDau()
 
 	-- vòng đo: mỗi CHU_KY giây đo tất cả (vài chục phép tính + 1 tia / người: nhẹ cho server 20 người)
 	task.spawn(function()
+		local lanDonTien = 0
 		while true do
 			task.wait(CHU_KY)
 			local bay = os.clock()
+			-- Sửa 11/12 (soát lại): mỗi ~60 giây dọn mốc tiền công quá 60 phút của người đã rời
+			lanDonTien += 1
+			if lanDonTien >= 120 then
+				lanDonTien = 0
+				for id in tienTheoId do
+					tienTrongGio(id, bay)
+				end
+			end
 			for _, p in Players:GetPlayers() do
 				local ok, loi = pcall(doMotNguoi, p, bay)
 				if not ok then

@@ -15,7 +15,7 @@ Diem.diem = {
 	{7, "Quán lấy hàng – đồ ăn", "Quán cơm rang + quán đêm", "vao", 700654159, -1388.2, -3007.8, -0.967, 0.255, 34.2, 0.0, "Số 44 Hàng Giấy"},
 	{8, "Quán lấy hàng – đồ ăn", "Trà sữa Dừa Xanh", "vao", 1510698317, -1901.2, -594.2, 0.994, 0.112, 22.2, 0.0, "Số 21 Hàng Điếu"},
 	{9, "Quán lấy hàng – đồ ăn", "Cà phê phố cổ (cà phê trứng)", "vao", 1510706720, -419.3, -371.5, 0.051, 0.999, 17.7, 0.0, "Số 12 Hàng Gai"},
-	{10, "Quán lấy hàng – đồ ăn", "Cà phê Cao Nguyên (bờ hồ)", "vao", 910882952, 590.5, 1915.3, -0.991, -0.136, 294.1, 0.0, "Số 1 Đinh Tiên Hoàng"},
+	{10, "Quán lấy hàng – đồ ăn", "Cà phê Gió Hồ", "vao", 910882952, 590.5, 1915.3, -0.991, -0.136, 294.1, 0.0, "Số 1 Đinh Tiên Hoàng"}, -- Sửa 11/12 (soát lại): đổi tên cũ (dịch thẳng tên chuỗi cà phê thật ở đúng chỗ này) sang tên tự đặt; vị trí/dữ liệu giữ nguyên
 	{11, "Quán lấy hàng – đồ ăn", "Kem que Cốm Xanh (Tràng Tiền)", "vao", 1131208517, 831.9, 2470.3, -0.292, 0.956, 28.4, 0.0, "Số 9 Tràng Tiền"},
 	{12, "Quán lấy hàng – đồ ăn", "Tiệm bánh Mũ Nâu", "vao", 1510708035, -1591.9, 324.1, 0.433, 0.902, 19.0, 0.0, "Số 52 Hàng Bông"},
 	{13, "Quán lấy hàng – đồ ăn", "Tiệm gà rán & pizza", "vao", 1510715878, -52.4, -671.5, 0.991, 0.131, 30.7, 0.0, "Số 41 Đinh Liệt"},

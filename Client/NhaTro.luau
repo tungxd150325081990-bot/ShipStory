@@ -91,6 +91,9 @@ local function timNhaTro()
 	local q = m:FindFirstChild("QuayChuTro", true)
 	quay = if q and q:IsA("BasePart") then q else nil
 end
+-- Sửa 11/12 (soát lại): quét không thấy cửa thì đợi 1,5 giây mới quét lại (trước: GetDescendants cả nhà trọ 5 lần/giây)
+local QUET_LAI_SAU = 1.5
+local quetLaiLuc = 0
 local function timCuaToi()
 	timNhaTro()
 	local so = nguoiChoi:GetAttribute("Phong")
@@ -102,6 +105,10 @@ local function timCuaToi()
 	if not (m and typeof(so) == "number") then
 		return
 	end
+	if os.clock() < quetLaiLuc then
+		return
+	end
+	quetLaiLuc = os.clock() + QUET_LAI_SAU -- tìm thấy thì lần sau đã return sớm ở trên, nên mốc này chỉ có tác dụng khi chưa thấy
 	for _, d in m:GetDescendants() do
 		if d.Name == "CuaPhong" and d:IsA("BasePart") and d:GetAttribute("SoPhong") == so then
 			cuaToi = d
@@ -160,7 +167,7 @@ local function taoTin(g: ScreenGui)
 	local f = Instance.new("Frame")
 	f.Name = "TinNhaTro"
 	f.AnchorPoint = Vector2.new(1, 0)
-	f.Position = UDim2.new(1, -12, 0, 112) -- dưới nút 📱 / Tìm xe / Dắt xe lại gần
+	f.Position = UDim2.new(1, -12, 0, 140) -- dưới nút 📱 / Tìm xe / Dắt xe lại gần. Sửa 11/12 (soát lại): 112 → 140 vì nút "Dắt xe lại gần" giờ nằm ở y 92–132
 	f.Size = UDim2.fromOffset(300, 0)
 	f.AutomaticSize = Enum.AutomaticSize.Y
 	f.BackgroundTransparency = 0.08
@@ -327,7 +334,8 @@ local function taoThe(cuon: ScrollingFrame)
 	ui.theNut = b
 	local ghi = dong("GhiChu", 11, false, 5)
 	ghi.TextColor3 = Color3.fromRGB(170, 170, 185)
-	ghi.Text = string.format("Kỳ trọ = 60 phút chơi · %s (đã gồm gửi xe) · đóng ở quầy cô chủ trọ hoặc chuyển khoản tại đây", tien(C.GIA))
+	-- Sửa 11/12 (soát lại): độ dài kỳ trọ lấy từ NhaTroChung.KY (giây) thay vì ghi cứng "60 phút"
+	ghi.Text = string.format("Kỳ trọ = %d phút chơi · %s (đã gồm gửi xe) · đóng ở quầy cô chủ trọ hoặc chuyển khoản tại đây", math.floor(C.KY / 60 + 0.5), tien(C.GIA))
 	ui.the = f
 end
 local function capNhatThe(tt: any)
@@ -430,6 +438,7 @@ function NhaTro.KhoiTao(c: NgCanh)
 	nguoiChoi:GetAttributeChangedSignal("TgChoi"):Connect(docTg)
 	nguoiChoi:GetAttributeChangedSignal("Phong"):Connect(function()
 		cuaToi = nil
+		quetLaiLuc = 0 -- Sửa 11/12 (soát lại): đổi phòng thì tìm cửa mới ngay
 		timCuaToi()
 	end)
 	RunService.Heartbeat:Connect(capNhat)

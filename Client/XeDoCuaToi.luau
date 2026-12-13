@@ -32,6 +32,7 @@ type NgCanh = {
 	nutLai: TextButton, -- nút "🛵 Lên xe / Lấy xe" có sẵn của script lái xe (góc phải trên)
 	remote: RemoteEvent,
 	dangLai: () -> boolean,
+	lenXe: (() -> ())?, -- Sửa 13/12 (🟠6 mới): gọi cùng việc với nút 🛵 (tay cầm bấm X để lên xe)
 }
 local nc: NgCanh? = nil
 local ui: { [string]: any } = {}
@@ -159,7 +160,9 @@ local function taoGiaoDien()
 	local c = nc :: NgCanh
 	-- bên trái nút 📱 (góc phải trên), đúng chỗ nút "Lên xe"
 	ui.timXe = nutNho("NutTimXe", "🔍 Tìm xe", UDim2.new(1, -72, 0, 12), UDim2.fromOffset(170, 44), Color3.fromRGB(25, 113, 194))
-	ui.datXe = nutNho("NutDatXe", "🛵 Dắt xe lại gần", UDim2.new(1, -72, 0, 62), UDim2.fromOffset(170, 40), Color3.fromRGB(70, 72, 82))
+	-- Sửa 11/12 (soát lại): hạ nút từ y 62 xuống 92 — trước đây trùng dòng nhắc dưới nút 📱 (ShipPho "NhacNhanDon",
+	-- y 58–84, tự giãn sang trái). Thẻ đơn lúc đi bộ (LaiThuXe) cũng lùi xuống y 140 cho khỏi đè nút này.
+	ui.datXe = nutNho("NutDatXe", "🛵 Dắt xe lại gần", UDim2.new(1, -72, 0, 92), UDim2.fromOffset(170, 40), Color3.fromRGB(70, 72, 82))
 	-- nút to giữa dưới (cắm / rút sạc), giữ 0,5 giây khi phải trả tiền
 	local nut = Instance.new("TextButton")
 	nut.Name = "NutXeDo"
@@ -248,6 +251,19 @@ local function datNut(chu: string?, mau: Color3?, giu: boolean?, lam: (() -> ())
 	hanhDong = if chu and lam then { chu = chu, giu = giu == true, lam = lam } else nil
 	ui.nut.Visible = false
 	HanhDong.Dat("XeDo", chu, mau or Color3.fromRGB(40, 160, 100), giu == true, lam, 80)
+end
+
+-- Sửa 13/12 (🟠6 mới): tay cầm không có nút nào để lên xe (L chỉ có trên bàn phím, B là xuống xe). Khi có tay cầm,
+-- đưa "Lên xe / Lấy xe" vào nút hành động chung (ButtonX / E), ưu tiên thấp (10) để việc khác ở gần (quán, chợ xe…)
+-- vẫn được chọn trước. Màn cảm ứng / bàn phím giữ nút 🛵 như cũ, không thêm nút E thừa.
+local function datNutLenXe(c: NgCanh, chu: string)
+	if c.lenXe and UserInputService.GamepadEnabled and nguoiChoi:GetAttribute("DuLieuSanSang") == true then
+		hanhDong = nil
+		ui.nut.Visible = false
+		HanhDong.Dat("XeDo", chu, Color3.fromRGB(25, 113, 194), false, c.lenXe, 10)
+	else
+		datNut(nil)
+	end
 end
 
 -- ===================== TÌM XE: VIỀN SÁNG + NHÃN KHOẢNG CÁCH (chỉ mình thấy) =====================
@@ -342,16 +358,17 @@ local function capNhat(dt: number)
 	-- 1) chưa có xe ngoài đường → Lấy xe
 	if not cf then
 		c.nutLai.Text = "🛵 Lấy xe"
-		c.nutLai.Visible = true
+		-- Sửa 13/12 (🔴C): chưa tải xong hồ sơ thì chưa hiện nút (server sẽ bỏ qua "LenXe")
+		c.nutLai.Visible = nguoiChoi:GetAttribute("DuLieuSanSang") == true
 		ui.timXe.Visible, ui.datXe.Visible, ui.the.Visible = false, false, false
 		HanhDong.TrangThai("XeDo", nil)
-		datNut(nil)
+		datNutLenXe(c, "🛵 Lấy xe") -- Sửa 13/12 (🟠6 mới): tay cầm có nút lên xe
 		return
 	end
 	local kc = (Vector3.new(h.Position.X, 0, h.Position.Z) - Vector3.new(cf.X, 0, cf.Z)).Magnitude
 	local gan = kc <= XeDoCuaToi.GAN_LEN
 	c.nutLai.Text = "🛵 Lên xe"
-	c.nutLai.Visible = gan
+	c.nutLai.Visible = gan and nguoiChoi:GetAttribute("DuLieuSanSang") == true -- Sửa 13/12 (🔴C)
 	ui.timXe.Visible = not gan
 	ui.timXe.Text = "🔍 Tìm xe · " .. DonVi.DinhDangKhoangCach(kc)
 	ui.datXe.Visible = kc > XeDoCuaToi.XA_DAT
@@ -431,7 +448,11 @@ local function capNhat(dt: number)
 			return
 		end
 	end
-	datNut(nil)
+	if gan then
+		datNutLenXe(c, "🛵 Lên xe") -- Sửa 13/12 (🟠6 mới)
+	else
+		datNut(nil)
+	end
 end
 
 -- ===================== THÔNG BÁO TỪ SERVER (khi đang đi bộ) =====================
@@ -512,5 +533,8 @@ function XeDoCuaToi.KhoiTao(c: NgCanh)
 		end)
 	end)
 end
+
+-- Sửa 13/12 (🔴C): cho LaiThuXe hiện thông báo lúc đi bộ (vd "chưa lên xe được")
+XeDoCuaToi.Bao = bao
 
 return XeDoCuaToi

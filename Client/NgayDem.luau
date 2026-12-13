@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any
@@ -30,7 +31,9 @@ local HAT_MUA = { Thap = 120, Vua = 220, Cao = 350 } -- hạt mờ làm "màn m�
 local TIENG_MUA = { "rbxassetid://95205472346857", "rbxassetid://5911952995", "rbxassetid://6657181480" } -- thử lần lượt
 local AM_LUONG_MUA = 0.45
 -- giọt mưa dạng khối mảnh rơi trước camera (không bị đồ họa thấp tự cắt như hạt), số giọt theo Hiệu ứng
-local GIOT_MUA = { Thap = 70, Vua = 130, Cao = 220 }
+-- Sửa 11/12 (soát lại): mức Thấp ít giọt hơn (70 → 50) cho máy yếu; khối giọt chỉ tạo dần tới đúng số cần (xem themGiot)
+local GIOT_MUA = { Thap = 50, Vua = 130, Cao = 220 }
+local NHIP_ANH_SANG = 0.125 -- Sửa 11/12 (soát lại): ghi Lighting / Atmosphere / mây 8 lần mỗi giây thay vì mỗi khung hình
 
 -- Mốc ánh sáng theo giờ (nội suy giữa 2 mốc). dem = 1 là đêm hẳn (dùng cho "ngõ tối hơn").
 type Moc = { h: number, sang: number, ngoai: Color3, trong: Color3, mauTren: Color3, phoiSang: number, khi: Color3, phai: Color3, mu: number, dem: number }
@@ -138,7 +141,11 @@ end
 -- ===================== MƯA =====================
 local function hieuUng(): string
 	local v = nguoiChoi:GetAttribute("CaiDat_HieuUng")
-	return if typeof(v) == "string" and HAT_MUA[v] then v else "Vua"
+	if typeof(v) == "string" and HAT_MUA[v] then
+		return v
+	end
+	-- Sửa 13/12 (🟠8 mới): "TuDong" → điện thoại "Thap", máy khác "Vua" (giống Client/GiaoThong)
+	return if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "Thap" else "Vua"
 end
 
 local function taoMua()
@@ -214,25 +221,31 @@ local gioMua = Vector3.zero -- gió của trận mưa hiện tại (studs / giâ
 local camCu: Vector3? = nil
 local vCam = Vector3.zero
 
+-- Sửa 11/12 (soát lại): không tạo sẵn 220 khối giọt nữa — chỉ tạo thêm khi trận mưa cần (Hiệu ứng Thấp chỉ có 50 khối)
+local function themGiot()
+	local f = thuMucGiot
+	if not f then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Name = "Giot"
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+	p.CastShadow = false
+	p.Material = Enum.Material.SmoothPlastic
+	p.Color = Color3.fromRGB(212, 222, 236)
+	p.Transparency = 0.4 + math.random() * 0.3 -- giọt đậm nhạt khác nhau
+	p.Size = Vector3.new(0.045, 1.3 + math.random() * 1.4, 0.045) -- vệt dài 1,3–2,7 studs
+	p.CFrame = CFrame.new(0, -500, 0)
+	p.Parent = f
+	table.insert(giot, { p = p, pos = Vector3.new(0, -1e9, 0), v = Vector3.zero, day = -1e9 })
+end
+
 local function taoGiot()
 	local f = Instance.new("Folder")
 	f.Name = "GiotMua"
 	f.Parent = workspace
 	thuMucGiot = f
-	for _ = 1, GIOT_MUA.Cao do
-		local p = Instance.new("Part")
-		p.Name = "Giot"
-		p.Anchored = true
-		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
-		p.CastShadow = false
-		p.Material = Enum.Material.SmoothPlastic
-		p.Color = Color3.fromRGB(212, 222, 236)
-		p.Transparency = 0.4 + math.random() * 0.3 -- giọt đậm nhạt khác nhau
-		p.Size = Vector3.new(0.045, 1.3 + math.random() * 1.4, 0.045) -- vệt dài 1,3–2,7 studs
-		p.CFrame = CFrame.new(0, -500, 0)
-		p.Parent = f
-		table.insert(giot, { p = p, pos = Vector3.new(0, -1e9, 0), v = Vector3.zero, day = -1e9 })
-	end
 	for _ = 1, SO_TOE do
 		local p = Instance.new("Part")
 		p.Name = "Toe"
@@ -268,6 +281,7 @@ local function batToe(viTri: Vector3, bay: number)
 	t.p.CFrame = CFrame.new(viTri + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90))
 end
 
+local boGiot: { Instance } = {} -- Sửa 11/12 (soát lại): bảng bỏ qua dùng lại cho tia dò giọt
 local danhSachPhan: { BasePart } = {}
 local danhSachCF: { CFrame } = {}
 local function capNhatGiot(dt: number, cam: CFrame, soGiot: number)
@@ -303,13 +317,10 @@ local function capNhatGiot(dt: number, cam: CFrame, soGiot: number)
 	local ngang = Vector3.new(nhin.X, 0, nhin.Z)
 	ngang = if ngang.Magnitude > 0.05 then ngang.Unit else Vector3.new(0, 0, -1)
 	local ben = Vector3.new(-ngang.Z, 0, ngang.X)
-	local bo: { Instance } = { thuMucGiot :: Instance, workspace.CurrentCamera :: Instance }
-	for _, pl in Players:GetPlayers() do
-		if pl.Character then
-			table.insert(bo, pl.Character)
-		end
+	-- Sửa 11/12 (soát lại): danh sách bỏ qua của tia dò giọt (thamSoGiot) giờ dựng lại 2 lần/giây trong vòng việc chậm, không dựng mỗi khung hình
+	while #giot < soGiot and thuMucGiot do
+		themGiot()
 	end
-	thamSoGiot.FilterDescendantsInstances = bo
 	table.clear(danhSachPhan)
 	table.clear(danhSachCF)
 	local soToe = 0
@@ -429,7 +440,7 @@ local function taoGiaoDien(gui: ScreenGui)
 	local b = Instance.new("TextLabel")
 	b.Name = "BaoThoiTiet"
 	b.AnchorPoint = Vector2.new(0.5, 0)
-	b.Position = UDim2.new(0.5, 0, 0, 104)
+	b.Position = UDim2.new(0.5, 0, 0, 170) -- Sửa 11/12 (soát lại): mỗi thông báo giữa trên có 1 hàng riêng, hiện cùng lúc không đè nhau: BaoChoXe 64 (cao ≤ 54) · TingVi 124 (40) · BaoThoiTiet 170 (30) · BaoSuaXe 206 (≤ 54)
 	b.Size = UDim2.fromOffset(0, 30)
 	b.AutomaticSize = Enum.AutomaticSize.X
 	b.BackgroundColor3 = Color3.fromRGB(40, 70, 110)
@@ -492,39 +503,46 @@ local function khiDoiThoiTiet()
 end
 
 -- ===================== VÒNG CẬP NHẬT =====================
+local demAnhSang = NHIP_ANH_SANG -- Sửa 11/12 (soát lại): đếm thời gian tới lần ghi ánh sáng kế tiếp (ghi ngay khung đầu)
 local function moiKhung(dt: number)
 	local cam = workspace.CurrentCamera
 	if not cam then
 		return
 	end
 	local gio = DongHo.Gio()
-	local m = mocLuc(gio)
 	-- mưa: đậm dần trong 30 giây báo trước, nhạt dần khi tạnh
 	local tt = DongHo.ThoiTiet()
 	local dich = if tt == "Mua" then 1 elseif tt == "SapMua" then 0.55 else 0
 	muaHienTai += math.clamp(dich - muaHienTai, -dt / 12, dt / 12)
 	ngoHienTai += math.clamp((if trongNgo then 1 else 0) - ngoHienTai, -dt, dt)
-	local toiNgo = ngoHienTai * m.dem -- ngõ chỉ tối hơn khi trời tối
 	local r = muaHienTai
 
-	Lighting.ClockTime = gio
-	Lighting.Brightness = m.sang * (1 - 0.45 * r)
-	local ngoai = m.ngoai:Lerp(MAU_MUA_NGOAI:Lerp(m.ngoai, m.dem), r * 0.7)
-	Lighting.OutdoorAmbient = ngoai:Lerp(Color3.new(ngoai.R * 0.6, ngoai.G * 0.6, ngoai.B * 0.6), toiNgo)
-	Lighting.Ambient = m.trong:Lerp(Color3.new(m.trong.R * 0.65, m.trong.G * 0.65, m.trong.B * 0.65), toiNgo)
-	Lighting.ColorShift_Top = m.mauTren:Lerp(Color3.new(0, 0, 0), r)
-	Lighting.ExposureCompensation = m.phoiSang - 0.15 * r - 0.35 * toiNgo
-	local a = atm
-	if a then
-		a.Color = m.khi:Lerp(Color3.fromRGB(150, 155, 165), r * 0.6)
-		a.Decay = m.phai:Lerp(Color3.fromRGB(100, 105, 115), r * 0.6)
-		a.Haze = m.mu + 2.2 * r
-		a.Density = 0.3 + 0.18 * r
-	end
-	if may then
-		may.Cover = 0.45 + 0.45 * r
-		may.Density = 0.35 + 0.5 * r
-	end
+	-- Sửa 11/12 (soát lại): ánh sáng / khí quyển / mây đổi rất chậm → chỉ ghi 8 lần mỗi giây (mắt không thấy khác, đỡ tốn máy)
+	demAnhSang += dt
+	local ghiAnhSang = demAnhSang >= NHIP_ANH_SANG
+	if ghiAnhSang then
+		demAnhSang = 0
+		local m = mocLuc(gio)
+		local toiNgo = ngoHienTai * m.dem -- ngõ chỉ tối hơn khi trời tối
+		Lighting.ClockTime = gio
+		Lighting.Brightness = m.sang * (1 - 0.45 * r)
+		local ngoai = m.ngoai:Lerp(MAU_MUA_NGOAI:Lerp(m.ngoai, m.dem), r * 0.7)
+		Lighting.OutdoorAmbient = ngoai:Lerp(Color3.new(ngoai.R * 0.6, ngoai.G * 0.6, ngoai.B * 0.6), toiNgo)
+		Lighting.Ambient = m.trong:Lerp(Color3.new(m.trong.R * 0.65, m.trong.G * 0.65, m.trong.B * 0.65), toiNgo)
+		Lighting.ColorShift_Top = m.mauTren:Lerp(Color3.new(0, 0, 0), r)
+		Lighting.ExposureCompensation = m.phoiSang - 0.15 * r - 0.35 * toiNgo
+		local a = atm
+		if a then
+			a.Color = m.khi:Lerp(Color3.fromRGB(150, 155, 165), r * 0.6)
+			a.Decay = m.phai:Lerp(Color3.fromRGB(100, 105, 115), r * 0.6)
+			a.Haze = m.mu + 2.2 * r
+			a.Density = 0.3 + 0.18 * r
+		end
+		if may then
+			may.Cover = 0.45 + 0.45 * r
+			may.Density = 0.35 + 0.5 * r
+		end
+	end -- hết khối ghi ánh sáng (Sửa 11/12)
 	-- hạt mưa đi theo camera
 	local kM, h = khoiMua, hatMua
 	if kM and h then
@@ -594,6 +612,20 @@ function NgayDem.KhoiTao(c: NgCanh)
 			if cam then
 				duoiMai = kiemTraMai(cam)
 			end
+			-- Sửa 11/12 (soát lại): dựng lại danh sách bỏ qua cho tia dò giọt mưa ở đây (2 lần/giây), dùng lại 1 bảng
+			table.clear(boGiot)
+			if thuMucGiot then
+				table.insert(boGiot, thuMucGiot)
+			end
+			if cam then
+				table.insert(boGiot, cam)
+			end
+			for _, pl in Players:GetPlayers() do
+				if pl.Character then
+					table.insert(boGiot, pl.Character)
+				end
+			end
+			thamSoGiot.FilterDescendantsInstances = boGiot
 			local nv = nguoiChoi.Character
 			local hrp = nv and nv:FindFirstChild("HumanoidRootPart")
 			if hrp and hrp:IsA("BasePart") and nc then

@@ -686,6 +686,8 @@ local function vong()
 end
 
 -- ===================== KHỞI ĐỘNG =====================
+-- Sửa 11/12 (soát lại): giữ kết nối CharacterAdded theo người để Disconnect khi rời
+local ketNoiNhanVat: { [Player]: RBXScriptConnection } = {}
 local function vao(player: Player)
 	task.spawn(function()
 		if not DuLieuNguoiChoi.ChoSanSang(player, 90) then
@@ -696,7 +698,11 @@ local function vao(player: Player)
 		dayAttr(player)
 		capNhatMu(player)
 	end)
-	player.CharacterAdded:Connect(function()
+	local cu = ketNoiNhanVat[player]
+	if cu then
+		cu:Disconnect()
+	end
+	ketNoiNhanVat[player] = player.CharacterAdded:Connect(function()
 		task.wait(0.5) -- chờ nhân vật dựng xong đầu
 		if tt[player] then
 			capNhatMu(player)
@@ -788,6 +794,11 @@ function DoShipperService.BatDau()
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		tt[player] = nil
+		local kn = ketNoiNhanVat[player] -- Sửa 11/12 (soát lại): ngắt kết nối CharacterAdded
+		if kn then
+			kn:Disconnect()
+			ketNoiNhanVat[player] = nil
+		end
 	end)
 	local tich = 0
 	RunService.Heartbeat:Connect(function(dt: number)

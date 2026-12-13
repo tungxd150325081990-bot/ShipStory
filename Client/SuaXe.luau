@@ -104,7 +104,7 @@ local function taoGiaoDien(c: NgCanh)
 	local b = Instance.new("TextLabel")
 	b.Name = "BaoSuaXe"
 	b.AnchorPoint = Vector2.new(0.5, 0)
-	b.Position = UDim2.new(0.5, 0, 0, 112)
+	b.Position = UDim2.new(0.5, 0, 0, 206) -- Sửa 11/12 (soát lại): mỗi thông báo giữa trên có 1 hàng riêng, hiện cùng lúc không đè nhau: BaoChoXe 64 (cao ≤ 54) · TingVi 124 (40) · BaoThoiTiet 170 (30) · BaoSuaXe 206 (≤ 54)
 	b.Size = UDim2.fromOffset(440, 0)
 	b.AutomaticSize = Enum.AutomaticSize.Y
 	b.TextColor3 = Color3.new(1, 1, 1)

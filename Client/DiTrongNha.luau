@@ -70,16 +70,20 @@ end
 -- #109: dò bằng khối cầu (bán kính 1 stud) để đứng sát mép sàn (trước cửa phòng, sát tường) vẫn nhận ra;
 -- chạm khối khác của nhà (cửa, lan can, tường…) thì bỏ qua dò tiếp; mất sàn chốc lát (khe giữa 2 khối) vẫn giữ kết quả cũ 0,5 giây
 local cuoiLoai: string?, cuoiKhoi: BasePart?, cuoiLuc = nil, nil, -math.huge
+-- Sửa 11/12 (soát lại): dùng lại 1 bảng bỏ qua (không tạo bảng mới mỗi khung hình), chỉ gán lại bộ lọc khi bảng đổi
+local boQuaDo: { Instance } = {}
+local boNv: { Instance } = {}
 local function dungTren(hrp: BasePart): (string?, BasePart?)
 	local khu = workspace:FindFirstChild("Khu1")
 	local nha = khu and khu:FindFirstChild("Nha")
 	if not nha then
 		return nil, nil
 	end
-	local boQua: { Instance } = { hrp.Parent :: Instance }
+	table.clear(boQuaDo)
+	boQuaDo[1] = hrp.Parent :: Instance
+	thamSo.FilterDescendantsInstances = boQuaDo
 	local goc = hrp.Position
 	for lan = 1, 6 do
-		thamSo.FilterDescendantsInstances = boQua
 		-- lượt đầu dò thẳng xuống bằng tia (đúng chỗ đang đứng); không trúng sàn thì dò bằng khối cầu (đứng sát mép sàn)
 		local kq = if lan == 1 then workspace:Raycast(goc, Vector3.new(0, -6, 0), thamSo)
 			else workspace:Spherecast(goc, 1, Vector3.new(0, -6, 0), thamSo)
@@ -102,7 +106,8 @@ local function dungTren(hrp: BasePart): (string?, BasePart?)
 			break -- chạm đất / vỉa hè ngoài nhà
 		end
 		if lan > 1 then
-			table.insert(boQua, p)
+			table.insert(boQuaDo, p)
+			thamSo.FilterDescendantsInstances = boQuaDo
 		end
 	end
 	if cuoiKhoi and cuoiKhoi.Parent and os.clock() - cuoiLuc < 0.5 then
@@ -128,6 +133,10 @@ local function traXoay()
 	end
 end
 
+-- Sửa 11/12 (soát lại): ngoài nhà tập thể chỉ dò sàn 5 lần/giây (trước: tia + khối cầu mỗi khung hình kể cả ngoài đường);
+-- đang trong nhà / vừa ra (camera kiểu xe còn bật, còn đang giữ hướng) thì vẫn dò mỗi khung hình như cũ
+local NHIP_DO_NGOAI = 0.2
+local demDoNgoai = NHIP_DO_NGOAI
 local function nanHuongDi(dangLai: () -> boolean, dt: number)
 	if dangLai() then
 		traXoay()
@@ -139,6 +148,13 @@ local function nanHuongDi(dangLai: () -> boolean, dt: number)
 	if not hum or not hrp or hum.Sit or hum.Health <= 0 then
 		return
 	end
+	if not (trongNha or camBat or tatXoay) then
+		demDoNgoai += dt
+		if demDoNgoai < NHIP_DO_NGOAI then
+			return
+		end
+	end
+	demDoNgoai = 0
 	local loai, khoi = dungTren(hrp)
 	trongNha = loai ~= nil
 	if not khoi then
@@ -177,7 +193,8 @@ local function nanHuongDi(dangLai: () -> boolean, dt: number)
 	local huong = Vector3.zero
 	-- đang rẽ mà phía trước sát tường / cửa thì chỉ xoay, không đẩy vào tường (đẩy vào tường thì va chạm giữ người lại, không xoay được)
 	if tien > 0 and re ~= 0 then
-		thamSoCam.FilterDescendantsInstances = { nv :: Instance }
+		boNv[1] = nv :: Instance -- Sửa 11/12 (soát lại): dùng lại bảng
+		thamSoCam.FilterDescendantsInstances = boNv
 		local truocNow = Vector3.new(lv.X, 0, lv.Z).Unit
 		if workspace:Raycast(hrp.Position, truocNow * 2.2, thamSoCam) then
 			tien = 0
@@ -221,7 +238,8 @@ local function nanHuongDi(dangLai: () -> boolean, dt: number)
 		-- (chạm tường thì va chạm vật lý xoay người về lại sát tường, giữ mãi không quay được)
 		local dichRa = Vector3.zero
 		if re ~= 0 then
-			thamSoCam.FilterDescendantsInstances = { nv :: Instance }
+			boNv[1] = nv :: Instance -- Sửa 11/12 (soát lại): dùng lại bảng
+			thamSoCam.FilterDescendantsInstances = boNv
 			local lvNgang = Vector3.new(lv.X, 0, lv.Z).Unit
 			for _, h in { lvNgang, truoc } do
 				local va = workspace:Raycast(hrp.Position, h * CACH_TUONG_XOAY, thamSoCam)

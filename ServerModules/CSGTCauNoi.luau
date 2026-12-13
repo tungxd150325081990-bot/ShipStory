@@ -31,11 +31,13 @@ local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript)
 local DuongPho = require(ServerModules:WaitForChild("CSGTDuongPho") :: ModuleScript)
 local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
+local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local XeService = require(ServerModules:WaitForChild("XeService")) :: any
 
 export type ThongTinLai = {
 	LaXeDap: boolean,
 	MaXe: string,
+	MaxKmh: number, -- Sửa 11/12 (soát lại): tốc độ tối đa của xe (ThongSoXe.maxKmh) để bỏ mẫu đo tốc độ ảo
 }
 
 export type ChotInfo = {
@@ -45,6 +47,7 @@ export type ChotInfo = {
 	DiemBanTocDo: Vector3?, -- chỗ máy bắn tốc độ (CSGTKhu1.chot cột 7, 8: trên vỉa hè, trước chốt ≈ 50 m)
 	LaNgo: boolean,
 	TenPho: string,
+	MaDoan: string?, -- Sửa 11/12 (soát lại): mã đoạn BanDoKhu1 của chính chốt (CSGTKhu1.chot cột 2) → giới hạn máy bắn
 }
 
 export type DoiCSGT = {
@@ -133,6 +136,8 @@ function M.DocBanDo(): ({ DuongPho.Doan }, { DuongPho.NutDen })
 		end
 	end
 	local trucNut: { [string]: Vector3 } = {}
+	-- Sửa 11/12 (soát lại): bề rộng đường lớn nhất ở mỗi nút (y như rongNut của Client/GiaoThong) → vạch dừng NPC
+	local rongNut: { [string]: number } = {}
 	for i, d in BanDo.doan do
 		local a, b = nut[d[1]], nut[d[2]]
 		if not a or not b then
@@ -148,6 +153,10 @@ function M.DocBanDo(): ({ DuongPho.Doan }, { DuongPho.NutDen })
 		local mc = d[5] or 0
 		local gioiHan = if typeof(d[6]) == "number" then d[6] else gioiHanMacDinh(loai)
 		local ten = BanDo.ten[d[3]] or ""
+		local rong = if typeof(d[7]) == "number" then d[7] else Luat.DEN_RONG_MAC_DINH
+		for _, n in { tostring(d[1]), tostring(d[2]) } do
+			rongNut[n] = math.max(rongNut[n] or 0, rong)
+		end
 		for j = 1, #diem - 3, 2 do
 			local p1 = Vector3.new(diem[j], 0, diem[j + 1])
 			local p2 = Vector3.new(diem[j + 2], 0, diem[j + 3])
@@ -164,6 +173,7 @@ function M.DocBanDo(): ({ DuongPho.Doan }, { DuongPho.NutDen })
 				MotChieu = mc ~= 0,
 				LaNgo = loai >= 4,
 				TenPho = ten,
+				Rong = rong,
 			})
 		end
 		-- trục chính ngã tư = hướng đoạn đầu tiên chạm vào nút
@@ -178,10 +188,13 @@ function M.DocBanDo(): ({ DuongPho.Doan }, { DuongPho.NutDen })
 	for ma in maNutCoDen(viTriNut) do
 		local p = viTriNut[ma]
 		if p then
+			-- Sửa 11/12 (soát lại): 2 vòng theo bề rộng nút thay cho 22 studs cố định (xem CSGTLuatChung)
+			local nua = (rongNut[ma] or Luat.DEN_RONG_MAC_DINH) / 2
 			table.insert(dsNut, {
 				Ma = ma,
 				ViTri = p,
-				BanKinh = Luat.DEN_BAN_KINH_NUT,
+				BanKinh = nua + Luat.DEN_LONG_THEM,
+				BanKinhVach = nua + Luat.DEN_LUI_VACH,
 				TrucChinh = trucNut[ma] or Vector3.new(1, 0, 0),
 			})
 		end
@@ -216,7 +229,13 @@ function M.ThongTinLai(player: Player): ThongTinLai?
 	if not ts then
 		return nil
 	end
-	return { LaXeDap = ts.khung == "XeDap", MaXe = tostring(ts.ma or "") }
+	-- Sửa 11/12 (soát lại): kèm tốc độ tối đa của xe (thông số server tự tra; dự phòng Attribute XeMau do server ghi)
+	local maxKmh = ts.maxKmh
+	if typeof(maxKmh) ~= "number" then
+		local mau = ThongSoXe.Lay(tostring(player:GetAttribute("XeMau") or ""))
+		maxKmh = if mau then mau.maxKmh else 80
+	end
+	return { LaXeDap = ts.khung == "XeDap", MaXe = tostring(ts.ma or ""), MaxKmh = maxKmh :: number }
 end
 
 function M.DangDoiMu(player: Player): boolean
@@ -246,10 +265,17 @@ end
 -- ---------------------------------------------------------------------------
 type MatDen = { pha: number, nhin: Vector3, cot: Instance }
 local matTheoNut: { [string]: { MatDen } }? = nil
+local lanThuNapMat = -math.huge -- Sửa 11/12 (soát lại): lúc thử nạp gần nhất khi chưa thấy mặt đèn nào
 local function napMatDen(): { [string]: { MatDen } }
 	if matTheoNut then
 		return matTheoNut
 	end
+	-- Sửa 11/12 (soát lại): chưa thấy đèn thì không lưu vĩnh viễn bảng rỗng, 10 giây sau thử nạp lại
+	local bayGio = os.clock()
+	if bayGio - lanThuNapMat < 10 then
+		return {}
+	end
+	lanThuNapMat = bayGio
 	local ra: { [string]: { MatDen } } = {}
 	for _, cot in cacCotDen() do
 		local n = cot:GetAttribute("Nut")
@@ -258,17 +284,23 @@ local function napMatDen(): { [string]: { MatDen } }
 			for _, mat in cot:GetChildren() do
 				if mat.Name == "MatDen" and mat:IsA("Model") then
 					local pha = mat:GetAttribute("Pha")
+					-- Sửa 11/12 (soát lại): hướng mặt đèn đọc từ khối "HopDen" (Model MatDen không có PrimaryPart nên
+					-- GetPivot() có thể là khung thẳng trục thế giới → mọi mặt cùng một hướng, chọn sai pha đèn)
+					local hop = mat:FindFirstChild("HopDen")
+					local lv = if hop and hop:IsA("BasePart") then hop.CFrame.LookVector else mat:GetPivot().LookVector
 					ra[ma] = ra[ma] or {}
 					table.insert(ra[ma], {
 						pha = if typeof(pha) == "number" then pha else 1,
-						nhin = phang(mat:GetPivot().LookVector),
+						nhin = phang(lv),
 						cot = cot,
 					})
 				end
 			end
 		end
 	end
-	matTheoNut = ra
+	if next(ra) ~= nil then
+		matTheoNut = ra
+	end
 	return ra
 end
 

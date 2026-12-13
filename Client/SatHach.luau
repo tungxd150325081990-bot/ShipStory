@@ -435,10 +435,12 @@ local function capNhat(dt: number)
 		local bd = nguoiChoi:GetAttribute("ThiBaiBD")
 		local diem = tonumber(nguoiChoi:GetAttribute("ThiDiem")) or SH.DIEM_GOC
 		local bayGio = workspace:GetServerTimeNow()
-		local tenBai = if bai > 0 then string.format("Bài %d/4 · %s", bai, SH.BAI[bai].ten) else "Chạy theo vạch vàng tới bài tiếp"
+		-- Sửa 11/12 (soát lại): ThiBai ngoài 1–4 (dữ liệu lạ) thì SH.BAI[bai] = nil → không lỗi, hiện như đang chạy tới bài tiếp
+		local baiTT = if bai > 0 then SH.BAI[bai] else nil
+		local tenBai = if baiTT then string.format("Bài %d/4 · %s", bai, baiTT.ten) else "Chạy theo vạch vàng tới bài tiếp"
 		local gio = ""
-		if bai > 0 and typeof(bd) == "number" then
-			gio = string.format("   ⏱ %s/%s", dongHo(bayGio - bd), dongHo(SH.BAI[bai].gioiHan))
+		if baiTT and typeof(bd) == "number" then
+			gio = string.format("   ⏱ %s/%s", dongHo(bayGio - bd), dongHo(baiTT.gioiHan))
 		end
 		local thiBD = nguoiChoi:GetAttribute("ThiBD")
 		local con = if typeof(thiBD) == "number" then SH.GIAY_TOI_DA - (bayGio - thiBD) else SH.GIAY_TOI_DA
@@ -501,7 +503,10 @@ local function capNhat(dt: number)
 	local kc = kcQuay()
 	if kc <= SH.KC_QUAY and che == "" and not dangThi and not c.dangLai() then
 		HanhDong.Dat("SatHach", "📝 Trung tâm sát hạch A1", Color3.fromRGB(40, 110, 190), false, moBang, 60, kc)
+	else
+		HanhDong.Dat("SatHach", nil) -- Sửa 11/12 (soát lại): ra khỏi tầm quầy → xóa nút ngay (trước: treo tới 1 giây)
 	end
+	local coNuoc, coGhe = false, false -- Sửa 11/12 (soát lại): ghi nhận đã đề xuất chưa, không thì xóa ngay bên dưới
 	-- #137: ghế chờ trống gần nhất → nút "💺 Ngồi chờ" (server kiểm tra lại rồi mới cho ngồi)
 	if che == "" and not dangThi and not c.dangLai() then
 		local nv = nguoiChoi.Character
@@ -522,6 +527,7 @@ local function capNhat(dt: number)
 			if typeof(nuoc) == "Vector3" then
 				local kcN = Vector3.new(hrp.Position.X - nuoc.X, 0, hrp.Position.Z - nuoc.Z).Magnitude
 				if kcN <= 6 then
+					coNuoc = true
 					HanhDong.Dat("SatHachNuoc", "💧 Uống nước", Color3.fromRGB(40, 140, 210), false, function()
 						if remote then
 							remote:FireServer("UongNuoc")
@@ -531,6 +537,7 @@ local function capNhat(dt: number)
 			end
 			if tot then
 				local ghe = tot
+				coGhe = true
 				HanhDong.Dat("SatHachGhe", "💺 Ngồi chờ", Color3.fromRGB(120, 126, 134), false, function()
 					if remote then
 						remote:FireServer("Ngoi", ghe)
@@ -538,6 +545,12 @@ local function capNhat(dt: number)
 				end, 55, kcG)
 			end
 		end
+	end
+	if not coNuoc then
+		HanhDong.Dat("SatHachNuoc", nil) -- Sửa 11/12 (soát lại): rời máy nước / đang thi / đang ngồi → xóa nút ngay
+	end
+	if not coGhe then
+		HanhDong.Dat("SatHachGhe", nil) -- Sửa 11/12 (soát lại): hết ghế trống gần / đã ngồi → xóa nút ngay
 	end
 	if che == "Bang" and kc > SH.KC_QUAY + 12 then
 		dong()

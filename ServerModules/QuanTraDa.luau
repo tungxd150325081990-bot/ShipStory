@@ -1,11 +1,11 @@
 --!strict
 -- QuanTraDa (ModuleScript, ServerStorage/ServerModules) — bước 4.5 (#128): dựng 3 quán trà đá chém gió lúc mở server
 -- (khối thô, không sửa place). Mỗi quán trên vỉa hè: bà chủ ngồi ghế đẩu sau tủ kính nhỏ (ấm trà, phích đá, hũ hướng
--- dương), 6 ghế nhựa thấp cho người chơi xếp 1 hàng quay mặt ra phố + 2 bàn thấp, 2 khách NPC ngồi 2 đầu quay vào nói chuyện,
+-- dương), 4 ghế nhựa thấp cho người chơi (sửa 13/12: trước 6 ghế sát nhau) xếp 1 hàng quay mặt ra phố + 2 bàn thấp, 2 khách NPC ngồi 2 đầu quay vào nói chuyện,
 -- ô che + bóng đèn tối tự sáng (Tag "DenSap", máy người chơi bật / tắt như sạp chợ họp).
 -- Người là Model riêng (Tag "NguoiDong", Attribute "Kieu" = "ChuQuanTra" | "KhachTra") — Client/GiaoThong cho cử động.
 -- Ghế người chơi: Seat (CanTouch = false để không tự ngồi khi đi ngang; server gọi Seat:Sit), Tag "GheTraDa",
--- Attribute "Quan" (số điểm), "So" (1–6). Khối thô cũ của điểm (bàn, ghế, ô) bị ẩn đi.
+-- Attribute "Quan" (số điểm), "So" (1–4). Khối thô cũ của điểm (bàn, ghế, ô) bị ẩn đi.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -46,6 +46,22 @@ end
 
 -- người khối thô có khớp (giống hàng vá xe #126): 2 đùi, 2 cẳng, thân, đầu, 2 tay; H = độ cao hông lúc ngồi
 local DA = Color3.fromRGB(214, 170, 130)
+-- Sửa 13/12 (anh yêu cầu): khối chắn VÔ HÌNH để không đi xuyên bàn, tủ, người, cột ô. CanQuery = false nên
+-- camera (Poppercam) và các tia dò của game bỏ qua → camera vẫn xoay / kéo như bình thường, không bị giật sát vào.
+local function chan(m: Instance, kt: Vector3, cf: CFrame)
+	local p = Instance.new("Part")
+	p.Name = "VaCham"
+	p.Size = kt
+	p.CFrame = cf
+	p.Anchored = true
+	p.Transparency = 1
+	p.CanCollide = true
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Parent = m
+end
+
 local function nguoi(ten: string, F: CFrame, mauAo: Color3, mauQuan: Color3, H: number, kieu: string, toc: Color3?): Model
 	local nm = Instance.new("Model")
 	nm.Name = ten
@@ -113,15 +129,18 @@ local function dungQuan(i: number, cha: Instance): Quan?
 	local sau = w + c
 	local zB = math.min(w - 0.9, 3.2) -- ghế đẩu bà chủ
 	local zS = zB - 3.0 -- hàng ghế khách (quay mặt ra phố)
-	local zT = zS - 1.4 -- bàn thấp
+	-- Sửa 13/12 (anh góp ý khi thử): bàn lùi xa ghế ~2,3 studs (≈ 65 cm) để ống chân người ngồi không cắm vào bàn
+	local zT = zS - 2.3 -- bàn thấp
 	local baBenHong = sau < 6.8 -- vỉa hè hẹp: bà chủ + tủ ngồi ở đầu dãy, quay vào trong
 	if baBenHong then
 		zS = math.max(-c + 2.2, math.min(w - 1.0, 0.6))
-		zT = zS - 1.3
+		zT = zS - 2.3
 	end
-	-- 6 ghế nhựa thấp của người chơi
+	zT = math.max(zT, -c + 0.6) -- bàn không lấn ra bó vỉa
+	-- 4 ghế nhựa thấp của người chơi. Sửa 13/12: cách nhau 1,9 studs (≈ 53 cm, như ghế nhựa ngoài quán thật);
+	-- trước 6 ghế cách 1,4 studs → vai người ngồi cạnh đè lên nhau, ghế đầu dãy sát khách NPC
 	local ghe: { Seat } = {}
-	local xs = { -4.2, -2.8, -1.4, 1.4, 2.8, 4.2 }
+	local xs = { -3.8, -1.9, 1.9, 3.8 }
 	for k, x in xs do
 		local g = tai(x, zS)
 		khoi(m, "ChanGhe", Vector3.new(1.15, 0.9, 1.15), g * CFrame.new(0, 0.45, 0), MAU_GHE[(k % 2) + 1], true)
@@ -143,10 +162,11 @@ local function dungQuan(i: number, cha: Instance): Quan?
 	-- 2 bàn thấp + cốc trà đá, đĩa hướng dương
 	for _, x in { -2.8, 2.8 } do
 		local b = tai(x, zT)
-		khoi(m, "BanThap", Vector3.new(3.8, 0.15, 1.1), b * CFrame.new(0, 1.15, 0), Color3.fromRGB(165, 120, 75), true)
-		khoi(m, "ChanBan", Vector3.new(3.4, 1.05, 0.8), b * CFrame.new(0, 0.55, 0), Color3.fromRGB(140, 100, 60), true)
+		khoi(m, "BanThap", Vector3.new(3.8, 0.15, 0.9), b * CFrame.new(0, 1.15, 0), Color3.fromRGB(165, 120, 75), true)
+		khoi(m, "ChanBan", Vector3.new(3.4, 1.05, 0.65), b * CFrame.new(0, 0.55, 0), Color3.fromRGB(140, 100, 60), true)
+		chan(m, Vector3.new(3.8, 3, 0.9), b * CFrame.new(0, 1.5, 0)) -- Sửa 13/12: không bước qua / đi xuyên bàn
 		for k, dx in { -1.2, 0.1, 1.1 } do
-			khoi(m, "Coc", Vector3.new(0.5, 0.32, 0.32), b * CFrame.new(dx, 1.47, (k % 2) * 0.2 - 0.1) * CFrame.Angles(0, 0, math.pi / 2), NAU_TRA, false, Enum.PartType.Cylinder).Transparency = 0.2
+			khoi(m, "Coc", Vector3.new(0.5, 0.32, 0.32), b * CFrame.new(dx, 1.47, (k % 2) * 0.16 - 0.08) * CFrame.Angles(0, 0, math.pi / 2), NAU_TRA, false, Enum.PartType.Cylinder).Transparency = 0.2
 		end
 		khoi(m, "DiaHat", Vector3.new(0.08, 0.7, 0.7), b * CFrame.new(-0.55, 1.26, 0.1) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(230, 230, 225), false, Enum.PartType.Cylinder)
 		khoi(m, "HatHuongDuong", Vector3.new(0.14, 0.5, 0.5), b * CFrame.new(-0.55, 1.33, 0.1) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(70, 60, 50), false, Enum.PartType.Cylinder)
@@ -186,6 +206,7 @@ local function dungQuan(i: number, cha: Instance): Quan?
 	khoi(m, "GheDau", Vector3.new(1.0, 0.8, 1.0), gocBa * CFrame.new(0, 0.4, 0), Color3.fromRGB(40, 110, 190), true)
 	local rongTu = if baBenHong then 1.7 else 2.6 -- vỉa hè hẹp: tủ nhỏ lại cho khỏi lấn vào tường
 	khoi(m, "TuTra", Vector3.new(rongTu, 1.6, 1.0), gocTu * CFrame.new(0, 0.8, 0), Color3.fromRGB(120, 85, 55), true)
+	chan(m, Vector3.new(math.max(rongTu, 1.4), 4.5, 2.6), gocBa * CFrame.new(0, 2.25, -0.65)) -- Sửa 13/12: cô chủ quán + ghế đẩu + tủ
 	local kinh = khoi(m, "KinhTu", Vector3.new(rongTu - 0.2, 0.9, 0.05), gocTu * CFrame.new(0, 1.05, -0.53), Color3.fromRGB(200, 230, 240))
 	kinh.Transparency = 0.6
 	local k2 = rongTu / 2.6 -- dồn đồ trên tủ theo bề ngang tủ
@@ -216,11 +237,11 @@ local function dungQuan(i: number, cha: Instance): Quan?
 	CollectionService:AddTag(ba, "NguoiDong")
 	-- 2 khách NPC ngồi 2 đầu dãy, quay vào nói chuyện (cầm cốc trà)
 	local khach = {
-		{ x = if baBenHong then 6.0 else -6.0, yaw = if baBenHong then math.pi / 2 else -math.pi / 2, ao = Color3.fromRGB(70, 110, 160) },
-		{ x = 6.0, yaw = math.pi / 2, ao = Color3.fromRGB(225, 225, 230) },
+		{ x = if baBenHong then 6.6 else -6.6, yaw = if baBenHong then math.pi / 2 else -math.pi / 2, ao = Color3.fromRGB(70, 110, 160) },
+		{ x = 6.6, yaw = math.pi / 2, ao = Color3.fromRGB(225, 225, 230) },
 	}
 	if baBenHong then -- 2 khách ngồi đầu dãy bên kia, quay vào trong
-		local x = -benBa * 6.0
+		local x = -benBa * 6.6 -- sửa 13/12: 6,0 → 6,6 cho khỏi sát ghế người chơi
 		local yaw = if benBa < 0 then math.pi / 2 else -math.pi / 2
 		khach[1] = { x = x - benBa * 0.2, yaw = yaw - 0.4, ao = Color3.fromRGB(70, 110, 160) }
 		khach[2] = { x = x, yaw = yaw + 0.4, ao = Color3.fromRGB(225, 225, 230) }
@@ -229,6 +250,7 @@ local function dungQuan(i: number, cha: Instance): Quan?
 		local zk = if baBenHong then math.min(zS + (if k == 1 then -1.3 else 0.2), w - 1.5) else zS
 		local g = tai(kh.x, zk, kh.yaw)
 		khoi(m, "GheNpc", Vector3.new(1.15, 1.2, 1.15), g * CFrame.new(0, 0.6, 0), MAU_GHE[k], true)
+		chan(m, Vector3.new(1.6, 4.5, 2.0), g * CFrame.new(0, 2.25, -0.3)) -- Sửa 13/12: khách NPC + ghế
 		local nk = nguoi("KhachTra" .. k, g, kh.ao, Color3.fromRGB(50, 55, 65), 1.5, "KhachTra", if k == 1 then Color3.fromRGB(25, 25, 25) else nil)
 		khoi(nk, "CamTay", Vector3.new(0.5, 0.32, 0.32), g * CFrame.new(0.6, 2.2, -0.8) * CFrame.Angles(0, 0, math.pi / 2), NAU_TRA, false, Enum.PartType.Cylinder)
 		nk.Parent = m
@@ -237,6 +259,7 @@ local function dungQuan(i: number, cha: Instance): Quan?
 	-- ô che to + bóng đèn tối tự sáng
 	local o = tai(0, (zS + zT) / 2)
 	khoi(m, "CotO", Vector3.new(0.2, 7.2, 0.2), o * CFrame.new(0, 3.6, 0), Color3.fromRGB(220, 220, 220))
+	chan(m, Vector3.new(0.6, 6, 0.6), o * CFrame.new(0, 3, 0)) -- Sửa 13/12: cột ô
 	khoi(m, "O", Vector3.new(0.25, 10, 10), o * CFrame.new(0, 7.0, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(40, 120, 80), false, Enum.PartType.Cylinder)
 	khoi(m, "O", Vector3.new(0.25, 5, 5), o * CFrame.new(0, 7.25, 0) * CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(245, 245, 240), false, Enum.PartType.Cylinder)
 	for _, dx in { -2.5, 2.5 } do

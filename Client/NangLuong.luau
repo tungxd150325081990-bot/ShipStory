@@ -123,12 +123,13 @@ local function capNhatThanh()
 	ui.so.TextColor3 = if v < N.MUC_DO then MAU.do_ elseif v < N.MUC_VANG then MAU.vang else MAU.trang
 	nc.GD.heSoMet = if v <= 0 then N.HE_SO_CAN elseif v < N.MUC_DO then N.HE_SO_DO else 1
 	-- nhắc 1 lần mỗi khi tụt qua mốc
-	if v < N.MUC_DO and daNhacMuc >= N.MUC_DO then
+	-- Sửa 11/12 (soát lại): xét mốc thấp nhất trước — tụt thẳng từ ≥ 15 xuống 0 thì báo "Hết sạch" chứ không phải "Kiệt sức"
+	if v <= 0 and daNhacMuc > 0 then
+		nhac("😵 Hết sạch năng lượng · xe chỉ còn 70% tốc độ")
+	elseif v < N.MUC_DO and daNhacMuc >= N.MUC_DO then
 		nhac("🥵 Kiệt sức rồi! Xe chạy chậm lại · ghé quán trà đá, ăn tại quán hoặc dùng khăn lạnh")
 	elseif v < N.MUC_VANG and daNhacMuc >= N.MUC_VANG then
 		nhac("😓 Mệt rồi đấy · ghé quán trà đá nghỉ chân một lát")
-	elseif v <= 0 and daNhacMuc > 0 then
-		nhac("😵 Hết sạch năng lượng · xe chỉ còn 70% tốc độ")
 	end
 	daNhacMuc = v
 end
@@ -423,13 +424,30 @@ local function taoBangNgoi()
 		end
 	end)
 	ui.bangNgoi = f
+	-- Sửa 11/12 (soát lại): bảng rộng cố định 560 px → màn hẹp (< 600 px) thì thu nhỏ cả bảng cho vừa (UIScale theo bề ngang màn hình)
+	local coBang = Instance.new("UIScale")
+	coBang.Parent = f
+	local function vuaManHinh()
+		local cam = workspace.CurrentCamera
+		local rong = if cam then cam.ViewportSize.X else 1000
+		coBang.Scale = math.clamp((rong - 16) / 560, 0.5, 1)
+	end
+	vuaManHinh()
+	local camHT = workspace.CurrentCamera
+	if camHT then
+		camHT:GetPropertyChangedSignal("ViewportSize"):Connect(vuaManHinh)
+	end
 	-- dòng tin đồn (bà chủ quán nói)
 	local t = Instance.new("TextLabel")
 	t.Name = "TinDon"
 	t.AnchorPoint = Vector2.new(0.5, 1)
 	t.Position = UDim2.new(0.5, 0, 1, -92)
-	t.Size = UDim2.fromOffset(560, 0)
+	-- Sửa 11/12 (soát lại): rộng theo màn hình (tối đa 560 px) thay vì cố định 560 px
+	t.Size = UDim2.new(1, -24, 0, 0)
 	t.AutomaticSize = Enum.AutomaticSize.Y
+	local gioiHan = Instance.new("UISizeConstraint")
+	gioiHan.MaxSize = Vector2.new(560, math.huge)
+	gioiHan.Parent = t
 	t.BackgroundColor3 = Color3.fromRGB(250, 245, 230)
 	t.TextColor3 = Color3.fromRGB(40, 35, 30)
 	t.Font = Enum.Font.GothamMedium
@@ -465,7 +483,15 @@ local function camNgoi(ghe: Seat?)
 		cam.CameraType = Enum.CameraType.Scriptable
 		-- sau lưng, hơi cao, nhìn ra phố (#44)
 		local dich = CFrame.lookAt((ghe.CFrame * CFrame.new(1.2, 4.2, 6.5)).Position, (ghe.CFrame * CFrame.new(0, 2.2, -18)).Position)
-		TweenService:Create(cam, TweenInfo.new(0.7, Enum.EasingStyle.Sine), { CFrame = dich }):Play()
+		local tw = TweenService:Create(cam, TweenInfo.new(0.7, Enum.EasingStyle.Sine), { CFrame = dich })
+		tw:Play()
+		-- Sửa 13/12 (anh yêu cầu): chỉ lướt tới góc đẹp lúc mới ngồi, xong trả camera thường (Custom) để vẫn giữ
+		-- chuột phải / vuốt màn hình xoay, cuộn chuột zoom như lúc đi bộ. Custom tính tiếp từ góc hiện tại.
+		tw.Completed:Once(function()
+			if camDangNgoi and cam.CameraType == Enum.CameraType.Scriptable then
+				cam.CameraType = Enum.CameraType.Custom
+			end
+		end)
 	elseif not ghe and camDangNgoi then
 		camDangNgoi = false
 		cam.CameraType = Enum.CameraType.Custom
@@ -480,18 +506,32 @@ local function hienTinDon(chu: string)
 end
 
 -- ===================== DÁNG CẦM CỐC / CỤNG LY (mọi máy cùng thấy, giống dáng bê hàng #98) =====================
+-- Sửa 11/12 (soát lại): nhớ sẵn khớp tay của từng nhân vật (bảng yếu — nhân vật bị hủy thì tự mất), không tìm đệ quy mỗi khung hình
+local khopNho: { [Model]: { [string]: Instance | false } } = setmetatable({}, { __mode = "k" }) :: any
 local function datKhop(nv: Model, ten: string, cf: CFrame)
-	local khop = nv:FindFirstChild(ten, true)
-	if khop and (khop:IsA("AnimationConstraint") or khop:IsA("Motor6D")) then
+	local bang = khopNho[nv]
+	if not bang then
+		bang = {}
+		khopNho[nv] = bang
+	end
+	local khop = bang[ten]
+	if khop == nil or (khop and not khop:IsDescendantOf(nv)) then
+		local tim = nv:FindFirstChild(ten, true)
+		khop = if tim and (tim:IsA("AnimationConstraint") or tim:IsA("Motor6D")) then tim else false
+		bang[ten] = khop
+	end
+	if khop then
 		(khop :: any).Transform = cf
 	end
 end
+-- Sửa 11/12 (soát lại): chỉ lặp những người đang cầm cốc (danh sách dựng lại khi CamCoc / CungLyDen / nhân vật đổi)
+local nguoiCamCoc: { Player } = {}
 local function giuDangCoc()
 	local bayGio = gioServer()
 	local t = os.clock()
-	for _, pl in Players:GetPlayers() do
+	for _, pl in nguoiCamCoc do
 		local nv = pl.Character
-		if nv and nv:GetAttribute("CamCoc") then
+		if nv and nv.Parent and nv:GetAttribute("CamCoc") then
 			local cung = nv:GetAttribute("CungLyDen")
 			local vai, khuyu, xoay = 0, 0, 0
 			if typeof(cung) == "number" and bayGio < cung then
@@ -513,8 +553,20 @@ local ketNoiCoc: RBXScriptConnection? = nil
 local function noiLaiCoc()
 	if ketNoiCoc then
 		ketNoiCoc:Disconnect()
+		ketNoiCoc = nil
 	end
-	ketNoiCoc = RunService.Stepped:Connect(giuDangCoc)
+	-- Sửa 11/12 (soát lại): không ai cầm cốc thì không chạy bước Stepped nào (trước đây chạy mỗi khung hình suốt game)
+	table.clear(nguoiCamCoc)
+	table.clear(khopNho) -- dò lại khớp (nhân vật có thể vừa tải xong / đổi rig)
+	for _, pl in Players:GetPlayers() do
+		local nv = pl.Character
+		if nv and nv:GetAttribute("CamCoc") then
+			table.insert(nguoiCamCoc, pl)
+		end
+	end
+	if #nguoiCamCoc > 0 then
+		ketNoiCoc = RunService.Stepped:Connect(giuDangCoc)
+	end
 end
 local amCoc: Sound
 local function cungLy(ids: { number })
@@ -560,6 +612,7 @@ function NangLuong.KhoiTao(c: NgCanh)
 	local function theoDoiNhanVat(nv: Model)
 		nv:GetAttributeChangedSignal("CamCoc"):Connect(noiLaiCoc)
 		nv:GetAttributeChangedSignal("CungLyDen"):Connect(noiLaiCoc)
+		noiLaiCoc() -- Sửa 11/12 (soát lại): nhân vật mới (hồi sinh / vừa tải) → dựng lại danh sách người cầm cốc
 	end
 	local function theoDoiNguoi(pl: Player)
 		if pl.Character then
@@ -571,6 +624,9 @@ function NangLuong.KhoiTao(c: NgCanh)
 		theoDoiNguoi(pl)
 	end
 	Players.PlayerAdded:Connect(theoDoiNguoi)
+	Players.PlayerRemoving:Connect(function()
+		task.defer(noiLaiCoc) -- Sửa 11/12 (soát lại): người rời → bỏ khỏi danh sách cầm cốc
+	end)
 	noiLaiCoc()
 
 	R.OnClientEvent:Connect(function(loai: string, a: any, b: any)

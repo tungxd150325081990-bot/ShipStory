@@ -27,6 +27,8 @@ local EconomyService = require(ServerModules:WaitForChild("EconomyService")) :: 
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard")) :: any
 local XeService = require(ServerModules:WaitForChild("XeService")) :: any
 local OrderService = require(ServerModules:WaitForChild("OrderService")) :: any
+-- Sửa 11/12 (soát lại): dùng SoThuNhap.CatLyDo để lý do tiền có tên xe luôn ≤ 64 byte (SoThuNhap không require module này → không vòng)
+local SoThuNhap = require(ServerModules:WaitForChild("SoThuNhap")) :: any
 local KhungXe = require(ServerModules:WaitForChild("KhungXe")) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
@@ -478,6 +480,10 @@ local function muaXe(player: Player, maMau: any)
 	if XeService.DangLai(player) or XeService.DangLaiThu(player) then
 		return loi(player, "Xuống xe rồi mới mua được")
 	end
+	-- Sửa 11/12 (soát lại): mua xe tự chuyển sang xe mới (DatXeDangDung) → chặn khi đang có đơn, giống đổi xe
+	if OrderService.CoDon(player) then
+		return loi(player, "Đang có đơn · giao xong rồi mua xe nhé")
+	end
 	if du.CapShipper < (ts.capShipper or 1) then
 		return loi(player, string.format("Cần cấp shipper %d (bạn đang cấp %d)", ts.capShipper, du.CapShipper))
 	end
@@ -488,7 +494,7 @@ local function muaXe(player: Player, maMau: any)
 		return loi(player, string.format("Gara đầy (%d/%d chỗ) · bán bớt xe cũ hoặc thêm chỗ gara", soXeChiemCho(du), du.SoChoGara))
 	end
 	-- trừ tiền + tạo xe trong cùng một bước (không có chỗ chờ giữa 2 việc)
-	if not EconomyService.TruTien(player, ts.gia, "Mua xe: " .. ts.ten) then
+	if not EconomyService.TruTien(player, ts.gia, SoThuNhap.CatLyDo("Mua xe: " .. ts.ten)) then
 		return loi(player, "Chưa đủ tiền · cần " .. DonVi.DinhDangTien(ts.gia))
 	end
 	local ma = DuLieuNguoiChoi.ThemXe(player, ts.ma, ts.gia, "Mua")

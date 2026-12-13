@@ -519,6 +519,8 @@ local function capNhat(dt: number)
 		HanhDong.TrangThai("DoShipper", if doi then "⛑️ Đang tháo mũ…" else "⛑️ Đang đội mũ…")
 	elseif khongMu then
 		HanhDong.TrangThai("DoShipper", "⛑️ Chưa đội mũ bảo hiểm · bấm ⛑️" .. (if UserInputService.KeyboardEnabled then " (phím J)" else ""))
+	else
+		HanhDong.TrangThai("DoShipper", nil) -- Sửa 11/12 (soát lại): hết lý do nhắc → xóa dòng trạng thái ngay
 	end
 	ui.nutMu.BackgroundColor3 = if doi then MAU.la elseif khongMu then MAU.cam else MAU.nen
 	ui.nutMu.BackgroundTransparency = if doi or khongMu then 0.1 else 0.35
@@ -529,6 +531,8 @@ local function capNhat(dt: number)
 		HanhDong.Dat("DoShipper", "⛑️ Cửa hàng đồ shipper", Color3.fromRGB(200, 60, 50), false, function()
 			mo(true, "do")
 		end, 60, kc)
+	else
+		HanhDong.Dat("DoShipper", nil) -- Sửa 11/12 (soát lại): ra khỏi vòng / đã mở bảng → xóa nút ngay (trước: treo tới 1 giây)
 	end
 	-- tab Dùng nhanh: cập nhật đếm ngược khăn lạnh / Sấm Sét mỗi giây
 	if moBang and tab == "nhanh" then

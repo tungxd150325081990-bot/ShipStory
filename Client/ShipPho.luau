@@ -293,11 +293,11 @@ local function veNen(to: Frame)
 			local t = Instance.new("TextLabel")
 			t.AnchorPoint = Vector2.new(0.5, 0.5)
 			t.Position = UDim2.fromOffset((x1 + x2) / 2, (y1 + y2) / 2)
-			t.Size = UDim2.fromOffset(160, 10)
+			t.Size = UDim2.fromOffset(200, 12) -- Sửa 11/12 (soát lại): chữ 7 → 9 (điện thoại chỉ còn ~6–8 px), khung rộng theo
 			t.Rotation = goc
 			t.BackgroundTransparency = 1
 			t.Text = ten
-			t.TextSize = 7
+			t.TextSize = 9
 			t.Font = Enum.Font.GothamMedium
 			t.TextColor3 = Color3.new(1, 1, 1)
 			t.TextStrokeTransparency = 0.3
@@ -320,7 +320,7 @@ local function veDiem(lop: Frame)
 			b.BackgroundColor3 = Color3.new(1, 1, 1)
 			b.BackgroundTransparency = 0.1
 			b.Text = ky
-			b.TextSize = 7
+			b.TextSize = 9 -- Sửa 11/12 (soát lại): 7 → 9 (datDiem đặt lại theo mức phóng, tối thiểu 9)
 			b.ZIndex = 5
 			b.AutoButtonColor = false
 			b.Parent = lop
@@ -443,7 +443,7 @@ local function datDiem()
 		if trong then
 			d.b.Position = UDim2.new(0.5, dx, 0.5, dy)
 			d.b.Size = UDim2.fromOffset(co, co)
-			d.b.TextSize = co * 0.64
+			d.b.TextSize = math.max(co * 0.64, 9) -- Sửa 11/12 (soát lại): biểu tượng không nhỏ dưới 9
 		end
 	end
 end
@@ -478,6 +478,9 @@ local function taoTabBanDo(trang: Frame)
 	khung.Size = UDim2.fromScale(1, 1)
 	khung.BackgroundColor3 = MAU.dat
 	khung.ClipsDescendants = true
+	-- Sửa 13/12 (🟠7 mới): Active = true → kéo / cuộn / chụm trên bản đồ được đánh dấu "đã xử lý" (gameProcessed),
+	-- camera xe (LaiThuXe kéo nhìn quanh, CameraXe chụm / cuộn zoom) bỏ qua. Bản đồ vẫn tự nghe input như cũ.
+	khung.Active = true
 	khung.Parent = trang
 	bo(khung, 12)
 	-- khung xoay: cỡ 0, đặt đúng giữa khung → xoay quanh giữa khung (#95)
@@ -903,13 +906,20 @@ local function taoTabCaiDat(trangGoc: Frame)
 	ds.SortOrder = Enum.SortOrder.LayoutOrder
 	ds.Parent = trang
 	local function dong(thu: number, nhan: string, bam: () -> ()): TextButton
+		-- Sửa 11/12 (soát lại): dòng tự cao theo chữ (tối thiểu 42). Trước đây nhãn dài xuống 3–4 dòng trên điện thoại
+		-- ngang mà khung cố định 42 → chữ tràn đè sang dòng dưới.
 		local f = Instance.new("Frame")
 		f.Size = UDim2.new(1, 0, 0, 42)
+		f.AutomaticSize = Enum.AutomaticSize.Y
 		f.BackgroundColor3 = MAU.the
 		f.LayoutOrder = thu
 		f.Parent = trang
 		bo(f, 10)
-		local a = chu(f, "Nhan", UDim2.new(1, -120, 1, 0), UDim2.fromOffset(12, 0), 13, false)
+		local a = chu(f, "Nhan", UDim2.new(1, -120, 0, 42), UDim2.fromOffset(12, 0), 13, false)
+		a.AutomaticSize = Enum.AutomaticSize.Y
+		local dem = Instance.new("UIPadding")
+		dem.PaddingTop, dem.PaddingBottom = UDim.new(0, 6), UDim.new(0, 6)
+		dem.Parent = a
 		a.Text = nhan
 		local b = nut(f, "Nut", "", UDim2.fromOffset(98, 30), UDim2.new(1, -106, 0.5, -15), MAU.nen)
 		b.TextSize = 13
@@ -958,6 +968,81 @@ local function taoTabCaiDat(trangGoc: Frame)
 			ShipPho.Nhac("📝 Thi bằng A1 ở trung tâm sát hạch, bãi xe Trần Nhật Duật (lệ phí 50.000đ)")
 		end
 	end)
+
+	-- Sửa 11/12 (soát lại): màn "Giới thiệu / Ghi công" (credits) — bắt buộc ghi công dữ liệu bản đồ OpenStreetMap (ODbL)
+	-- và giọng đọc Piper vi_VN-vais1000-medium (CC BY 4.0, xem Shared/MaTaiNguyen). Chỉ chữ, không có đường link.
+	local gt = Instance.new("Frame")
+	gt.Name = "GioiThieu"
+	gt.Size = UDim2.fromScale(1, 1)
+	gt.BackgroundColor3 = MAU.nen
+	gt.BorderSizePixel = 0
+	gt.Active = true -- chặn chạm xuyên xuống các nút cài đặt bên dưới
+	gt.ZIndex = 2
+	gt.Visible = false
+	gt.Parent = trangGoc
+	local quayLai = nut(gt, "QuayLai", "‹ Quay lại", UDim2.fromOffset(98, 30), UDim2.fromOffset(0, 4), MAU.the)
+	quayLai.TextSize = 13
+	quayLai.ZIndex = 3
+	local tdGt = chu(gt, "TieuDe", UDim2.new(1, -110, 0, 30), UDim2.fromOffset(108, 4), 14, true)
+	tdGt.Text = "Giới thiệu / Ghi công"
+	tdGt.ZIndex = 3
+	local cuonGt = Instance.new("ScrollingFrame")
+	cuonGt.Name = "Cuon"
+	cuonGt.Position = UDim2.fromOffset(0, 42)
+	cuonGt.Size = UDim2.new(1, 0, 1, -42)
+	cuonGt.BackgroundTransparency = 1
+	cuonGt.BorderSizePixel = 0
+	cuonGt.ScrollBarThickness = 3
+	cuonGt.ScrollingDirection = Enum.ScrollingDirection.Y
+	cuonGt.CanvasSize = UDim2.new()
+	cuonGt.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	cuonGt.ZIndex = 3
+	cuonGt.Parent = gt
+	local dsGt = Instance.new("UIListLayout")
+	dsGt.Padding = UDim.new(0, 6)
+	dsGt.SortOrder = Enum.SortOrder.LayoutOrder
+	dsGt.Parent = cuonGt
+	for i, noiDung in {
+		"🛵 <b>ShipStory</b> — trò chơi hư cấu, tên quán và nhân vật là tưởng tượng.",
+		"🗺️ Dữ liệu bản đồ © OpenStreetMap contributors (giấy phép ODbL).",
+		"🗣️ Giọng đọc chỉ đường: Piper TTS, mô hình vi_VN-vais1000-medium (dữ liệu VAIS-1000, giấy phép CC BY 4.0).",
+	} do
+		local the = Instance.new("Frame")
+		the.Name = "Muc" .. i
+		the.Size = UDim2.new(1, -4, 0, 0)
+		the.AutomaticSize = Enum.AutomaticSize.Y
+		the.BackgroundColor3 = MAU.the
+		the.LayoutOrder = i
+		the.ZIndex = 3
+		the.Parent = cuonGt
+		bo(the, 10)
+		local dongGt = chu(the, "Chu", UDim2.new(1, 0, 0, 0), UDim2.new(), 13, false)
+		dongGt.AutomaticSize = Enum.AutomaticSize.Y
+		dongGt.RichText = true
+		dongGt.ZIndex = 3
+		dongGt.Text = noiDung
+		local demGt = Instance.new("UIPadding")
+		demGt.PaddingLeft, demGt.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
+		demGt.PaddingTop, demGt.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
+		demGt.Parent = dongGt
+	end
+	quayLai.Activated:Connect(function()
+		gt.Visible = false
+		trang.Visible = true
+	end)
+	-- Sửa 13/12 (🟠8 mới): chỉnh mật độ xe NPC + hiệu ứng mưa (trước đây hồ sơ có "HieuUng" nhưng không có chỗ chỉnh)
+	ui.cdHieuUng = dong(8, "🚦 Mật độ xe & hiệu ứng (Thấp nhẹ máy hơn)", function()
+		local thuTu = { "TuDong", "Thap", "Vua", "Cao" }
+		local v = nguoiChoi:GetAttribute("CaiDat_HieuUng")
+		local k = table.find(thuTu, if typeof(v) == "string" then v else "TuDong") or 1
+		guiCaiDat("HieuUng", thuTu[k % #thuTu + 1])
+	end)
+	local xemGt = dong(9, "ℹ️ Giới thiệu / Ghi công", function()
+		trang.Visible = false
+		gt.Visible = true
+		cuonGt.CanvasPosition = Vector2.zero
+	end)
+	xemGt.Text = "Xem"
 end
 
 local function capNhatCaiDat()
@@ -971,6 +1056,9 @@ local function capNhatCaiDat()
 	batTat(ui.cdTit, nguoiChoi:GetAttribute("CaiDat_TiengVuot") ~= false)
 	batTat(ui.cdNgo, nguoiChoi:GetAttribute("CaiDat_TuDoiGocNgo") ~= false)
 	batTat(ui.cdGiong, c.giongDoc.bat == true)
+	local hu = nguoiChoi:GetAttribute("CaiDat_HieuUng")
+	ui.cdHieuUng.Text = (({ Thap = "Thấp", Vua = "Vừa", Cao = "Cao" } :: { [string]: string })[if typeof(hu) == "string" then hu else ""])
+		or (if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "Tự động · Thấp" else "Tự động · Vừa")
 	local coBang = nguoiChoi:GetAttribute("BangA1") == true
 	ui.cdBang.Text = if coBang then "✅ Đã có" else "Chưa có"
 	ui.cdBang.BackgroundColor3 = if coBang then Color3.fromRGB(40, 150, 90) else MAU.nen
@@ -1153,7 +1241,9 @@ local function taoTabCho(trang: Frame)
 	ghi.Visible = false
 	ui.choGhi = ghi
 	-- dòng luật ở cuối danh sách
-	local luat = chu(o, "Luat", UDim2.new(1, -8, 0, 42), UDim2.new(), 10, false)
+	-- Sửa 11/12 (soát lại): chữ 10 → 11, dòng tự cao theo chữ (tối thiểu 42) để không tràn trên điện thoại
+	local luat = chu(o, "Luat", UDim2.new(1, -8, 0, 42), UDim2.new(), 11, false)
+	luat.AutomaticSize = Enum.AutomaticSize.Y
 	luat.LayoutOrder = 999
 	luat.TextXAlignment = Enum.TextXAlignment.Center
 	luat.TextColor3 = MAU.phu
@@ -1321,6 +1411,23 @@ function ShipPho.KhoiTao(c: NgCanh)
 	ar.AspectRatio = 0.62
 	ar.DominantAxis = Enum.DominantAxis.Height
 	ar.Parent = dt
+	-- Sửa 11/12 (soát lại): màn thấp (điện thoại ngang, khung GUI ~900×430) thì tỉ lệ 0,62 chỉ còn ~208 đơn vị ngang →
+	-- tab Cài đặt / Chợ đơn vỡ chữ. Nới tỉ lệ cho điện thoại rộng tối thiểu ~300 đơn vị GUI (tối đa 0,9, vẫn nằm trong
+	-- khung 50% bề ngang); màn cao (máy tính) giữ nguyên 0,62.
+	local tiLeGui = c.gui:FindFirstChildOfClass("UIScale")
+	local function canKhungDT()
+		local kt = c.gui.AbsoluteSize
+		local s = if tiLeGui and tiLeGui.Scale > 0 then tiLeGui.Scale else 1
+		local caoDT = kt.Y / s * 0.78 -- chiều cao điện thoại (đơn vị GUI)
+		if caoDT > 0 then
+			ar.AspectRatio = math.clamp(300 / caoDT, 0.62, 0.9)
+		end
+	end
+	canKhungDT()
+	c.gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(canKhungDT)
+	if tiLeGui then
+		tiLeGui:GetPropertyChangedSignal("Scale"):Connect(canKhungDT)
+	end
 	local vien = Instance.new("UIStroke")
 	vien.Thickness = 3
 	vien.Color = Color3.fromRGB(60, 64, 76)
@@ -1377,7 +1484,7 @@ function ShipPho.KhoiTao(c: NgCanh)
 		b.Size = UDim2.new(1 / #TAB, 0, 1, 0)
 		b.Position = UDim2.fromScale((i - 1) / #TAB, 0)
 		b.Text = t.ky .. "\n" .. t.ten
-		b.TextSize = 10
+		b.TextSize = 12 -- Sửa 11/12 (soát lại): 10 → 12 cho dễ đọc trên điện thoại
 		b.Font = Enum.Font.GothamBold
 		b.TextColor3 = MAU.phu
 		b.Parent = thanh

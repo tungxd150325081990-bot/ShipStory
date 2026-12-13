@@ -170,7 +170,9 @@ local function ganGiu(b: TextButton, lam: () -> ())
 		phien += 1
 		local p, bd = phien, os.clock()
 		task.spawn(function()
-			while phien == p do
+			-- Sửa 11/12 (soát lại): nút bị dựng lại (Tien / SoXeGara đổi) thì InputEnded không bao giờ tới → dừng luôn khi
+			-- nút đã bị gỡ khỏi giao diện, không tự mở hộp xác nhận lúc đã thả tay
+			while phien == p and b.Parent ~= nil do
 				local t = (os.clock() - bd) / 0.5
 				thanhGiu.Size = UDim2.fromScale(math.min(t, 1), 1)
 				if t >= 1 then
@@ -644,7 +646,7 @@ veNhaXe = function()
 		p.Lay.BackgroundColor3 = MAU.la
 	end
 	-- nút sạc chậm (xe điện nằm trong nhà xe)
-	local sacDuoc = x.dien and not x.ngoai and not x.sac and x.xang < 99 and x.giaSac
+	local sacDuoc = x.dien and not x.ngoai and not x.sac and x.xang < 99.5 and x.giaSac -- sửa 13/12: ngưỡng khớp server (XeService 99,5)
 	p.Sac.Visible = sacDuoc == true
 	p.Bien.Visible = not x.xeDap
 	if ui.chonBien.Visible then
@@ -688,7 +690,8 @@ local function moNhaXe()
 			end
 		end
 		return Enum.ContextActionResult.Sink
-	end, false, 1600, Enum.KeyCode.A, Enum.KeyCode.D, Enum.KeyCode.Left, Enum.KeyCode.Right, Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1,
+	-- Sửa 13/12 (🟠11 mới): trước 1600 < 2000 của điều khiển đi bộ → A / D làm nhân vật đi ngang
+	end, false, Enum.ContextActionPriority.High.Value + 50, Enum.KeyCode.A, Enum.KeyCode.D, Enum.KeyCode.Left, Enum.KeyCode.Right, Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1,
 		Enum.KeyCode.B, Enum.KeyCode.ButtonY)
 	bao("🧓 Bác trông xe: Vé đây à cháu? Chọn xe nào bác dắt ra cho!", 3, MAU.xanh)
 end

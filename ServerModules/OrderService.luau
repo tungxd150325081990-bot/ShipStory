@@ -12,7 +12,7 @@
 --
 -- Remote (server tự tạo trong ReplicatedStorage/Remotes):
 --   DonYeuCau (client → server): ("Nghi", bool) · ("Nhan", id) · ("BoQua", id) · ("Huy", id) · ("LayHang", id)
---                                ("GiaoHang", id) · ("GoiThu") chỉ Studio / chủ game
+--                                ("GiaoHang", id) · ("GoiThu") chỉ Studio
 --   DonThongBao (server → client, chỉ hiển thị): ("No", don) · ("HetGio", id) · ("Rut", id) · ("DaNhan", id, chuoi)
 --                                ("DaHuy", id) · ("DaLay", id, vach) · ("Vach", id, vach) · ("DaGiao", id, bienNhan) · ("Loi", id, chu)
 --                                ("Cho", {don…}) · ("DaNhanCho", don)
@@ -35,7 +35,8 @@ local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: 
 local TimDuong = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
 local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
-local Nha = require(Shared:WaitForChild("NhaKhu1") :: ModuleScript) :: any
+-- Sửa 11/12 (soát lại): NhaKhu1 chuyển sang ServerStorage/ServerModules (dữ liệu nhà chỉ server cần)
+local Nha = require(ServerModules:WaitForChild("NhaKhu1") :: ModuleScript) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local C = require(ServerModules:WaitForChild("CauHinhDon") :: ModuleScript) :: any
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard") :: ModuleScript) :: any
@@ -198,8 +199,9 @@ local function mauXe(player: Player): any
 	local ma = player:GetAttribute("XeMau")
 	return ThongSoXe.Lay(if typeof(ma) == "string" then ma else ThongSoXe.XE_KHOI_DAU) or ThongSoXe.Lay(ThongSoXe.XE_KHOI_DAU)
 end
-local function laDev(player: Player): boolean
-	return RunService:IsStudio() or (game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId)
+-- Sửa 11/12 (soát lại): công cụ thử chỉ bật trong Studio, bỏ nhánh chủ game ngoài server live
+local function laDev(_player: Player): boolean
+	return RunService:IsStudio()
 end
 local function chonTheoTiLe(bang: { [any]: number }): any
 	local tong = 0
@@ -259,10 +261,10 @@ end
 type Don = { [string]: any }
 type TrangThai = {
 	nghi: boolean, choDu: number, canCho: number, chuoi: number, khoaDen: number,
-	moi: Don?, dangChay: Don?, vPrev: Vector3?, vachNghiDen: number, dangTao: boolean,
+	moi: Don?, dangChay: Don?, pPrev: Vector3?, tPrev: number?, vMau: { { v: Vector3, dt: number } }?, vachNghiDen: number, dangTao: boolean, -- Sửa 13/12 (🔴B): vận tốc tự tính từ vị trí
 	cho: { Don }, choTao: boolean, choMoiDen: number, choXemDen: number, -- Chợ đơn (#97)
 	-- 3.10 bom hàng (#103): luật công bằng + hàng đang mang trả về quán
-	bomTruoc: boolean, codKeTuBom: number, traHang: { d: Don, hetHan: number, thuong: number }?,
+	bomTruoc: boolean, codKeTuBom: number, traHang: { d: Don, hetHan: number, thuong: number, tgChoPhep: number? }?, -- tgChoPhep: Sửa 13/12 (🟠3 mới)
 	donTuNgo: number, -- 4.4 (#127): số đơn đã giao kể từ lần bị dẫn nhầm vào ngõ cụt gần nhất
 }
 local ds: { [Player]: TrangThai } = {}
@@ -276,7 +278,7 @@ local function tt(player: Player): TrangThai
 	local s = ds[player]
 	if not s then
 		s = { nghi = false, choDu = 0, canCho = C.CHO_NO_TU + math.random() * (C.CHO_NO_DEN - C.CHO_NO_TU), chuoi = 0,
-			khoaDen = 0, moi = nil, dangChay = nil, vPrev = nil, vachNghiDen = 0, dangTao = false,
+			khoaDen = 0, moi = nil, dangChay = nil, pPrev = nil, tPrev = nil, vMau = nil, vachNghiDen = 0, dangTao = false,
 			cho = {}, choTao = false, choMoiDen = 0, choXemDen = 0, bomTruoc = false, codKeTuBom = 99, traHang = nil,
 			donTuNgo = C.NGO_CUT_CACH_DON }
 		ds[player] = s
@@ -604,6 +606,9 @@ local function taoDon(player: Player, choCho: boolean?): Don?
 		epNgoCut = nil
 	elseif not choCho then
 		bayNgo = xetNgoCut(player, s, quan.ra, nhanV.ra, tuyenGiao.giay, laSong)
+		if bayNgo then
+			s.donTuNgo = 0 -- Sửa 13/12 (🟠4 mới): đếm lại ngay lúc gán bẫy, né được bẫy cũng không bị gán liên tục
+		end
 	end
 
 	soDon += 1
@@ -669,6 +674,12 @@ local function noDon(player: Player): boolean
 	end
 	-- trong lúc tạo, người chơi có thể đã rời game / xuống xe / bật nghỉ / nhận đơn khác
 	if player.Parent ~= Players or ds[player] ~= s or s.nghi or s.dangChay or not XeService.DangLai(player) then
+		return true
+	end
+	-- Sửa 11/12 (soát lại): taoDon có nhường khung hình → kiểm lại cả các điều kiện khác của duDieuKien có thể đổi
+	-- trong lúc chờ: bị CSGT dừng, đang mang hàng bom trả quán, hết xăng. (Không kiểm khoaDen: khoá đó chỉ đặt khi
+	-- hủy đơn đang chạy — đã chặn bởi s.dangChay — và để công cụ thử "GoiThu" trong Studio vẫn bỏ qua được.)
+	if s.traHang or player:GetAttribute("CSGTDung") == true or player:GetAttribute("HetXang") == true then
 		return true
 	end
 	s.moi = d
@@ -928,7 +939,9 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 	if not GiamSat.DuocTraTien(player, tong) then
 		bien.tong = 0
 		table.insert(dong, "⚠️ Vượt trần thu nhập 60 phút · đơn này không tính tiền")
-	elseif EconomyService.CongTien(player, tong, "Giao đơn: " .. d.mon.ten) then
+	elseif EconomyService.CongTien(player, tong, SoThuNhap.CatLyDo("Giao đơn: " .. d.mon.ten)) then
+		-- Sửa 11/12 (soát lại): lý do cắt ≤ 64 byte (giữ tiền tố "Giao đơn" cho sổ thu nhập); chỉ ghi trần 60 phút khi đã cộng tiền
+		GiamSat.GhiTraTien(player, tong)
 		local daGiao = player:GetAttribute("SoDonDaGiao")
 		DuLieuNguoiChoi.DatSo(player, "SoDonDaGiao", (if typeof(daGiao) == "number" then daGiao else 0) + 1)
 		s.donTuNgo += 1 -- 4.4 (#127)
@@ -981,6 +994,10 @@ end
 
 -- 1 lần gọi điện (gọi lại / chờ khách xuống) xong: cứu được hay chưa
 local function ketQuaGoi(player: Player, s: TrangThai, d: Don, tiLe: number)
+	-- Sửa 11/12 (soát lại): chạy sau task.delay → người chơi đã rời hoặc phiên đã đổi thì thôi (tránh cộng tiền vào ví đã xoá)
+	if player.Parent ~= Players or ds[player] ~= s then
+		return
+	end
 	if s.dangChay ~= d or d.bomTT ~= "goi" then
 		return
 	end
@@ -1028,6 +1045,10 @@ local function quyetDinhBom(player: Player, s: TrangThai, d: Don)
 		task.delay(C.BOM_CHO_XUONG, ketQuaGoi, player, s, d, C.BOM_DANG_XUONG_RA)
 	elseif not info.cuu then -- đổi ý / vắng nhà / không đặt: nghe xong câu thoại là chốt bom
 		task.delay(C.BOM_NGHE_CAU, function()
+			-- Sửa 11/12 (soát lại): người chơi đã rời / phiên đã đổi thì không chốt bom nữa
+			if player.Parent ~= Players or ds[player] ~= s then
+				return
+			end
 			if s.dangChay == d and d.bomTT == "goi" then
 				chotBom(player, s, d)
 			end
@@ -1036,6 +1057,10 @@ local function quyetDinhBom(player: Player, s: TrangThai, d: Don)
 end
 
 chotBom = function(player: Player, s: TrangThai, d: Don)
+	-- Sửa 11/12 (soát lại): chặn thêm ở đây (mọi đường gọi muộn đều qua hàm này)
+	if player.Parent ~= Players or ds[player] ~= s then
+		return
+	end
 	if s.dangChay ~= d or d.bomTT ~= "goi" then
 		return
 	end
@@ -1046,7 +1071,7 @@ chotBom = function(player: Player, s: TrangThai, d: Don)
 	local bu = math.max(100, lamTron100(d.uocTinh * C.BOM_BU))
 	local ten = d.mon.icon .. " " .. d.mon.ten
 	local cau = C.TINH_HUONG_BOM[d.th or "KhongNghe"].cau
-	EconomyService.CongTien(player, bu, "Bù bom hàng: " .. d.mon.ten)
+	EconomyService.CongTien(player, bu, SoThuNhap.CatLyDo("Bù bom hàng: " .. d.mon.ten)) -- Sửa 11/12 (soát lại): lý do ≤ 64 byte
 	thongKe(player, "BiBom", 1)
 	local an = d.loai == "A"
 	local thuong = if an then 0 else math.max(100, lamTron100(d.uocTinh * C.BOM_TRA_THEM))
@@ -1104,7 +1129,9 @@ local function xuLy(player: Player, lenh: any, a: any)
 		end
 		local n = NgoCut.TheoMa[a]
 		local p = viTri2(player)
-		if not n or not p or (p - n.cuoi).Magnitude > C.NGO_CUT_KC_KIEM then
+		-- Sửa 13/12 (🟠4 mới): client gửi khi còn cách cuối ngõ ~dai/3 + 8 studs (NgoCut.OCuoiNgo tỉ lệ 2/3),
+		-- ngõ dài ~214 studs là ~79 studs > 70 cũ → server từ chối. Nhận theo độ dài từng ngõ, cộng dư cho độ trễ mạng.
+		if not n or not p or (p - n.cuoi).Magnitude > math.max(C.NGO_CUT_KC_KIEM, n.dai / 3 + 30) then
 			return
 		end
 		local hs = DuLieuNguoiChoi.LayHoSo(player)
@@ -1165,6 +1192,17 @@ local function xuLy(player: Player, lenh: any, a: any)
 		local d = s.moi
 		if d and d.id == a and os.clock() <= d.hetHan + 1 then
 			s.moi = nil
+			-- Sửa 13/12 (🟡): quãng tới quán tính lúc đơn nổ, nhưng đồng hồ "lấy hàng nhanh bất thường" tính từ lúc nhận →
+			-- chạy về phía quán trong 15 giây chờ rồi mới nhận là bị báo oan "Chưa tới đúng quán". Đo lại từ chỗ đang đứng
+			-- (chỉ dùng cho phép kiểm này; thời gian cho phép giữ nguyên như lúc nổ đơn).
+			local hN = hrp(player)
+			if hN then
+				local lvN = hN.CFrame.LookVector
+				local kqN = TimDuong.Tim(Vector2.new(hN.Position.X, hN.Position.Z), d.quan.ra, Vector2.new(lvN.X, lvN.Z))
+				if kqN then
+					d.quangToiQuan = math.min(d.quangToiQuan, kqN.dai)
+				end
+			end
 			d.trangThai, d.tNhan = "toiQuan", os.clock()
 			s.chuoi = if d.thuongChuoi then 0 else s.chuoi + 1
 			s.dangChay = d
@@ -1204,6 +1242,15 @@ local function xuLy(player: Player, lenh: any, a: any)
 			guiCho(player, s)
 			return
 		end
+		-- Sửa 13/12 (🟡): danh sách chợ tạo theo xe lúc đó; đổi xe ở gara rồi mới nhận thì kiểm lại cấp xe
+		-- và tính thời gian theo xe đang đi (trước đây lách được luật cấp xe / thời gian)
+		local xeNay = mauXe(player)
+		if (C.XE_TOI_THIEU[d.loai] or 1) > math.clamp(xeNay.cap or 1, 1, 3) then
+			gui(player, "Loi", "", "Xe đang đi không chở được đơn này")
+			return
+		end
+		d.vXe = DonVi.KmhSangStudsGiay(xeNay.maxKmh or 29)
+		;(d :: any).lach = xeNay.lach or 1 -- Don chưa khai báo trường lach (đọc kiểu này ở dòng tính tgChoPhep bên dưới)
 		table.remove(s.cho, vt)
 		-- người chơi có thể đã đi xa từ lúc đơn vào chợ: tính lại quãng tới quán + thời gian cho phép từ chỗ đang đứng
 		local h = hrp(player)
@@ -1263,7 +1310,7 @@ local function xuLy(player: Player, lenh: any, a: any)
 		if d.dayChang then
 			d.vach = C.SO_VACH_DAY_CHANG
 		end
-		s.vPrev = nil
+		s.pPrev, s.tPrev, s.vMau = nil, nil, nil -- Sửa 13/12 (🔴B)
 		gui(player, "DaLay", d.id, if d.coVach then d.vach else -1)
 		capNhatHangTay(player, s) -- ôm hàng ngay
 	elseif lenh == "GiaoHang" then
@@ -1327,10 +1374,17 @@ local function xuLy(player: Player, lenh: any, a: any)
 			gui(player, "Loi", a, ly)
 			return
 		end
+		-- Sửa 11/12 (soát lại): lý do cũ "Trả hàng về quán: <tên món>" vượt 64 byte với món tên dài → CongTien trả false
+		-- mà client vẫn báo đã nhận. Dùng mã ngắn "TraHang" (tên hiển thị ở SoThuNhap) và chỉ báo khi cộng tiền thành công;
+		-- cộng hụt thì giữ nguyên lượt trả hàng để người chơi thử lại.
 		s.traHang = nil
+		if not EconomyService.CongTien(player, t.thuong, "TraHang") then
+			s.traHang = t
+			gui(player, "Loi", a, "Chưa nhận được tiền trả hàng · thử gọi cửa lại")
+			return
+		end
 		s.choDu = 0
 		boHangTay(player)
-		EconomyService.CongTien(player, t.thuong, "Trả hàng về quán: " .. t.d.mon.ten)
 		thongKe(player, "TraHang", 1)
 		gui(player, "DaTraHang", a, t.thuong)
 		task.defer(SoThuNhap.Gui, player)
@@ -1413,29 +1467,57 @@ local function vongVach()
 			end
 			local d = s.dangChay
 			if not d or d.trangThai ~= "diGiao" or not d.coVach or d.vach <= 0 then
-				s.vPrev = nil
+				s.pPrev, s.tPrev, s.vMau = nil, nil, nil -- Sửa 13/12 (🔴B)
 				continue
 			end
 			local h = hrp(player)
-			if not h then
+			-- Sửa 13/12 (🔴B): chỉ đo khi đang ngồi xe (đúng thiết kế "vận tốc xe"); đi bộ lên cầu thang / nhảy không tính
+			if not h or not XeService.DangLai(player) then
+				s.pPrev, s.tPrev, s.vMau = nil, nil, nil
 				continue
 			end
-			local v = h.AssemblyLinearVelocity
-			local vTruoc = s.vPrev
-			s.vPrev = v
-			if not vTruoc or os.clock() < s.vachNghiDen then
+			-- Sửa 13/12 (🔴B): KHÔNG đọc h.AssemblyLinearVelocity. Client/LaiThuXe dời xe bằng CFrame và đặt vận tốc về 0 mỗi
+			-- khung hình, nhân vật do máy người chơi sở hữu nên server luôn đọc ≈ 0 → trước đây vạch không bao giờ mất khi lái.
+			-- Server tự tính vận tốc từ vị trí HumanoidRootPart (5 lần / giây), giữ 4 mẫu gần nhất.
+			local p, bayGio = h.Position, os.clock()
+			local pTruoc, tTruoc = s.pPrev, s.tPrev
+			s.pPrev, s.tPrev = p, bayGio
+			if not pTruoc or not tTruoc or bayGio - tTruoc < 0.05 then
 				continue
 			end
-			local ngangTruoc = Vector3.new(vTruoc.X, 0, vTruoc.Z).Magnitude
-			local ngang = Vector3.new(v.X, 0, v.Z).Magnitude
-			local giamToc = (ngangTruoc - ngang) / buoc
+			local dtMau = bayGio - tTruoc
+			local dich = p - pTruoc
+			if dich.Magnitude > C.VACH_DICH_CHUYEN or dtMau > 1 then
+				s.vMau = nil -- dịch chuyển tức thời (hồi sinh, game đưa đi) hoặc server khựng lâu: đo lại từ đầu
+				continue
+			end
+			local mau = s.vMau or {}
+			s.vMau = mau
+			table.insert(mau, { v = dich / dtMau, dt = dtMau })
+			if #mau > 4 then
+				table.remove(mau, 1)
+			end
+			if #mau < 4 or bayGio < s.vachNghiDen then
+				continue
+			end
+			-- mau[1..4]: 4 vận tốc trung bình liên tiếp (~0,2 giây mỗi mẫu). Xét cú giảm tốc từ mẫu 1 tới mẫu 3 (~0,4 giây),
+			-- mẫu 4 dùng để loại "gói vị trí dồn" khi mạng lag: vị trí đứng im 1 nhịp rồi nhảy bù → mẫu 3 ≈ 0 nhưng mẫu 4
+			-- vọt cao hơn hẳn mẫu 1. Đâm / phanh gấp thật thì mẫu 4 vẫn thấp.
+			local function ngang(x: Vector3): number
+				return Vector3.new(x.X, 0, x.Z).Magnitude
+			end
+			local v1, v2, v3, v4 = ngang(mau[1].v), ngang(mau[2].v), ngang(mau[3].v), ngang(mau[4].v)
+			local khoang = (mau[1].dt + mau[3].dt) / 2 + mau[2].dt -- giây giữa tâm mẫu 1 và tâm mẫu 3
+			local giamToc = (v1 - v3) / khoang
+			local khongDon = v4 <= v1 * 1.15 + 2 -- không phải gói dồn
 			local doDo = table.find(d.dacTinh, "do") ~= nil
-			local nay = math.abs(v.Y - vTruoc.Y)
-			local matVach = (giamToc > C.VACH_GIAM_TOC and ngangTruoc > DonVi.KmhSangStudsGiay(C.VACH_TOC_DO_TU))
-				or (doDo and nay > C.VACH_NAY and ngangTruoc > 4)
+			local nay = math.max(math.abs(mau[2].v.Y - mau[1].v.Y), math.abs(mau[3].v.Y - mau[2].v.Y))
+			local matVach = (giamToc > C.VACH_GIAM_TOC and v1 > DonVi.KmhSangStudsGiay(C.VACH_TOC_DO_TU) and v2 <= v1 * 1.1 and khongDon)
+				or (doDo and nay > C.VACH_NAY and v1 > 4 and khongDon)
 			if matVach then
 				d.vach -= 1
 				s.vachNghiDen = os.clock() + C.VACH_NGHI
+				s.vMau = nil -- không tính 1 cú 2 lần
 				gui(player, "Vach", d.id, d.vach)
 			end
 		end
@@ -1546,12 +1628,24 @@ end
 -- 4.10 (#138): bị CSGT dừng kiểm tra mà đi đúng luật → đơn đang chạy được cộng bù đúng số giây bị dừng (D4.4)
 function OrderService.CongBuCSGT(player: Player, giay: number)
 	local st = ds[player]
-	local d = st and st.dangChay
-	if not d or giay <= 0 then
+	if not st or giay <= 0 then
 		return
 	end
-	d.tgChoPhep += giay
-	gui(player, "BuThung", d.id, { giay = giay, tgChoPhep = d.tgChoPhep, lyDo = "CSGT" })
+	local d = st.dangChay
+	if d then
+		d.tgChoPhep += giay
+		gui(player, "BuThung", d.id, { giay = giay, tgChoPhep = d.tgChoPhep, lyDo = "CSGT" })
+		return
+	end
+	-- Sửa 13/12 (🟠3 mới): đang mang hàng bị bom trả về quán (hạn 3 phút) mà bị CSGT kiểm tra đúng luật → cũng cộng bù
+	-- (trước đây không cộng nhưng biên bản vẫn báo "đơn được cộng bù" vì CoDon tính cả traHang).
+	-- Client/LaiThuXe nhận "BuThung" như đơn thường: d.tgChoPhep = tgChoPhep (đếm từ lúc bị bom).
+	local t = st.traHang
+	if t then
+		t.hetHan += giay
+		t.tgChoPhep = (t.tgChoPhep or C.BOM_TRA_GIAY) + giay
+		gui(player, "BuThung", t.d.id, { giay = giay, tgChoPhep = t.tgChoPhep, lyDo = "CSGT" })
+	end
 end
 
 function OrderService.CoDon(player: Player): boolean
