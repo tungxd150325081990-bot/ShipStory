@@ -9,6 +9,7 @@
 --   • Chuỗi nhận đơn (#92): nhận liên tiếp 5 đơn → đơn thứ 5 +10%; bỏ qua mất chuỗi; hủy đơn đã nhận mất chuỗi + 60 giây.
 --   • Vạch an toàn 💥💧🐔: server đọc vận tốc xe, phanh gấp / đâm / nảy mạnh thì mất vạch.
 -- Mọi con số ở ServerModules/CauHinhDon.
+-- 5.5: món hàng là mô hình dựng bằng Part (Shared/HinhHang + MoHinhHang); đang lái thì món hiện trên xe (capNhatHangXe).
 --
 -- Remote (server tự tạo trong ReplicatedStorage/Remotes):
 --   DonYeuCau (client → server): ("Nghi", bool) · ("Nhan", id) · ("BoQua", id) · ("Huy", id) · ("LayHang", id)
@@ -44,7 +45,7 @@ local EconomyService = require(ServerModules:WaitForChild("EconomyService") :: M
 local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi") :: ModuleScript) :: any
 local XeService = require(ServerModules:WaitForChild("XeService") :: ModuleScript) :: any
 local SoThuNhap = require(ServerModules:WaitForChild("SoThuNhap") :: ModuleScript) :: any -- 3.9: sổ thu nhập
-local HinhHang = require(Shared:WaitForChild("HinhHang") :: ModuleScript) :: any -- #105: hình món hàng cầm trên tay
+local HinhHang = require(Shared:WaitForChild("HinhHang") :: ModuleScript) :: any -- #105 + 5.5: mô hình món hàng (trên tay, trên xe)
 local KinhNghiem = require(Shared:WaitForChild("KinhNghiem") :: ModuleScript) :: any -- 3.11 (#113): EXP / cấp shipper
 local GiamSat = require(ServerModules:WaitForChild("GiamSat") :: ModuleScript) :: any -- 3.13 (#123): chống hack
 local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any -- 4.2 (#125): tắc đường
@@ -822,7 +823,7 @@ local function capNhatHangTay(player: Player, s: TrangThai)
 		return
 	end
 	local nang = table.find(d.dacTinh, "nang") ~= nil or table.find(d.dacTinh, "ck") ~= nil
-	-- #105: cỡ + màu theo từng món, dán biểu tượng món lên các mặt (Shared/HinhHang; mô hình thật ở 5.5)
+	-- #105 + 5.5: mô hình món dựng bằng Part (Shared/HinhHang + MoHinhHang), tem biểu tượng món dán phía trước
 	local hop = HinhHang.TaoHop(d.mon.so, d.loai, d.mon.icon)
 	hop.Name = "HangTrenTay"
 	hop.Massless = true
@@ -843,6 +844,158 @@ local function capNhatHangTay(player: Player, s: TrangThai)
 		nv:SetAttribute("HangNang", true) -- 4.5 (#128): leo cầu thang tốn năng lượng ×2
 	end
 	hangTay[player] = { hop = hop, hum = hum, tocDoGoc = goc, goc = datDangTay(nv), nv = nv }
+end
+
+-- ===================== 5.5: HÀNG TRÊN XE (mọi người cùng thấy) =====================
+-- Đơn đang "đi giao" / "mang trả quán" mà shipper đang lái xe: món hiện trên xe theo HinhHang.CachChoTrenXe:
+--   "moc"   xe số / xe ga: móc vào tay lái, món tựa lên đầu xe ngay trước bụng người lái (đáy cao hơn đùi, mặt
+--           trước sát sau tay lái / yếm xe — sửa 14/12: trước treo thẳng xuống thì lọt vào đầu xe + chân người lái)
+--           · xe đạp treo đầu tay lái bên TRÁI, đẩy ra ngoài cho khỏi chạm bánh trước (bên phải để móc mũ, 4.8)
+--   "noc"   buộc dây chun trên nóc thùng hàng
+--   "thung" cất trong thùng (không hiện gì thêm)
+-- Mẫu xe đẹp về sau (5.4) có thể đặt sẵn khối tên "MocTreo" / "NocThung" để chỉnh chỗ treo / chỗ buộc.
+-- Chỉ là hình: không va chạm, không nặng xe (Massless), không đổi tốc độ / độ ổn định của xe.
+local MAU_DAY_CHUN = Color3.fromRGB(40, 40, 46)
+local hangXe: { [Player]: { hop: BasePart?, mo: Model, id: any } } = {}
+
+local function boHangXe(player: Player)
+	local h = hangXe[player]
+	if not h then
+		return
+	end
+	hangXe[player] = nil
+	if h.hop then
+		h.hop:Destroy()
+	end
+end
+
+-- thêm 1 khối phụ (dây chun, quai móc) vào món, hàn theo khối gốc của món
+local function khoiPhu(hop: BasePart, ten: string, kt: Vector3, lech: CFrame, mau: Color3)
+	local p = Instance.new("Part")
+	p.Name = ten
+	p.Size = kt
+	p.Color = mau
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = false
+	p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+	p.CastShadow = false
+	p.Massless = true
+	p.CFrame = hop.CFrame * lech
+	local w = Instance.new("Weld")
+	w.Part0, w.Part1 = hop, p
+	w.C0 = lech
+	w.Parent = p
+	p.Parent = hop
+end
+
+-- xe số / xe ga: chỗ đặt món "moc" (so với tay lái): đáy cao hơn mặt yên (đùi người lái) và nóc đầu xe,
+-- mặt trước sát sau tay lái; xe có yếm trước nghiêng (xe ga) thì lùi ra sau mặt trong của yếm
+local function lechMocGiua(mo: Model, tay: BasePart, co: Vector3): CFrame
+	local goc = mo.PrimaryPart or tay
+	local function tuongDoi(p: BasePart): CFrame
+		return goc.CFrame:ToObjectSpace(p.CFrame)
+	end
+	local tayL = tuongDoi(tay)
+	local day = tayL.Y - 0.3
+	local yen = mo:FindFirstChild("ChoNgoi", true)
+	if yen and yen:IsA("BasePart") then
+		day = tuongDoi(yen).Y + yen.Size.Y / 2 + 0.06
+	end
+	local dau = mo:FindFirstChild("DauXe", true)
+	if dau and dau:IsA("BasePart") then
+		day = math.max(day, tuongDoi(dau).Y + dau.Size.Y / 2 + 0.02)
+	end
+	local truoc = tayL.Z + tay.Size.Z / 2 + 0.02 -- đầu xe ở phía −Z: mặt sau tay lái
+	local yem = mo:FindFirstChild("YemTruoc", true)
+	if yem and yem:IsA("BasePart") then
+		local y = tuongDoi(yem)
+		local n = -y.LookVector -- pháp tuyến mặt trong của yếm (quay về người lái)
+		local p0 = y.Position + n * (yem.Size.Z / 2)
+		if math.abs(n.Z) > 0.1 then
+			truoc = math.max(truoc, p0.Z - n.Y * (day - p0.Y) / n.Z + 0.03)
+		end
+	end
+	return tay.CFrame:ToObjectSpace(goc.CFrame * CFrame.new(0, day + co.Y / 2, truoc + co.Z / 2))
+end
+
+local function capNhatHangXe(player: Player, s: TrangThai)
+	local d = s.dangChay
+	if not d and s.traHang then
+		d = s.traHang.d
+	end
+	local mo: Model? = nil
+	if d and (d.trangThai == "diGiao" or d.trangThai == "traHang") and XeService.DangLai(player) then
+		mo = XeService.MoHinhXe(player) -- nil khi đang lái thử
+	end
+	if not mo or not d then
+		boHangXe(player)
+		return
+	end
+	local cu = hangXe[player]
+	if cu and cu.mo == mo and cu.id == d.id and (cu.hop == nil or cu.hop.Parent == mo) then
+		return
+	end
+	boHangXe(player)
+	local thung = mo:FindFirstChild("ThungHang", true)
+	local coThung = if thung and thung:IsA("BasePart") then thung.Size else nil
+	local cach = HinhHang.CachChoTrenXe(d.mon.so, d.loai, coThung)
+	local goc: BasePart? = nil -- khối của xe để gắn món vào
+	local lech = CFrame.identity
+	local hop: BasePart? = nil
+	if cach == "noc" or cach == "moc" then
+		hop = HinhHang.TaoHop(d.mon.so, d.loai, d.mon.icon)
+	end
+	if hop and cach == "noc" then
+		local co = hop.Size
+		local diem = mo:FindFirstChild("NocThung", true)
+		if diem and diem:IsA("BasePart") then
+			goc, lech = diem, CFrame.new(0, co.Y / 2, 0)
+		elseif thung and thung:IsA("BasePart") then
+			goc, lech = thung, CFrame.new(0, thung.Size.Y / 2 + co.Y / 2 + 0.02, 0)
+		end
+		-- 2 dây chun buộc ngang qua nóc món
+		khoiPhu(hop, "DayChun1", Vector3.new(co.X + 0.06, 0.06, 0.08), CFrame.new(0, co.Y / 2 + 0.03, -co.Z * 0.2), MAU_DAY_CHUN)
+		khoiPhu(hop, "DayChun2", Vector3.new(co.X + 0.06, 0.06, 0.08), CFrame.new(0, co.Y / 2 + 0.03, co.Z * 0.2), MAU_DAY_CHUN)
+	elseif hop and cach == "moc" then
+		local co = hop.Size
+		local diem = mo:FindFirstChild("MocTreo", true)
+		local tay = mo:FindFirstChild("TayLai", true)
+		local maXe = player:GetAttribute("XeMau")
+		local ts = if typeof(maXe) == "string" then ThongSoXe.Lay(maXe) else nil
+		local dai = 0.4 -- quai móc: từ điểm treo xuống miệng túi
+		local coQuai = true
+		if diem and diem:IsA("BasePart") then
+			goc, lech = diem, CFrame.new(0, -dai - co.Y / 2, 0)
+		elseif tay and tay:IsA("BasePart") then
+			if ts and ts.khung == "XeDap" then
+				goc, lech = tay, CFrame.new(-math.max(tay.Size.X / 2 - 0.12, co.X / 2 + 0.15), -dai - co.Y / 2, 0)
+			else
+				goc, lech = tay, lechMocGiua(mo, tay, co) -- món tựa lên đầu xe, quai móc vào tay lái
+				coQuai = false
+			end
+		end
+		if coQuai then
+			khoiPhu(hop, "QuaiMoc", Vector3.new(0.05, dai, 0.05), CFrame.new(0, co.Y / 2 + dai / 2, 0), MAU_DAY_CHUN)
+		end
+	end
+	if hop and goc then
+		hop.Name = "HangTrenXe"
+		hop.CFrame = goc.CFrame * lech
+		if goc.Anchored then
+			hop.Anchored = true
+		else
+			local w = Instance.new("Weld")
+			w.Name = "HanHangXe"
+			w.Part0, w.Part1 = goc, hop
+			w.C0 = lech
+			w.Parent = hop
+		end
+		hop.Parent = mo
+	elseif hop then
+		hop:Destroy() -- xe không có thùng / tay lái để gắn: thôi không hiện
+		hop = nil
+	end
+	hangXe[player] = { hop = hop, mo = mo, id = d.id }
 end
 
 -- ===================== TRẢ TIỀN =====================
@@ -1463,6 +1616,7 @@ local function vongVach()
 		tich = 0
 		for player, s in ds do
 			capNhatHangTay(player, s) -- 3.8: lên xe thì hàng vào thùng, xuống xe thì ôm trên tay
+			capNhatHangXe(player, s) -- 5.5: đang lái thì món hiện trên xe (treo móc / buộc nóc thùng)
 			local dg = s.dangChay
 			if dg and dg.trangThai == "diGiao" and dg.bomTT == nil then -- #103: còn ~33 m thì app gọi báo khách
 				local p = viTri2(player)
@@ -1553,6 +1707,7 @@ function OrderService.BatDau()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		boHangTay(player)
+		boHangXe(player)
 		ds[player] = nil
 	end)
 	task.spawn(vongNoDon)

@@ -7,6 +7,7 @@
 -- Thông báo ngắn ("Bao") hiện ở giữa dưới màn hình kể cả khi bảng đóng.
 -- Chạy độc lập (LocalScript riêng như NgayDau), không cần sửa Client/LaiThuXe.
 -- Hộp Quà Chăm Chỉ là hộp quà xanh 🎁 trả bằng điểm làm nhiệm vụ: KHÁC hẳn Túi mù (Robux) — không dùng dấu "?" ở đây.
+-- 5.5: thẻ chi tiết trang có mô hình 3D của món (Shared/IconHang) quay chậm; trang chưa mở chỉ hiện bóng đen.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MonHang = require(Shared:WaitForChild("MonHang") :: ModuleScript) :: any
 local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any
 local NhiemVuChung = require(Shared:WaitForChild("NhiemVuChung") :: ModuleScript) :: any
+local IconHang = require(Shared:WaitForChild("IconHang") :: ModuleScript) :: any -- 5.5: icon 3D món hàng
 
 local nguoiChoi = Players.LocalPlayer
 local R = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SoTay", 60) :: RemoteEvent?
@@ -542,7 +544,17 @@ local function veSoTay(g: { [string]: any })
 	end
 
 	local chiTiet = the(than, 2)
-	local ct = chu("ChiTiet", chiTiet, 14, MAU.trang, false)
+	-- 5.5: bên trái là mô hình 3D của món (tự quay chậm); trang chưa mở thì chỉ thấy bóng đen
+	local hangCT = Instance.new("Frame")
+	hangCT.Name = "HangChiTiet"
+	hangCT.BackgroundTransparency = 1
+	hangCT.Size = UDim2.new(1, 0, 0, 0)
+	hangCT.AutomaticSize = Enum.AutomaticSize.Y
+	hangCT.Parent = chiTiet
+	local icon3D = IconHang.Tao(hangCT, 84, true)
+	local ct = chu("ChiTiet", hangCT, 14, MAU.trang, false)
+	ct.Position = UDim2.fromOffset(92, 0)
+	ct.Size = UDim2.new(1, -92, 0, 0)
 	local function hienTrang(so: number)
 		trangChon = so
 		local mon: any = nil
@@ -552,6 +564,7 @@ local function veSoTay(g: { [string]: any })
 			end
 		end
 		local soLan = (g.mon[tostring(so)] or 0) :: number
+		IconHang.Dat(icon3D, so, if mon then mon.loai else nil, not (mon and soLan > 0))
 		if mon and soLan > 0 then
 			ct.Text = moTaMon(mon, soLan)
 			ct.TextColor3 = MAU.trang

@@ -3,6 +3,7 @@
 -- Khung điện thoại dọc ở bên phải màn hình (vẫn thấy phố), 5 tab:
 --   🛵 Đơn      — thẻ đơn đầy đủ khi đang có đơn (#96), công tắc nhận đơn.
 --   🏪 Chợ đơn  — danh sách ~5 đơn riêng của mình để tự chọn (#97); server giữ danh sách, client chỉ gửi mã đơn.
+--                5.5: mỗi dòng có ô mô hình 3D nhỏ của món (Shared/IconHang).
 --   🗺️ Bản đồ   — bản đồ Khu 1: kéo để di chuyển, chụm 2 ngón / lăn chuột để phóng to; mũi tên vị trí, 🛵 chỗ xe đỗ,
 --                tuyến chỉ đường + ghim 📦 / 🏠; chạm biểu tượng để xem tên + địa chỉ (không đặt điểm đến, #64).
 --                Nền: 4 ô ảnh vẽ sẵn nếu đã có trong Shared/MaTaiNguyen (#42), chưa có thì vẽ bằng nét.
@@ -26,6 +27,7 @@ local MaTaiNguyen = require(Shared:WaitForChild("MaTaiNguyen") :: ModuleScript) 
 local NgoCut = require(Shared:WaitForChild("NgoCut") :: ModuleScript) :: any -- 4.4 (#127): ngõ cụt đã biết
 local TimDuongSP = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
 local ThuNhap = require(script.Parent:WaitForChild("ThuNhap") :: ModuleScript) :: any -- 3.9: tab 💰 Thu nhập
+local IconHang = require(Shared:WaitForChild("IconHang") :: ModuleScript) :: any -- 5.5: icon 3D món ở chợ đơn
 
 local nguoiChoi = Players.LocalPlayer
 
@@ -1103,22 +1105,31 @@ local function veCho()
 		h.khung:Destroy()
 	end
 	table.clear(CHO.hang)
-	for _, t in CHO.ds do
+	for i, t in CHO.ds do
 		local f = Instance.new("Frame")
 		f.Name = "Don_" .. tostring(t.id)
 		f.Size = UDim2.new(1, -4, 0, 66)
 		f.BackgroundColor3 = MAU.the
 		f.Parent = ui.choDs
 		bo(f, 10)
-		local d1 = chu(f, "Ten", UDim2.new(1, -76, 0, 16), UDim2.fromOffset(10, 5), 13, true)
+		-- 5.5: ô 3D nhỏ của món bên trái (tối đa 8 dòng đầu cho nhẹ máy; dòng sau giữ emoji như cũ)
+		local co3D = i <= 8 and typeof(t.soMon) == "number"
+		local x = 10
+		if co3D then
+			local vp = IconHang.Tao(f, 44, false)
+			vp.Position = UDim2.fromOffset(6, 4)
+			IconHang.Dat(vp, t.soMon, t.maLoai, false)
+			x = 54
+		end
+		local d1 = chu(f, "Ten", UDim2.new(1, -66 - x, 0, 16), UDim2.fromOffset(x, 5), 13, true)
 		d1.TextTruncate = Enum.TextTruncate.AtEnd
 		d1.TextWrapped = false
 		d1.Text = string.format("%s %s%s", t.icon, t.ten, if t.dacSan then " 📍" else "")
-		local tien = chu(f, "Tien", UDim2.new(1, -76, 0, 15), UDim2.fromOffset(10, 21), 13, true)
+		local tien = chu(f, "Tien", UDim2.new(1, -66 - x, 0, 15), UDim2.fromOffset(x, 21), 13, true)
 		tien.TextColor3 = Color3.fromRGB(110, 220, 140)
 		tien.Text = DonVi.DinhDangTien(t.tienCong)
 		tien.TextWrapped = false
-		local d2 = chu(f, "Quan", UDim2.new(1, -76, 0, 13), UDim2.fromOffset(10, 36), 11, false)
+		local d2 = chu(f, "Quan", UDim2.new(1, -66 - x, 0, 13), UDim2.fromOffset(x, 36), 11, false)
 		d2.TextTruncate = Enum.TextTruncate.AtEnd
 		d2.TextWrapped = false
 		local d3 = chu(f, "PhuThem", UDim2.new(1, -16, 0, 13), UDim2.fromOffset(10, 50), 11, false)

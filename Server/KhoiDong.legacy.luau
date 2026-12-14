@@ -2,6 +2,7 @@
 -- KhoiDong (Script, ServerScriptService/Server)
 -- Script khởi động server: nạp các module nền, mở hồ sơ người chơi (ProfileStore) khi vào / đóng khi ra.
 -- Trong Studio tự chạy bài kiểm tra nhanh và in kết quả ra cửa sổ Output.
+-- 5.5: thêm kiểm tra mô hình hàng + lệnh Studio "XemHang" (bày 40 món để duyệt).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -78,6 +79,9 @@ NgayDauService.BatDau()
 local NhiemVuService = require(ServerModules:WaitForChild("NhiemVuService"))
 NhiemVuService.BatDau()
 local NhiemVuChung = require(Shared:WaitForChild("NhiemVuChung"))
+-- Bước 5.5: mô hình hàng dựng bằng Part (25 dùng chung + 4 riêng) cho 40 món + icon 3D (không có BatDau: chỉ là thư viện)
+local HinhHang = require(Shared:WaitForChild("HinhHang"))
+local MoHinhHang = require(Shared:WaitForChild("MoHinhHang"))
 
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
@@ -150,6 +154,68 @@ local function kiemTraNhiemVu()
 	kiemTra("Remote SoTay đã tạo", ReplicatedStorage:WaitForChild("Remotes"):FindFirstChild("SoTay") ~= nil)
 end
 
+-- 5.5: 40 món đều có mô hình, đúng cỡ, nhẹ, không va chạm
+local function kiemTraHang()
+	print("[Tự kiểm tra] Mô hình hàng (5.5):")
+	local chung, rieng = MoHinhHang.Dem()
+	kiemTra(string.format("Có %d mô hình dùng chung + %d mô hình riêng (cần 25 + 4)", chung, rieng), chung == 25 and rieng == 4)
+	local thieu: { string }, saiMoHinh: { string }, nang: { string }, coNhan = {}, {}, {}, true
+	for ten, mh in MoHinhHang.MO_HINH do
+		if #mh.khoi > 10 then
+			table.insert(nang, ten)
+		end
+		local co = false
+		for _, k in mh.khoi do
+			co = co or k.nhan == true
+		end
+		coNhan = coNhan and co
+	end
+	for _, mon in NhiemVuChung.TRANG do
+		local m = MoHinhHang.MON[mon.so]
+		if not m then
+			table.insert(thieu, tostring(mon.so))
+		elseif not MoHinhHang.MO_HINH[m.mh] then
+			table.insert(saiMoHinh, tostring(mon.so))
+		end
+	end
+	kiemTra("Đủ 40 món có mô hình" .. (if #thieu > 0 then " — thiếu món " .. table.concat(thieu, ", ") else ""), #thieu == 0)
+	kiemTra("Món nào cũng trỏ đúng tên mô hình" .. (if #saiMoHinh > 0 then " — sai ở món " .. table.concat(saiMoHinh, ", ") else ""),
+		#saiMoHinh == 0)
+	kiemTra("Mỗi mô hình ≤ 10 khối" .. (if #nang > 0 then " — quá ở " .. table.concat(nang, ", ") else ""), #nang == 0)
+	kiemTra("Mô hình nào cũng có chỗ dán tem biểu tượng món", coNhan)
+	-- dựng thử cả 40 món (không đưa vào workspace): khối gốc đúng cỡ, khối con nằm trong hộp bao, không va chạm, không nặng
+	local loiDung: { string } = {}
+	for _, mon in NhiemVuChung.TRANG do
+		local ok, hop = pcall(HinhHang.TaoHop, mon.so, mon.loai, mon.icon)
+		local dat = ok and hop ~= nil
+		if dat then
+			local h = hop :: BasePart
+			local m = MoHinhHang.MON[mon.so]
+			dat = m ~= nil and (h.Size - m.co).Magnitude < 0.001 and h.Transparency == 1
+			local nuaCo = h.Size / 2 + Vector3.new(0.15, 0.15, 0.15)
+			for _, c in h:GetChildren() do
+				if c:IsA("BasePart") then
+					local p = c.Position
+					local ra = math.abs(p.X) > nuaCo.X or math.abs(p.Y) > nuaCo.Y or math.abs(p.Z) > nuaCo.Z
+					if ra or c.CanCollide or c.CanQuery or c.CanTouch or not c.Massless or c.Anchored then
+						dat = false
+					end
+				end
+			end
+			h:Destroy()
+		end
+		if not dat then
+			table.insert(loiDung, tostring(mon.so))
+		end
+	end
+	kiemTra("Dựng thử 40 món: đúng cỡ, nằm gọn trong hộp bao, không va chạm, không nặng"
+		.. (if #loiDung > 0 then " — lỗi ở món " .. table.concat(loiDung, ", ") else ""), #loiDung == 0)
+	local thungXeSo = Vector3.new(1.5, 1.3, 1.3)
+	kiemTra("Chở trên xe: bánh sinh nhật buộc nóc, trà sữa treo móc, điện thoại cất thùng",
+		HinhHang.CachChoTrenXe(23, "A", thungXeSo) == "noc" and HinhHang.CachChoTrenXe(12, "A", thungXeSo) == "moc"
+			and HinhHang.CachChoTrenXe(56, "C", thungXeSo) == "thung")
+end
+
 local function kiemTraViTien(player: Player)
 	-- Trong Studio lần mở hồ sơ đầu có thể mất tới ~1 phút (hàng đợi DataStore của Roblox); server thật nhanh hơn nhiều
 	if not DuLieuNguoiChoi.ChoSanSang(player, 120) then
@@ -216,6 +282,45 @@ if RunService:IsStudio() then
 			player:SetAttribute("HopConLai", #NhiemVuChung.HOP)
 			return "đã xóa quà trong hộp · xuống xe rồi lên lại để gỡ tem / còi"
 		end
+		-- 5.5: bày 40 món thành 5 hàng trước mặt để duyệt mô hình (gọi lại lần nữa để dọn)
+		if lenh == "XemHang" then
+			local cu = workspace:FindFirstChild("_XemHang")
+			if cu then
+				cu:Destroy()
+				return "đã dọn dãy hàng mẫu"
+			end
+			local nv = player.Character
+			local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if not hrp then
+				return "nhân vật chưa có"
+			end
+			local thu = Instance.new("Folder")
+			thu.Name = "_XemHang"
+			local huong = CFrame.new(hrp.Position) * CFrame.Angles(0, select(2, hrp.CFrame:ToEulerAnglesYXZ()), 0)
+			for i, mon in NhiemVuChung.TRANG do
+				local hang, cot = (i - 1) // 8, (i - 1) % 8
+				local hop = HinhHang.TaoHop(mon.so, mon.loai, mon.icon)
+				hop.Name = string.format("Mon%d", mon.so)
+				hop.Anchored = true
+				hop.CFrame = huong * CFrame.new((cot - 3.5) * 3, -2.9 + hop.Size.Y / 2, -8 - hang * 3.5) * CFrame.Angles(0, math.pi, 0)
+				local bang = Instance.new("BillboardGui") -- số + tên món nổi trên đầu, để đối chiếu danh sách
+				bang.Size = UDim2.fromOffset(120, 30)
+				bang.StudsOffset = Vector3.new(0, hop.Size.Y / 2 + 0.6, 0)
+				bang.MaxDistance = 40
+				local t = Instance.new("TextLabel")
+				t.BackgroundTransparency = 1
+				t.Size = UDim2.fromScale(1, 1)
+				t.TextScaled = true
+				t.TextColor3 = Color3.new(1, 1, 1)
+				t.TextStrokeTransparency = 0.3
+				t.Text = string.format("%d · %s", mon.so, mon.ten)
+				t.Parent = bang
+				bang.Parent = hop
+				hop.Parent = thu
+			end
+			thu.Parent = workspace
+			return "đã bày 40 món (5 hàng × 8) trước mặt · gọi \"XemHang\" lần nữa để dọn"
+		end
 		local soXe = 0
 		local xe = du.Xe[du.XeDangDung]
 		for _ in du.Xe do
@@ -230,6 +335,7 @@ if RunService:IsStudio() then
 	kiemTraDonViVaRemoteGuard()
 	kiemTraXe()
 	kiemTraNhiemVu()
+	kiemTraHang()
 	Players.PlayerAdded:Connect(kiemTraViTien)
 	for _, player in Players:GetPlayers() do
 		task.spawn(kiemTraViTien, player)
