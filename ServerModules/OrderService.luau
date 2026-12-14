@@ -954,6 +954,15 @@ local function traTien(player: Player, s: TrangThai, d: Don): { [string]: any }
 		bien.lenCap = if lenCap then capMoi else nil
 		SoThuNhap.GhiDon(player, bien)
 		task.defer(SoThuNhap.Gui, player) -- tab 💰 Thu nhập tự cập nhật
+		-- 5.3: báo NhiemVuService (nhiệm vụ ngày / tuần, Sổ tay shipper). Chỉ đơn đã cộng tiền mới tính.
+		local khiXong = OrderService.KhiGiaoXong
+		if khiXong then
+			task.spawn(khiXong, player, {
+				so = d.mon.so, loai = d.loai, cod = d.cod == true, sao = sao, nhanh = hsGio > 1, dacSan = d.mon.dacSan ~= nil,
+				conNong = table.find(d.dacTinh, "nong") ~= nil and not hu and (tiLe <= 1 or (coTui == true and tiLe <= C.TRE_TUI_NHIET)),
+				nguyenVen = d.coVach and d.vach > 0, tang = d.nha.tang or 1,
+			})
+		end
 	end
 	return bien
 end
@@ -1660,6 +1669,9 @@ function OrderService.ViTriDiem(i: number): ViTri?
 	return DIEM[i]
 end
 OrderService.KhiBomAn = nil :: ((Player) -> ())?
+-- 5.3 NhiemVuService gắn: gọi (task.spawn) sau mỗi đơn giao xong ĐÃ cộng tiền, kèm bảng
+--   { so, loai, cod, sao, nhanh, dacSan, conNong, nguyenVen, tang } (chỉ để đếm nhiệm vụ, không đổi tiền)
+OrderService.KhiGiaoXong = nil :: ((Player, { [string]: any }) -> ())?
 -- 4.8 (#134) DoShipperService gắn: Co(player, "TuiNhiet" | "DayChang") còn lượt không · Dung(player, ma) trừ 1 lượt
 OrderService.DoShipper = nil :: { Co: (Player, string) -> boolean, Dung: (Player, string) -> () }?
 

@@ -2,6 +2,7 @@
 -- ThongSoXe (ModuleScript, ReplicatedStorage/Shared) — dùng chung client + server
 -- Bảng thông số các mẫu xe (theo "TÍNH NĂNG DANH SÁCH XE.md"). Bản 1.0 có 19 xe cấp 1–3 (#48, #49);
 -- thêm 2 xe gốc cấp 4–5 (Sếp Ơi, Ngầu Lòi) chỉ để thử trong Studio (banCap = false, chưa bán ở 1.0).
+-- 5.3: thêm 4 xe nhiệm vụ cấp 1–3 (nhiemVu = true, banCap = false) cho Hộp Quà Chăm Chỉ.
 --   ma      : mã lưu trong hồ sơ (không dấu, không đổi về sau; tên hiển thị đổi được)
 --   khung   : khung xe dùng chung theo loại ("XeDap", "XeSo", "XeGa") — mỗi cấp 1 khung + 1 cách lái (#3.1)
 --   maxKmh  : tốc độ tối đa; tgBoc: hệ số tăng tốc "bốc đầu, êm dần" (#79, càng nhỏ càng bốc); phanh: studs/s²
@@ -29,6 +30,9 @@ export type MauXe = {
 	ben: number, -- độ bền so với xe gốc, điểm %: +25 = bền hơn 25% (hao mòn chậm hơn, dùng ở 4.7), −15 = kém bền
 	em: number, -- độ êm so với xe gốc, điểm %: +30 = êm hơn (hàng 💥 ít mất vạch, dùng sau), −20 = xóc hơn
 	gioiThieu: string, -- 1 câu giới thiệu vui trên thẻ xe
+	-- 5.3 (#35): xe nhiệm vụ — chỉ có từ Hộp Quà Chăm Chỉ (banCap = false, không bán / không bán lại được; gia chỉ là giá tham chiếu),
+	--   chỉ lái được khi đã tự mua 1 xe cùng cấp + có bằng phù hợp (luật ở Shared/NhiemVuChung.DuCapXe)
+	nhiemVu: boolean?,
 }
 
 local DS: { MauXe } = {
@@ -54,6 +58,14 @@ local DS: { MauXe } = {
 	{ ma = "ImReXanh", ten = "Im Re Xanh", cap = 3, khung = "XeGa", gia = 1350000, maxKmh = 57, tgBoc = 4.8, phanh = 20, lach = 1.05, dien = true, bang = "A1", xang = 0, mau = { 60, 190, 150 }, banCap = true, capShipper = 1, ben = 0, em = 30, gioiThieu = "Xe điện chạy im re, NPC giật mình" },
 	{ ma = "ChienThanLuot", ten = "Chiến Thần Lướt", cap = 3, khung = "XeGa", gia = 1500000, maxKmh = 61, tgBoc = 5.0, phanh = 20, lach = 1.0, dien = false, bang = "A1", xang = 0.1, mau = { 90, 90, 100 }, banCap = true, capShipper = 15, ben = 0, em = 0, gioiThieu = "Nhanh nhất cấp, dáng thể thao" },
 	{ ma = "SongAo", ten = "Sống Ảo", cap = 3, khung = "XeGa", gia = 1700000, maxKmh = 60, tgBoc = 5.2, phanh = 20, lach = 1.0, dien = false, bang = "A1", xang = 0, mau = { 170, 210, 190 }, banCap = true, capShipper = 15, ben = 15, em = 0, gioiThieu = "Dáng đẹp, chuyên chụp ảnh check-in" },
+	-- 5.3 (#35, DANH SÁCH XE §3.6 #30–#33): 4 XE NHIỆM VỤ — chỉ ra từ 🎁 Hộp Quà Chăm Chỉ, không bán ở cửa hàng / chợ xe cũ.
+	--   gia = GIÁ THAM CHIẾU (hao mòn, giá sửa, mức phạt theo % giá xe như xe cùng cấp) — KHÔNG bán, không bán lại.
+	--   Dùng tạm khung có sẵn (Hoài Cổ Bạch Bạch = xe ga cổ → khung XeGa, sửa 14/12; mô hình riêng ở 5.4: đặt Model tên = mã xe vào ServerStorage/MauXe là KhungXe tự dùng).
+	--   Ba gác: "hàng 📦⚖️ không giảm tốc" ghi trong giới thiệu; hiện game chưa có giảm tốc xe khi chở hàng nặng nên chưa cần luật riêng.
+	{ ma = "XeScooter", ten = "Xe Scooter Lướt Phố", cap = 1, khung = "XeDap", gia = 30000, maxKmh = 27, tgBoc = 4.3, phanh = 12, lach = 1.3, dien = false, bang = "", xang = 0, mau = { 110, 200, 230 }, banCap = false, capShipper = 1, ben = 0, em = -10, gioiThieu = "Đẩy chân một cái, lướt nửa con phố", nhiemVu = true },
+	{ ma = "BaGac", ten = "Xe Ba Gác", cap = 2, khung = "XeSo", gia = 250000, maxKmh = 40, tgBoc = 5.6, phanh = 17, lach = 0.9, dien = false, bang = "A1", xang = 0.1, mau = { 70, 110, 60 }, banCap = false, capShipper = 1, ben = 25, em = 0, gioiThieu = "Chở cả tủ lạnh, hàng nặng không giảm tốc", nhiemVu = true },
+	{ ma = "XeLoi", ten = "Xe Lôi", cap = 2, khung = "XeSo", gia = 250000, maxKmh = 38, tgBoc = 5.8, phanh = 17, lach = 0.9, dien = false, bang = "A1", xang = 0, mau = { 30, 110, 170 }, banCap = false, capShipper = 1, ben = 0, em = 35, gioiThieu = "Chậm mà êm, trứng ngồi yên như ngủ", nhiemVu = true },
+	{ ma = "HoaiCoBachBach", ten = "Hoài Cổ Bạch Bạch", cap = 3, khung = "XeGa", gia = 1200000, maxKmh = 56, tgBoc = 5.0, phanh = 19, lach = 1.05, dien = false, bang = "A1", xang = 0.1, mau = { 120, 40, 40 }, banCap = false, capShipper = 1, ben = 10, em = 10, gioiThieu = "Nổ máy kêu \"bạch bạch\", cả phố quay lại nhìn", nhiemVu = true },
 	-- XE GỐC CẤP 4–5: CHỈ ĐỂ THỬ TRONG STUDIO (bán từ bản 1.2)
 	{ ma = "SepOi", ten = "Sếp Ơi", cap = 4, khung = "XeGa", gia = 4500000, maxKmh = 68, tgBoc = 5.4, phanh = 22, lach = 0.9, dien = false, bang = "A1", xang = 0, mau = { 40, 40, 45 }, banCap = false, capShipper = 1, ben = 0, em = 0, gioiThieu = "Đi xe này NPC tự gọi \"Sếp ơi!\"" },
 	{ ma = "NgauLoi", ten = "Ngầu Lòi", cap = 5, khung = "XeSo", gia = 15000000, maxKmh = 79, tgBoc = 4.6, phanh = 18, lach = 0.8, dien = false, bang = "A", xang = 0, mau = { 255, 140, 0 }, banCap = false, capShipper = 1, ben = 0, em = 0, gioiThieu = "PKL đầu tiên, ngầu không cần nói" },

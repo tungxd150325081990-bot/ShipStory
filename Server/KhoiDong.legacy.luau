@@ -73,6 +73,11 @@ CSGTService.BatDau()
 -- Bật SAU CÙNG: cần XeService, OrderService, NangLuong (đã dựng 3 quán trà đá) chạy xong.
 local NgayDauService = require(ServerModules:WaitForChild("NgayDauService"))
 NgayDauService.BatDau()
+-- Bước 5.3: nhiệm vụ ngày / tuần, điểm Chăm Chỉ, Hộp Quà Chăm Chỉ, huy hiệu, Sổ tay shipper.
+-- Bật SAU NgayDauService: bọc móc OrderService.KhiBomAn (NangLuong) và XeService.KhiDungXe (DoShipperService) đã gắn sẵn.
+local NhiemVuService = require(ServerModules:WaitForChild("NhiemVuService"))
+NhiemVuService.BatDau()
+local NhiemVuChung = require(Shared:WaitForChild("NhiemVuChung"))
 
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
@@ -101,20 +106,48 @@ end
 
 local function kiemTraXe()
 	print("[Tự kiểm tra] Thông số xe (bước 3.1)")
-	local soBan, maTrung, khungDung = 0, false, true
+	local soBan, soNhiemVu, maTrung, khungDung = 0, 0, false, true
 	local daCo: { [string]: boolean } = {}
 	for _, x in ThongSoXe.DS do
 		if x.banCap then soBan += 1 end
+		if (x :: any).nhiemVu then soNhiemVu += 1 end
 		if daCo[x.ma] then maTrung = true end
 		daCo[x.ma] = true
 		if x.khung ~= "XeDap" and x.khung ~= "XeSo" and x.khung ~= "XeGa" then khungDung = false end
 	end
 	kiemTra("Bản 1.0 bán đúng 19 xe cấp 1–3", soBan == 19)
+	kiemTra("Có 4 xe nhiệm vụ (5.3), không bán ở cửa hàng", soNhiemVu == 4)
 	kiemTra("Không trùng mã xe", not maTrung)
 	kiemTra("Mọi xe dùng 1 trong 3 khung", khungDung)
 	kiemTra("Xe tặng người mới là xe đạp 0đ", (ThongSoXe.Lay("ChienMaCuaBo") :: any).gia == 0)
 	kiemTra("XeService sẵn sàng", typeof(XeService.DangLai) == "function")
 	kiemTra("OrderService: có nhà khách để giao (" .. OrderService.SO_NHA .. ")", OrderService.SO_NHA > 1000)
+end
+
+local function kiemTraNhiemVu()
+	print("[Tự kiểm tra] Nhiệm vụ + Hộp Quà Chăm Chỉ (bước 5.3)")
+	kiemTra("Kho nhiệm vụ: 9 ngày, 6 tuần", #NhiemVuChung.NGAY == 9 and #NhiemVuChung.TUAN == 6)
+	local ky = NhiemVuChung.KyNgay()
+	local a, b = NhiemVuChung.NhiemVuNgay(ky), NhiemVuChung.NhiemVuNgay(ky)
+	local khacNhau = #a == NhiemVuChung.SO_NGAY and a[1].ma ~= a[2].ma and a[2].ma ~= a[3].ma and a[1].ma ~= a[3].ma
+	kiemTra("Mỗi ngày 3 nhiệm vụ khác nhau, mọi người giống nhau", khacNhau and a[1].ma == b[1].ma and a[3].ma == b[3].ma)
+	kiemTra("Mỗi tuần 3 nhiệm vụ", #NhiemVuChung.NhiemVuTuan(NhiemVuChung.KyTuan()) == NhiemVuChung.SO_TUAN)
+	-- 14/12/2026 là thứ Hai: thứ Ba 15/12 cùng tuần, 23:59:59 Chủ nhật 13/12 thuộc tuần trước
+	local thuHai = 1797181200 -- 14/12/2026 00:00 giờ VN (= 13/12 17:00 UTC)
+	kiemTra("Tuần bắt đầu sáng thứ Hai (giờ VN)", NhiemVuChung.KyTuan(thuHai) == NhiemVuChung.KyTuan(thuHai + 86400)
+		and NhiemVuChung.KyTuan(thuHai) ~= NhiemVuChung.KyTuan(thuHai - 1))
+	local ds, tiLe = NhiemVuChung.ConLai({})
+	kiemTra("Hộp đủ 10 món, tỉ lệ cộng lại 100%", #ds == 10 and math.abs(tiLe * #ds - 100) < 0.01)
+	local xeDu = true
+	for _, q in NhiemVuChung.HOP do
+		if q.loai == "Xe" then
+			local ts = ThongSoXe.Lay(q.ma) :: any
+			if not ts or ts.banCap or not ts.nhiemVu or ts.gia <= 0 then xeDu = false end
+		end
+	end
+	kiemTra("4 xe trong hộp có trong ThongSoXe (không bán, có giá tham chiếu)", xeDu)
+	kiemTra("Sổ tay đủ 40 trang", NhiemVuChung.TONG_TRANG == 40)
+	kiemTra("Remote SoTay đã tạo", ReplicatedStorage:WaitForChild("Remotes"):FindFirstChild("SoTay") ~= nil)
 end
 
 local function kiemTraViTien(player: Player)
@@ -136,6 +169,8 @@ local function kiemTraViTien(player: Player)
 	kiemTra("Có ít nhất 1 xe và đang dùng 1 xe", du ~= nil and du.Xe[du.XeDangDung] ~= nil)
 	kiemTra("Hồ sơ có mục NgayDau (5.2) đã xét người mới / người cũ", du ~= nil and typeof((du :: any).NgayDau) == "table"
 		and typeof((du :: any).NgayDau.Buoc) == "number" and (du :: any).NgayDau.Buoc >= 0)
+	kiemTra("Hồ sơ có mục ChamChi (5.3)", du ~= nil and typeof((du :: any).ChamChi) == "table"
+		and typeof((du :: any).ChamChi.Qua) == "table" and typeof((du :: any).SoTay.DiemChamChi) == "number")
 	kiemTra("Khóa giao dịch chặn bấm 2 lần", RemoteGuard.ThuKhoa(player, "Test") and not RemoteGuard.ThuKhoa(player, "Test"))
 	RemoteGuard.MoKhoa(player, "Test")
 	-- Trả ví về như cũ
@@ -162,6 +197,25 @@ if RunService:IsStudio() then
 		if not du then
 			return "hồ sơ chưa mở"
 		end
+		-- 5.3: cộng điểm Chăm Chỉ để thử mở hộp (chỉ Studio; game thật chỉ có điểm từ nhiệm vụ)
+		if lenh == "ThemDiem" and soTien then
+			local st = (du :: any).SoTay
+			st.DiemChamChi = math.max(0, math.floor(st.DiemChamChi + soTien))
+			player:SetAttribute("DiemChamChi", st.DiemChamChi)
+			return "điểm Chăm Chỉ: " .. st.DiemChamChi
+		end
+		-- Studio: xóa quà Hộp Quà Chăm Chỉ đã mở (gỡ xe nhiệm vụ đang cất, tem, còi) để thử mở hộp lại từ đầu
+		if lenh == "XoaHop" then
+			local cc = (du :: any).ChamChi
+			for ma, x in du.Xe do
+				if (x :: any).NguonGoc == "NhiemVu" and ma ~= du.XeDangDung then
+					du.Xe[ma] = nil
+				end
+			end
+			cc.Qua, cc.SoHop, cc.TemDung, cc.CoiDung = {}, 0, "", ""
+			player:SetAttribute("HopConLai", #NhiemVuChung.HOP)
+			return "đã xóa quà trong hộp · xuống xe rồi lên lại để gỡ tem / còi"
+		end
 		local soXe = 0
 		local xe = du.Xe[du.XeDangDung]
 		for _ in du.Xe do
@@ -175,6 +229,7 @@ if RunService:IsStudio() then
 
 	kiemTraDonViVaRemoteGuard()
 	kiemTraXe()
+	kiemTraNhiemVu()
 	Players.PlayerAdded:Connect(kiemTraViTien)
 	for _, player in Players:GetPlayers() do
 		task.spawn(kiemTraViTien, player)

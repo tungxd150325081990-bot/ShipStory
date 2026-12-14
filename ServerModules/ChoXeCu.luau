@@ -237,10 +237,11 @@ local function lyDoKhongBan(du: any, ma: string, xe: any): string?
 	return nil
 end
 
+-- 5.3: xe nhiệm vụ (Hộp Quà Chăm Chỉ) không chiếm chỗ gara (giống CuaHangXe.soXeChiemCho)
 local function soXeChiemCho(du: any): number
 	local n = 0
 	for _, xe in du.Xe do
-		if xe.Mau ~= ThongSoXe.XE_KHOI_DAU then
+		if xe.Mau ~= ThongSoXe.XE_KHOI_DAU and xe.NguonGoc ~= "NhiemVu" then
 			n += 1
 		end
 	end

@@ -113,6 +113,15 @@ export type HoSo = {
 	-- 5.2 (NgayDauService ghi): hướng dẫn "Ngày đầu đi ship". Buoc: −1 = chưa xét (hồ sơ vừa được Reconcile thêm mục này),
 	--   0 = người mới chưa bắt đầu, 1–10 = đang ở bước đó, 99 = đã xong / đã bỏ qua. DaNhanTien: đã nhận 20.000đ tiền ăn sáng.
 	NgayDau: { Buoc: number, DaNhanTien: boolean },
+	-- 5.3 (NhiemVuService ghi): nhiệm vụ ngày / tuần + cột mốc + Hộp Quà Chăm Chỉ. Điểm Chăm Chỉ đang có vẫn ở SoTay.DiemChamChi.
+	--   KyNgay / KyTuan: số ngày / tuần (giờ VN) của bộ nhiệm vụ đang giữ (−1 = chưa có) · TienDo / Xong: khóa "N:<mã>" / "T:<mã>"
+	--   CotMoc: mã cột mốc → os.time() lúc đạt · Qua: mã quà trong hộp đã có → os.time() · SoHop: số hộp đã mở
+	--   TemDung / CoiDung: mã tem / còi đang dùng ("" = không) · DaMuaCap: cấp xe cao nhất từng TỰ MUA (luật đủ cấp xe nhiệm vụ)
+	--   TongDiem: tổng điểm từng kiếm · DaXetCu: đã xét cột mốc cũ lần đầu (người cũ được cộng 1 lần, gộp 1 thông báo)
+	ChamChi: {
+		KyNgay: number, KyTuan: number, TienDo: { [string]: number }, Xong: { [string]: boolean }, CotMoc: { [string]: number },
+		Qua: { [string]: number }, SoHop: number, TemDung: string, CoiDung: string, DaMuaCap: number, TongDiem: number, DaXetCu: boolean,
+	},
 }
 
 local MAU_HO_SO: HoSo = {
@@ -141,6 +150,10 @@ local MAU_HO_SO: HoSo = {
 	DoShipper = { Mu = { "Trang" }, MuDung = "Trang", DoiMu = false, TuiNhiet = 0, DayChang = 0, AoMua = 0 }, -- tặng mũ trắng
 	SatHach = { LuotLT = 0, LuotTH = 0, QuaLT = false, SoLanLT = 0, SoLanTH = 0 },
 	NgayDau = { Buoc = -1, DaNhanTien = false }, -- 5.2: −1 = chưa xét, nangCapHoSo quyết định người mới / người cũ
+	ChamChi = { -- 5.3: hồ sơ cũ được Reconcile tự thêm mục này
+		KyNgay = -1, KyTuan = -1, TienDo = {}, Xong = {}, CotMoc = {}, Qua = {}, SoHop = 0,
+		TemDung = "", CoiDung = "", DaMuaCap = 0, TongDiem = 0, DaXetCu = false,
+	},
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)
@@ -238,6 +251,7 @@ local function dayLenClient(player: Player, du: HoSo)
 	player:SetAttribute("SoChoGara", du.SoChoGara)
 	player:SetAttribute("TgChoi", du.DongHo.TgChoi)
 	player:SetAttribute("BangA1", du.BangLai.A1 == true) -- 4.9 (#136): thẻ xe, 📱, Chợ xe cũ đọc
+	player:SetAttribute("DiemChamChi", du.SoTay.DiemChamChi) -- 5.3: nút 📒 Sổ tay hiện chấm đỏ khi đủ điểm mở hộp
 	for ten, giaTri in du.CaiDat :: any do
 		player:SetAttribute("CaiDat_" .. ten, giaTri)
 	end

@@ -34,6 +34,7 @@ local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: a
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local BienSo = require(Shared:WaitForChild("BienSo") :: ModuleScript) :: any
 local GiamSat = require(ServerModules:WaitForChild("GiamSat")) :: any -- 3.13 (#123)
+local NhiemVuChung = require(Shared:WaitForChild("NhiemVuChung") :: ModuleScript) :: any -- 5.3: luật đủ cấp xe nhiệm vụ
 
 local CuaHangXe = {}
 
@@ -234,10 +235,11 @@ local function laXeKhoiDau(xe: any): boolean
 	return xe.Mau == ThongSoXe.XE_KHOI_DAU
 end
 
+-- 5.3: xe nhiệm vụ (Hộp Quà Chăm Chỉ) cũng không chiếm chỗ gara, như Chiến Mã Của Bố (quà tặng không làm người chơi hết chỗ mua xe)
 local function soXeChiemCho(du: any): number
 	local n = 0
 	for _, xe in du.Xe do
-		if not laXeKhoiDau(xe) then
+		if not laXeKhoiDau(xe) and xe.NguonGoc ~= "NhiemVu" then
 			n += 1
 		end
 	end
@@ -294,6 +296,9 @@ local function guiGara(player: Player)
 				sac = if xe.SacGara then math.floor(XeService.TienDoSacGara(du, xe) * 100) else nil,
 				giaSac = XeService.GiaSacGara(xe),
 				ngayCo = xe.NgayCo,
+				-- 5.3: xe nhiệm vụ + lý do chưa lái được (client cũ bỏ qua 2 trường này; server vẫn chặn ở "DoiXe")
+				nhiemVu = xe.NguonGoc == "NhiemVu",
+				khoa = if xe.NguonGoc == "NhiemVu" then select(2, NhiemVuChung.DuCapXe(ts, du)) else nil,
 			})
 		end
 	end
@@ -554,6 +559,13 @@ local function doiXe(player: Player, maXe: any)
 	end
 	if maXe == du.XeDangDung then
 		return loi(player, "Đây là xe đang dùng rồi")
+	end
+	-- 5.3 (#35): xe nhiệm vụ chỉ lái được khi đã tự mua xe cùng cấp + có bằng phù hợp; chưa đủ thì nằm gara
+	if xe.NguonGoc == "NhiemVu" then
+		local duoc, lyDo = NhiemVuChung.DuCapXe(ThongSoXe.Lay(xe.Mau), du)
+		if not duoc then
+			return loi(player, lyDo or "Chưa lái được xe nhiệm vụ này")
+		end
 	end
 	if not gan(player, gara, KC_GARA) then
 		return loi(player, "Về nhà xe nhà trọ (góc Hồng Hà – Trần Quang Khải), đưa vé cho bác trông xe để đổi xe")

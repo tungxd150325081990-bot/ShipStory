@@ -336,20 +336,24 @@ local function dungCauThang(cha: Instance, tBatDau: number, chieu: number)
 		local yB = yA + TANG
 		local dA = ve * (VE + NGHI)
 		local dB = dA + VE
-		-- mặt dốc va chạm (ẩn) + bậc nhìn thấy (không va chạm)
-		local m = doc(cha, "CauThangNhaTro", s1, s2, t(dA), yA, t(dB), yB, Color3.new(1, 1, 1), true)
-		m.Transparency = 1
-		m.CastShadow = false
 		local buoc = VE / SO_BAC
 		local cao = TANG / SO_BAC
+		-- mặt dốc va chạm (ẩn). Sửa 14/12 (anh thử trên điện thoại: chân lún vào bậc): trước dốc đi qua góc trong
+		--   chân các bậc nên nhân vật lún tới 1 bậc (1,5 stud). Nay dốc đi qua MŨI các bậc (lùi 1 bậc ra chân thang,
+		--   nhô 0,05) → chân luôn đặt trên mặt bậc, không lún
+		local m = doc(cha, "CauThangNhaTro", s1, s2, t(dA - buoc), yA, t(dB - buoc), yB, Color3.new(1, 1, 1), true, 0.05)
+		m.Transparency = 1
+		m.CastShadow = false
+		-- bậc nhìn thấy: Sửa 14/12 CÓ va chạm (trước không va chạm → đi xuyên vào khối bậc từ gầm / bên cạnh).
+		--   Dốc ẩn luôn cao hơn mặt bậc nên đi lên / xuống vẫn êm, không vấp bậc
 		for k = 1, SO_BAC do
 			local tk1, tk2 = t(dA + (k - 1) * buoc), t(dA + k * buoc)
-			hop(cha, "BacThang", s1, s2, (if ve == 0 then Y0 else yA - 1), yA + k * cao, math.min(tk1, tk2), math.max(tk1, tk2), Color3.fromRGB(184, 176, 164), Enum.Material.Concrete, false)
+			hop(cha, "BacThang", s1, s2, (if ve == 0 then Y0 else yA - 1), yA + k * cao, math.min(tk1, tk2), math.max(tk1, tk2), Color3.fromRGB(184, 176, 164), Enum.Material.Concrete)
 		end
-		-- lan can phía sân (va chạm, đi theo dốc)
 		-- lan can 2 bên vế thang (va chạm, đi theo dốc): phía sân + phía hành lang
-		doc(cha, "LanCanThang", s1, s1 + 0.4, t(dA), yA, t(dB), yB, MAU_LAN_CAN, true, 3.4, 3.4)
-		doc(cha, "LanCanThang", s2 - 0.4, s2, t(dA), yA, t(dB), yB, MAU_LAN_CAN, true, 3.4, 3.4)
+		--   cao thêm 1 bậc (từ góc trong chân bậc lên 3,4 + 1,5) để vẫn cao 3,4 stud tính từ mũi bậc chỗ chân đặt
+		doc(cha, "LanCanThang", s1, s1 + 0.4, t(dA), yA, t(dB), yB, MAU_LAN_CAN, true, 3.4 + cao, 3.4 + cao)
+		doc(cha, "LanCanThang", s2 - 0.4, s2, t(dA), yA, t(dB), yB, MAU_LAN_CAN, true, 3.4 + cao, 3.4 + cao)
 		-- chiếu nghỉ nối vào hành lang tầng trên
 		local n1, n2 = t(dB), t(dB + NGHI)
 		local tMin, tMax = math.min(n1, n2), math.max(n1, n2)
