@@ -100,8 +100,9 @@ function M.Nap(dsDoan: { Doan }, dsNut: { NutDen })
 		n.ViTri = phang(n.ViTri)
 		local ix = math.floor(n.ViTri.X / O)
 		local iz = math.floor(n.ViTri.Z / O)
-		for dx = -1, 1 do
-			for dz = -1, 1 do -- (vòng vạch dừng ≤ ~26 studs < 1 ô 64 studs nên nới 1 ô là đủ)
+		local r = math.max(1, math.ceil(n.BanKinhVach / O)) -- sửa 13/12: vòng vạch dừng theo vạch sơn thật có thể tới ~64 studs → nới đủ số ô
+		for dx = -r, r do
+			for dz = -r, r do
 				themVaoO(oNut, ix + dx, iz + dz, n)
 			end
 		end

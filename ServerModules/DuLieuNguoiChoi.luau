@@ -27,7 +27,9 @@ local DuLieuNguoiChoi = {}
 local PHIEN_BAN_DU_LIEU = 1
 -- Dữ liệu khi thử trong Studio để ở kho riêng, không lẫn với game thật (#81)
 local TEN_KHO = if RunService:IsStudio() then "NguoiChoi_Studio_v1" else "NguoiChoi_v1"
-local TIEN_KHOI_DAU = 20000 -- 20.000đ; Giai đoạn 5 (bước 5.2) đổi thành Anh Mười đưa "tiền ăn sáng" (#81)
+-- 5.2: hồ sơ mới bắt đầu với 0đ; 20.000đ khởi đầu (#81) do Anh Mười dúi "tiền ăn sáng" ở phần hướng dẫn "Ngày đầu đi ship"
+-- (ServerModules/NgayDauService, cộng qua EconomyService đúng 1 lần, bỏ qua hướng dẫn vẫn nhận) → tổng vẫn 20.000đ.
+local TIEN_KHOI_DAU = 0
 local XE_TANG_NGUOI_MOI = "ChienMaCuaBo" -- xe đạp gốc, miễn phí
 local CHU_KY_DONG_HO = 10 -- giây: cộng dồn thời gian chơi online mỗi 10 giây
 local KY_TRO_GIAY = 60 * 60 -- tiền trọ mỗi 60 phút chơi (#8)
@@ -108,6 +110,9 @@ export type HoSo = {
 	-- 4.9 (#136, SatHachService ghi): thi bằng A1 — lượt thi còn lại (đóng phí 50.000đ được 1 lượt mỗi phần, thi lại 20.000đ / phần),
 	--   đã đạt lý thuyết chưa, số lần đã thi mỗi phần. Đỗ thì BangLai.A1 = true.
 	SatHach: { LuotLT: number, LuotTH: number, QuaLT: boolean, SoLanLT: number, SoLanTH: number },
+	-- 5.2 (NgayDauService ghi): hướng dẫn "Ngày đầu đi ship". Buoc: −1 = chưa xét (hồ sơ vừa được Reconcile thêm mục này),
+	--   0 = người mới chưa bắt đầu, 1–10 = đang ở bước đó, 99 = đã xong / đã bỏ qua. DaNhanTien: đã nhận 20.000đ tiền ăn sáng.
+	NgayDau: { Buoc: number, DaNhanTien: boolean },
 }
 
 local MAU_HO_SO: HoSo = {
@@ -135,6 +140,7 @@ local MAU_HO_SO: HoSo = {
 	Tro = { MocBD = -1, DaDong = 0, DaNguKy = -1, PhongQuen = 0, DaChao = false },
 	DoShipper = { Mu = { "Trang" }, MuDung = "Trang", DoiMu = false, TuiNhiet = 0, DayChang = 0, AoMua = 0 }, -- tặng mũ trắng
 	SatHach = { LuotLT = 0, LuotTH = 0, QuaLT = false, SoLanLT = 0, SoLanTH = 0 },
+	NgayDau = { Buoc = -1, DaNhanTien = false }, -- 5.2: −1 = chưa xét, nangCapHoSo quyết định người mới / người cũ
 }
 
 -- Các cài đặt client được phép đổi, kèm giá trị hợp lệ (server kiểm tra, không tin client)
@@ -182,6 +188,18 @@ local function nangCapHoSo(du: HoSo)
 	if typeof(du.Tro) == "table" and (typeof(du.Tro.MocBD) ~= "number" or du.Tro.MocBD < 0) then
 		du.Tro.MocBD = du.DongHo.TgChoi
 		du.Tro.DaDong = 0
+	end
+	-- 5.2: hướng dẫn "Ngày đầu đi ship". Hàm này chạy TRƯỚC khi ghi LanVaoCuoi của lần vào này, nên:
+	--   LanVaoCuoi > 0 → hồ sơ đã từng vào game trước bản 5.2 (người cũ): coi như đã xong, đã nhận tiền khởi đầu từ hồ sơ cũ.
+	--   LanVaoCuoi = 0 → hồ sơ vừa tạo (người mới): bắt đầu hướng dẫn từ bước 1, chưa nhận tiền.
+	if typeof(du.NgayDau) == "table" and (typeof(du.NgayDau.Buoc) ~= "number" or du.NgayDau.Buoc < 0) then
+		if typeof(du.LanVaoCuoi) == "number" and du.LanVaoCuoi > 0 then
+			du.NgayDau.Buoc = 99
+			du.NgayDau.DaNhanTien = true
+		else
+			du.NgayDau.Buoc = 0
+			du.NgayDau.DaNhanTien = false
+		end
 	end
 	-- if du.PhienBan < 2 then ... du.PhienBan = 2 end
 end

@@ -679,7 +679,8 @@ local function noDon(player: Player): boolean
 	-- Sửa 11/12 (soát lại): taoDon có nhường khung hình → kiểm lại cả các điều kiện khác của duDieuKien có thể đổi
 	-- trong lúc chờ: bị CSGT dừng, đang mang hàng bom trả quán, hết xăng. (Không kiểm khoaDen: khoá đó chỉ đặt khi
 	-- hủy đơn đang chạy — đã chặn bởi s.dangChay — và để công cụ thử "GoiThu" trong Studio vẫn bỏ qua được.)
-	if s.traHang or player:GetAttribute("CSGTDung") == true or player:GetAttribute("HetXang") == true then
+	if s.traHang or player:GetAttribute("CSGTDung") == true or player:GetAttribute("HetXang") == true
+		or player:GetAttribute("NgayDauChanDon") == true then -- 5.2: hướng dẫn "Ngày đầu đi ship" đang tạm chặn đơn
 		return true
 	end
 	s.moi = d
@@ -745,6 +746,7 @@ local function duDieuKien(player: Player, s: TrangThai): boolean
 	return player:GetAttribute("DuLieuSanSang") == true and XeService.DangLai(player) and not s.nghi
 		and s.dangChay == nil and s.traHang == nil and os.clock() >= s.khoaDen and player:GetAttribute("HetXang") ~= true
 		and player:GetAttribute("CSGTDung") ~= true -- 4.10 (#138): đang bị CSGT kiểm tra thì chưa nổ đơn
+		and player:GetAttribute("NgayDauChanDon") ~= true -- 5.2: đang học lên xe / ra cây xăng / ra quán trà đá (NgayDauService)
 end
 
 -- 3.8 (#98): lấy / giao phải xuống xe và đứng ở vòng sáng trước cửa (server tự kiểm tra, không tin client)

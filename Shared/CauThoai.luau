@@ -8,7 +8,10 @@
 --   • Câu mới viết ở 5.1 dùng chỗ trống dạng {ten}, {tien}, {pho}, {cap}… → điền bằng CauThoai.Dien / CauThoai.Noi.
 --     Tiền truyền vào {tien} phải định dạng sẵn bằng DonVi.DinhDangTien (vd "20.000đ").
 --   • Câu đánh dấu "-- mới 5.1" là câu mới, chờ Anh duyệt. Nhóm ghi "(chưa nối)" là chưa có script nào đọc,
---     để sẵn cho 5.2 / 5.3 / 5.7.
+--     để sẵn cho 5.3 / 5.7.
+--   • 5.2: các nhóm ANH_MUOI.NgayDau… đã nối vào ServerModules/NgayDauService (hướng dẫn "Ngày đầu đi ship").
+--     Câu đánh dấu "-- mới 5.2" là câu mới viết thêm cho phần hướng dẫn, chờ Anh duyệt.
+--     NgayDauService lấy câu THEO SỐ THỨ TỰ ở một số nhóm (ghi ở từng nhóm): sửa lời thì giữ thứ tự, đừng xóa bớt câu.
 --   • Nhãn Mild: không đồ uống có cồn, thuốc lá, thuốc men, cờ bạc, yêu đương, thương hiệu thật, link ngoài;
 --     không quân phục / phù hiệu thật; không "báo chốt"; không chửi bới, chê bai; không nói về người thật.
 --     Tin đồn ở quán trà đá chỉ nói chuyện đường xá, KHÔNG BAO GIỜ nói về CSGT (#30). CSGT luôn lịch sự,
@@ -33,7 +36,7 @@ M.NHAN_VAT = {
 -- ===================== ANH MƯỜI — shipper lâu năm, người dắt mình vào nghề (anh – em) =====================
 -- Giọng: hay tự trêu mình, kể chuyện nghề bằng chuyện "hồi anh mới lên".
 M.ANH_MUOI = {
-	-- 5.2 "Ngày đầu đi ship" (chưa nối): mới lên Hà Nội, gặp Anh Mười lần đầu
+	-- 5.2 "Ngày đầu đi ship": Anh Mười vừa đón mình ở bến xe về tới sân nhà trọ. Bước 1 hiện câu 1 rồi câu 2.
 	NgayDauChao = {
 		"Lên tới nơi rồi à? Trông em ngơ ngác y hệt anh hồi mới lên, chỉ thiếu mỗi cái bao tải! Anh là Mười, từ nay anh dắt em đi ship.", -- mới 5.1
 		"Chào mừng em tới phố cổ: ba mươi sáu phố phường, còn ngõ thì… anh đếm mười năm chưa hết.", -- mới 5.1
@@ -44,29 +47,52 @@ M.ANH_MUOI = {
 		"Cầm lấy {tien} ăn sáng. Không phải trả, sau này nổi tiếng thì nhớ kể tên anh là được!", -- mới 5.1
 		"Đây, {tien} tiền ăn sáng. Ăn no vào, shipper đói thì đi qua phố Hàng Bánh cũng thấy chóng mặt.", -- mới 5.1
 	},
-	-- 5.2: dạy nhận đơn trong app Ship Phố
+	-- 5.2: dạy lên xe (bước 3)
+	NgayDauLenXe = {
+		"Xe của em đây: Chiến Mã Của Bố. Không tốn xăng, chỉ tốn cơm. Bấm nút 🛵 ở góc trên bên phải để dắt xe ra, rồi lên xe nào!", -- mới 5.2
+	},
+	-- 5.2: rủ ra cây xăng gần nhất (bước 4)
+	NgayDauDiCayXang = {
+		"Shipper phải thuộc chỗ đổ xăng trước khi thuộc đường. Anh ra cây xăng trước, em cứ nhìn cái tên của anh trên màn hình mà đạp theo.", -- mới 5.2
+	},
+	-- 5.2: tới cây xăng (bước 5, hiện câu 1 rồi câu 2 của NgayDauDoXang). Người mới đi xe đạp nên chỉ dạy cách làm, chưa đổ thật.
+	NgayDauCayXang = {
+		"Xe đạp thì chưa phải đổ, nhưng mai kia lên xe máy là cần ngay. Chạy vào làn vạch vàng, dừng hẳn, giữ nút ⛽ Đổ đầy là xong, khỏi phải xuống xe.", -- mới 5.2
+	},
+	-- 5.2: dạy nhận đơn trong app Ship Phố. Bước 6 hiện câu 1 rồi câu 2; bước 7 (đang chạy đơn) hiện câu 3.
 	NgayDauNhanDon = {
 		"Mở app Ship Phố lên. Đơn kêu \"ting\" một cái là bấm nhận ngay, chần chừ là đơn chạy mất đấy.", -- mới 5.1
 		"Đơn đầu cứ chọn đơn gần. Tiền ít, nhưng ít ra mình còn tìm được đường về.", -- mới 5.1
 		"Nhớ: ghé quán lấy hàng trước rồi mới tới nhà khách. Anh từng tới nhà khách tay không, hai bên đứng nhìn nhau ngượng chín cả mặt.", -- mới 5.1
 	},
-	-- 5.2: dạy đổ xăng
+	-- 5.2: dạy đổ xăng. Câu 1 dành cho lúc người chơi có xe máy (chưa nối); bước 5 dùng câu 2.
 	NgayDauDoXang = {
 		"Kim xăng chạm vạch đỏ rồi kìa. Xe cũng phải ăn sáng, mà nó không ăn bánh mì đâu, đổ xăng cho nó.", -- mới 5.1
 		"Hết xăng giữa đường là thành \"shipper dắt bộ\" ngay. Tập thể dục thì tốt, nhưng khách không chờ đâu.", -- mới 5.1
 	},
-	-- 5.2: ngồi quán trà đá
+	-- 5.2: giao xong đơn đầu (bước 8, câu 1) + rủ ra quán trà đá gần nhất (câu của NgayDauRuTraDa, {quan} = tên quán)
+	NgayDauGiaoXong = {
+		"Đơn đầu tiên xong xuôi! Tiền công vào ví ngay, muốn xem lại thì mở tab 💰 Thu nhập trong app.", -- mới 5.2
+	},
+	NgayDauRuTraDa = {
+		"Chạy cả buổi rồi, ra {quan} nghỉ chân đã. Anh ngồi chờ sẵn, tới nơi thì xuống xe rồi ngồi vào ghế nhựa nhé.", -- mới 5.2
+	},
+	-- 5.2: Anh Mười mời 1 cốc trà đá (bước 9, câu 1; game cộng năng lượng như 1 cốc trà đá, không trừ tiền)
+	NgayDauMoiTraDa = {
+		"Cốc này anh mời, coi như mừng em vào nghề. Uống đi cho lại sức!", -- mới 5.2
+	},
+	-- 5.2: ngồi quán trà đá (bước 9, chọn ngẫu nhiên 1 câu)
 	NgayDauTraDa = {
 		"Ngồi đi. Quán trà đá là trung tâm tin tức lớn nhất phố cổ, tin nào cũng có, chỉ thiếu mỗi tin chính xác.", -- mới 5.1
 		"Một cốc trà đá, hai câu chém gió, ba đơn chạy tiếp. Bí kíp thành công của anh đấy!", -- mới 5.1
 		"Nào, cụng cốc trà đá nào! 1, 2, 3, Dô!", -- mới 5.1
 	},
-	-- 5.2: kết thúc phần hướng dẫn
+	-- 5.2: kết thúc phần hướng dẫn (bước 10, chọn ngẫu nhiên 1 câu, rồi câu 1 của LoiKhuyen)
 	NgayDauTamBiet = {
 		"Hôm nay thế là ổn. Từ mai em tự chạy, lạc thì gọi anh, anh lạc thì… gọi cô chủ quán.", -- mới 5.1
 		"Chính thức thành shipper rồi! Giờ chỉ còn tập quen với câu \"em ơi tới đâu rồi\" nữa thôi.", -- mới 5.1
 	},
-	-- lời khuyên dùng lại về sau (chưa nối): ở quán trà đá, màn hình chờ, Sổ tay (5.3)
+	-- lời khuyên dùng lại về sau: ở quán trà đá, màn hình chờ, Sổ tay (5.3). 5.2 dùng câu 1 ở bước tạm biệt.
 	LoiKhuyen = {
 		"Lên xe là đội mũ, cài quai. Đội mũ mà không cài quai thì cũng như nồi cơm quên cắm điện.", -- mới 5.1
 		"Đèn đỏ thì dừng. Nhanh hơn ba giây cũng chẳng ai trao huy chương đâu em.", -- mới 5.1

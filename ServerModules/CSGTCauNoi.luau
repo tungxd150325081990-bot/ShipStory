@@ -30,6 +30,7 @@ local DenTinHieu = require(Shared:WaitForChild("DenTinHieu") :: ModuleScript)
 local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript)
 local DuongPho = require(ServerModules:WaitForChild("CSGTDuongPho") :: ModuleScript)
 local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
+local VachDung = require(Shared:WaitForChild("VachDungKhu1") :: ModuleScript) :: any -- sửa 13/12: vạch dừng sơn thật từng nhánh
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local XeService = require(ServerModules:WaitForChild("XeService")) :: any
@@ -190,11 +191,17 @@ function M.DocBanDo(): ({ DuongPho.Doan }, { DuongPho.NutDen })
 		if p then
 			-- Sửa 11/12 (soát lại): 2 vòng theo bề rộng nút thay cho 22 studs cố định (xem CSGTLuatChung)
 			local nua = (rongNut[ma] or Luat.DEN_RONG_MAC_DINH) / 2
+			-- sửa 13/12: xe NPC giờ dừng đúng trước vạch sơn từng nhánh (Shared/VachDungKhu1) → vòng vạch dừng lấy vạch GẦN nhất
+			-- của nút (không bao giờ phạt oan người dừng trước vạch); nút không có vạch sơn: giữ rongNut/2 + 3
+			local vachGan: number? = nil
+			for _, s in (VachDung.dung[tonumber(ma)] or {}) :: { [number]: number } do
+				vachGan = if vachGan then math.min(vachGan, s) else s
+			end
 			table.insert(dsNut, {
 				Ma = ma,
 				ViTri = p,
 				BanKinh = nua + Luat.DEN_LONG_THEM,
-				BanKinhVach = nua + Luat.DEN_LUI_VACH,
+				BanKinhVach = if vachGan then math.max(nua + Luat.DEN_LUI_VACH, vachGan) else nua + Luat.DEN_LUI_VACH,
 				TrucChinh = trucNut[ma] or Vector3.new(1, 0, 0),
 			})
 		end

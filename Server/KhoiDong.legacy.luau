@@ -69,6 +69,10 @@ SatHachService.BatDau()
 -- Bước 4.10 phần 1 (#138): CSGT tuần tra lưu động, chốt tạm, kiểm tra mũ + bằng lái, phạt tiền
 local CSGTService = require(ServerModules:WaitForChild("CSGTService"))
 CSGTService.BatDau()
+-- Bước 5.2: hướng dẫn "Ngày đầu đi ship" cho người mới (Anh Mười, tiền ăn sáng 20.000đ, lên xe, cây xăng, đơn đầu, trà đá).
+-- Bật SAU CÙNG: cần XeService, OrderService, NangLuong (đã dựng 3 quán trà đá) chạy xong.
+local NgayDauService = require(ServerModules:WaitForChild("NgayDauService"))
+NgayDauService.BatDau()
 
 -- ========== BÀI KIỂM TRA NHANH (CHỈ CHẠY TRONG STUDIO) ==========
 
@@ -130,6 +134,8 @@ local function kiemTraViTien(player: Player)
 	local du = DuLieuNguoiChoi.LayHoSo(player)
 	kiemTra("Hồ sơ chép đúng số dư ví", du ~= nil and du.Tien == EconomyService.LaySoDu(player))
 	kiemTra("Có ít nhất 1 xe và đang dùng 1 xe", du ~= nil and du.Xe[du.XeDangDung] ~= nil)
+	kiemTra("Hồ sơ có mục NgayDau (5.2) đã xét người mới / người cũ", du ~= nil and typeof((du :: any).NgayDau) == "table"
+		and typeof((du :: any).NgayDau.Buoc) == "number" and (du :: any).NgayDau.Buoc >= 0)
 	kiemTra("Khóa giao dịch chặn bấm 2 lần", RemoteGuard.ThuKhoa(player, "Test") and not RemoteGuard.ThuKhoa(player, "Test"))
 	RemoteGuard.MoKhoa(player, "Test")
 	-- Trả ví về như cũ

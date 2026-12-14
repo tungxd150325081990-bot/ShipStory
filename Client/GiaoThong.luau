@@ -27,6 +27,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local TacDuong = require(Shared:WaitForChild("TacDuong") :: ModuleScript) :: any
 local TimDuong = require(Shared:WaitForChild("TimDuong") :: ModuleScript) :: any
 local BanDo = require(Shared:WaitForChild("BanDoKhu1") :: ModuleScript) :: any
+local VachDung = require(Shared:WaitForChild("VachDungKhu1") :: ModuleScript) :: any -- sửa 13/12: chỗ dừng đèn đỏ theo đúng vạch sơn từng nhánh
+local DuongNPC = require(Shared:WaitForChild("DuongNPCKhu1") :: ModuleScript) :: any -- sửa 13/12: đường tâm đã bo cong (khỏi lấn bó vỉa ở khúc cua)
 local ThongSoXe = require(Shared:WaitForChild("ThongSoXe") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local DenTinHieu = require(Shared:WaitForChild("DenTinHieu") :: ModuleScript) :: any
@@ -191,13 +193,46 @@ for i, d in BanDo.doan do
 	end
 end
 
+-- sửa 13/12: chỗ mũi xe dừng chờ đèn đỏ khi đi trên đoạn `doan` vào nút `nut` (studs tính từ tâm nút):
+-- đúng vạch dừng sơn (Shared/VachDungKhu1); nhánh không có vạch sơn thì giữ cách cũ rongNut/2 + 3
+local function vachCua(nut: number, doan: number): number
+	local vn = VachDung.dung[nut]
+	return (vn and vn[doan]) or (rongNut[nut] or 20) / 2 + 3
+end
+
 local function doDai(doan: number): number
 	local tl = TimDuong.TichLuyDoan[doan]
 	return tl[#tl]
 end
 
+-- sửa 13/12 (soát vỉa hè): đoạn có polyline thô lệch khỏi mặt đường vẽ (khúc cua đã bo) → xe đi theo đường tâm thật (Shared/DuongNPCKhu1)
+local congDiem: { [number]: { Vector2 } } = {}
+local congTL: { [number]: { number } } = {}
+for i, dv in DuongNPC :: { [number]: { number } } do
+	local ds: { Vector2 } = {}
+	for k = 1, #dv - 1, 2 do
+		table.insert(ds, Vector2.new(dv[k], dv[k + 1]))
+	end
+	local tl = { 0 }
+	for k = 2, #ds do
+		tl[k] = tl[k - 1] + (ds[k] - ds[k - 1]).Magnitude
+	end
+	if #ds >= 2 and tl[#tl] > 0 then
+		congDiem[i], congTL[i] = ds, tl
+	end
+end
+
 local function diemTai(doan: number, s: number): (Vector2, Vector2)
-	local ds, tl = TimDuong.DiemDoan[doan], TimDuong.TichLuyDoan[doan]
+	local ds, tl = congDiem[doan], congTL[doan]
+	if ds then
+		-- s đo theo BanDo (thô) → đổi sang độ dài trên đường cong; hàm mượt giữ đúng khoảng cách ở 2 đầu đoạn (vạch dừng, nút)
+		local tlTho = TimDuong.TichLuyDoan[doan]
+		local Lr, Lc = tlTho[#tlTho], tl[#tl]
+		local t = math.clamp(s / Lr, 0, 1)
+		s = math.clamp(s + (Lc - Lr) * t * t * (3 - 2 * t), 0, Lc)
+	else
+		ds, tl = TimDuong.DiemDoan[doan], TimDuong.TichLuyDoan[doan]
+	end
 	for k = 1, #ds - 1 do
 		if s <= tl[k + 1] or k == #ds - 1 then
 			local L = tl[k + 1] - tl[k]
@@ -208,14 +243,22 @@ local function diemTai(doan: number, s: number): (Vector2, Vector2)
 	return ds[1], Vector2.new(1, 0)
 end
 
+-- sửa 13/12: đoạn có dải vỉa hè lấn vào lề PHẢI lòng đường (HinhDuongKhu1): xe NPC không đi quá mức này (studs tính từ tim đường).
+-- Đoạn 11 = đường lớn chạy dọc ngõ Hàng Muối (Mặt Sau): dải vỉa hè giữa ngõ và đường cách tim đường ≥ 12,85.
+-- Bổ sung 13/12 (soát cả bản đồ): 296 (góc bo Hàng Mắm), 331 + 383 (đảo giao thông nhỏ), 367 (ngõ Hàng Muối ra lối hạ bó vỉa).
+local LAN_PHAI_TOI_DA: { [number]: number } = { [11] = 11.8, [296] = 19.1, [331] = 19.4, [383] = 9.8, [367] = 2.4 }
+-- đường 1 chiều: mép TRÁI làn không vượt quá mức này (lệch so với tim, âm = bên trái). 353 = đầu góc vát gần ngã Hàng Mắm.
+local LAN_TRAI_TOI_THIEU: { [number]: number } = { [353] = -20.55 }
+
 -- bề ngang làn theo chiều đi (lệch sang PHẢI so với tim đường là dương). Đường 2 chiều: nửa bên phải; 1 chiều: cả lòng đường
 local function bienLan(doan: number): (number, number)
 	local d = BanDo.doan[doan]
 	local rong = d[7] or 20
+	local phai = math.min(rong / 2 - 1.3, LAN_PHAI_TOI_DA[doan] or math.huge)
 	if d[5] == 0 or d[5] == nil then
-		return 1.6, rong / 2 - 1.3
+		return 1.6, phai
 	end
-	return -rong / 2 + 1.3, rong / 2 - 1.3
+	return math.max(-rong / 2 + 1.3, LAN_TRAI_TOI_THIEU[doan] or -math.huge), phai
 end
 
 -- số giả ngẫu nhiên ổn định 0..1 (mọi lần tính cùng 1 chỗ ra cùng kết quả → xe không nhảy lung tung)
@@ -603,7 +646,8 @@ local function phanCong(camCF: CFrame)
 			local k = 0
 			while (k + 0.5) * KHUC < L do
 				local s = (k + 0.5) * KHUC
-				if s > sDau and s < sCuoi then
+				-- sửa 13/12: không sinh xe giữa vạch dừng và lòng ngã tư (xe sinh ra ở đó sẽ không chờ đèn → vượt đỏ)
+				if s > sDau and s < sCuoi and (if h == 1 then s < L - vachCua(d[2], i) else s > vachCua(d[1], i)) then
 					local v = diemTai(i, s)
 					local kc = (v - q).Magnitude
 					if kc < BAN_KINH_NPC then
@@ -842,11 +886,19 @@ local function chayXe(dt: number)
 			end
 			local conLai = if x.h == 1 then L - x.s else x.s
 			local nut = if x.h == 1 then d[2] else d[1]
-			local vachDung = (rongNut[nut] or 20) / 2 + 3
+			-- sửa 13/12 (anh báo xe dừng đèn đỏ vượt quá vạch): mũi xe dừng ngay trước vạch dừng sơn của đúng nhánh này
+			local vachDung = vachCua(nut, x.doan)
+			-- sửa 13/12 (soát cả bản đồ): nhánh vào ngã tư quá ngắn, vạch dừng sơn nằm trên đoạn TRƯỚC → xe dừng ở đó theo đèn của ngã tư phía trước
+			local nutDen = nut
+			local vt = VachDung.truoc[nut]
+			local truoc = vt and vt[x.doan]
+			if truoc then
+				nutDen, vachDung = truoc[1], truoc[2]
+			end
 			local mui = conLai - x.dai / 2
 			if mui > vachDung - 0.5 and mui < vachDung + 45 then
 				local _, huong = diemTai(x.doan, x.s)
-				if denDo(nut, huong * x.h) then
+				if denDo(nutDen, huong * x.h) then
 					local kheDen = mui - vachDung
 					if kheDen < khe then
 						khe, vTruoc = kheDen, 0
@@ -886,7 +938,8 @@ local function chayXe(dt: number)
 					if khe < 4 and x.v < v0 * 0.6 then
 						local tot, kheTot = x.latMuc, khe
 						for _, dich in { -COT, COT } do
-							local thu = math.clamp(x.ngang + dich, aL - 1.2, bL)
+							-- sửa 13/12: đường 1 chiều thì mép trái là bó vỉa → không lách quá mép làn (trước đây thân xe lấn lên bó vỉa ~0,9 stud)
+							local thu = math.clamp(x.ngang + dich, if BanDo.doan[x.doan][5] == 0 or BanDo.doan[x.doan][5] == nil then aL - 1.2 else aL + x.rong / 2 - 0.6, bL)
 							local kheThu = math.huge
 							for j = idx - 1, 1, -1 do
 								local o = ds[j]
