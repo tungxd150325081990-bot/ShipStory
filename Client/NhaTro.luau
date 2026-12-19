@@ -5,6 +5,8 @@
 --   • Đứng ở quầy cô chủ trọ → nút "🏠 Đóng tiền trọ · giá" (giữ E). Đứng trước cửa phòng mình → "🛏 Về phòng ngủ" (giữ E).
 --     Dùng nút hành động chung (Client/HanhDong, ưu tiên 55); không làm được thì hiện lý do ở dòng nhỏ dưới thanh ⚡.
 --   • Tin nhắn của cô chủ trọ: thẻ nhỏ góc phải trên (dưới nút 📱), 7 giây.
+--   • Sửa 18/12 (#152): đóng tiền mặt ở quầy → cô chủ trọ nói "Cháu ngoan, cảm ơn nhé!" bằng bong bóng trên đầu cô
+--     (Client/BongThoai); tin nhắn điện thoại của cô vẫn là thẻ như cũ (cô không đứng trước mặt).
 --   • Tab 💰 Thu nhập trong 📱: thẻ "🏠 Nhà trọ" trên cùng (phòng, kỳ trọ đếm ngược, nợ, ngủ) + nút 💳 Chuyển khoản (chạm 2 lần).
 --   • Cảnh ngủ: màn hình tối dần, "Zzz…", nhân vật đứng yên ~3,5 giây rồi sáng lại trước cửa.
 -- Thời gian kỳ trọ tính theo Attribute TgChoi (server cộng 10 giây / lần), máy này nội suy giữa 2 lần cho đồng hồ chạy mượt.
@@ -20,6 +22,7 @@ local C = require(Shared:WaitForChild("NhaTroChung") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any
 local ThuNhap = require(script.Parent:WaitForChild("ThuNhap") :: ModuleScript) :: any
+local BongThoai = require(script.Parent:WaitForChild("BongThoai") :: ModuleScript) :: any -- #152
 
 local nguoiChoi = Players.LocalPlayer
 
@@ -74,6 +77,7 @@ end
 
 -- ===================== CỬA PHÒNG + QUẦY (nhà trọ tải về cả khối, ModelStreamingMode Atomic) =====================
 local nhaTro: Instance? = nil
+local bongCoChu: any = nil -- #152: bong bóng lời cô chủ trọ
 local cuaToi: BasePart? = nil
 local quay: BasePart? = nil
 local vien: Highlight? = nil
@@ -456,8 +460,27 @@ function NhaTro.KhoiTao(c: NgCanh)
 				baoTin("💬 Cô chủ trọ", tostring(d.chu or ""), nil, 8, true)
 			elseif loai == "DaDong" then
 				local chi = if d.truoc then "đóng trước kỳ sau" elseif (d.soKy or 1) > 1 then string.format("%d kỳ", d.soKy) else "kỳ này"
-				baoTin("✅ Đã đóng tiền trọ", string.format("%s · %s%s", tien(d.tien or 0), chi,
-					if d.cach == "CK" then " · chuyển khoản" else " · cô chủ: \"Cháu ngoan, cảm ơn nhé!\""), Color3.fromRGB(28, 90, 60), 5, true)
+				local them = " · chuyển khoản"
+				if d.cach ~= "CK" then
+					-- #152: tiền mặt ở quầy → cô chủ trọ nói bằng bong bóng trên đầu (chưa tải thì ghi vào thẻ như cũ)
+					local cau = "Cháu ngoan, cảm ơn nhé!"
+					local dau = BongThoai.TimDau(nhaTro and nhaTro:FindFirstChild("CoChuTro", true))
+					if dau then
+						if not bongCoChu then
+							bongCoChu = BongThoai.Tao("BongThoaiCoChuTro", 220)
+							local quay = nhaTro and nhaTro:FindFirstChild("QuayChuTro")
+							local nhan = quay and quay:FindFirstChild("Nhan")
+							if nhan then
+								BongThoai.AnKem(bongCoChu, { nhan }) -- nhãn "Cô chủ trọ" trên quầy: ẩn lúc cô đang nói
+							end
+						end
+						BongThoai.Noi(bongCoChu, dau, "🏠 Cô chủ trọ", cau)
+						them = ""
+					else
+						them = " · cô chủ: \"" .. cau .. "\""
+					end
+				end
+				baoTin("✅ Đã đóng tiền trọ", string.format("%s · %s%s", tien(d.tien or 0), chi, them), Color3.fromRGB(28, 90, 60), 5, true)
 			elseif loai == "Loi" then
 				baoTin("🏠 Nhà trọ", tostring(d.chu or ""), Color3.fromRGB(110, 46, 40), 4)
 			elseif loai == "Ngu" then

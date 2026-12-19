@@ -88,6 +88,30 @@ thamSoTrong.RespectCanCollide = true
 local function choTrong(p: Vector2, y: number): boolean
 	return #workspace:GetPartBoundsInBox(CFrame.new(p.X, y + 3, p.Y), Vector3.new(1.8, 4, 0.8), thamSoTrong) == 0
 end
+-- 5.6 Phần 4 (#146 D3): quán vào được có quầy bên trong (MauNha/MauNoiThat dựng khối ẩn "ChoLayHang" trước quầy, nhìn vào quầy)
+-- → vòng sáng lấy hàng đặt trước quầy, chủ quán đứng sau quầy (cách SauQuay studs). Tìm 1 lần lúc mở server.
+local choLayTheoMa: { [number]: BasePart } = {}
+do
+	local can: { [number]: boolean } = {}
+	for _, d in DiemKhu1.diem do
+		if d[4] == "vao" and typeof(d[5]) == "number" then
+			can[d[5]] = true
+		end
+	end
+	if khuNha then
+		for _, o in khuNha:GetChildren() do -- Khu1/Nha/(O_x_z | CumN)/Nha_<MaNha>
+			for _, m in o:GetChildren() do
+				local ma = m:GetAttribute("MaNha")
+				if typeof(ma) == "number" and can[ma] then
+					local p = m:FindFirstChild("ChoLayHang", true)
+					if p and p:IsA("BasePart") then
+						choLayTheoMa[ma] = p
+					end
+				end
+			end
+		end
+	end
+end
 local function diem(i: number): ViTri
 	local d = DiemKhu1.diem[i]
 	local mat = Vector2.new(d[6], d[7])
@@ -96,6 +120,14 @@ local function diem(i: number): ViTri
 		return { mat = mat, ra = mat, cua = mat, trong = mat, diaChi = d[12] or "", ten = tenGon(d[3]) }
 	end
 	huong = huong.Unit
+	local q = if typeof(d[5]) == "number" then choLayTheoMa[d[5]] else nil
+	if q then
+		local cua = Vector2.new(q.Position.X, q.Position.Z)
+		local nhin = Vector2.new(q.CFrame.LookVector.X, q.CFrame.LookVector.Z)
+		nhin = if nhin.Magnitude > 0.01 then nhin.Unit else -huong
+		local sauQuay = (q:GetAttribute("SauQuay") :: number?) or 3.2
+		return { mat = mat, ra = mat + huong * 8, cua = cua, trong = cua + nhin * sauQuay, diaChi = d[12] or "", ten = tenGon(d[3]) }
+	end
 	local mat0 = mat -- mặt tường (dò lại cho chắc; không có tường thì giữ điểm gốc)
 	local kq = workspace:Raycast(Vector3.new(mat.X + huong.X * 12, 7, mat.Y + huong.Y * 12), Vector3.new(-huong.X, 0, -huong.Y) * 24, thamSoTuong)
 	if kq then
@@ -1817,6 +1849,16 @@ end
 function OrderService.CoDon(player: Player): boolean
 	local s = ds[player]
 	return s ~= nil and (s.dangChay ~= nil or s.traHang ~= nil)
+end
+
+-- 5.6 Phần 5b (#154): đơn đang chạy CHƯA lấy hàng → cửa quán phải tới lấy (GuiXeCho: vào chợ lấy đơn thì gửi xe miễn phí)
+function OrderService.QuanDangLay(player: Player): Vector2?
+	local s = ds[player]
+	local d = s and s.dangChay
+	if d and d.trangThai ~= "diGiao" and d.trangThai ~= "traHang" then
+		return d.quan.cua
+	end
+	return nil
 end
 
 -- 4.5 (#128): vị trí cửa quán / điểm (NangLuong vẽ nút "Ăn tại quán", "Mua đồ")

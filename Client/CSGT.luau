@@ -332,82 +332,11 @@ end
 -- Chỉ hiển thị trên máy này (BillboardGui trong PlayerGui), người khác không thấy biên bản của mình.
 local TRUOC_KIEM = 3.1 -- giây chào hỏi trước khi kiểm tra (server KIEM_TRA_GIAY đã cộng thêm cho đủ)
 
-type Bong = { bb: BillboardGui, tieuDe: TextLabel, chu: TextLabel, tiLe: UIScale }
-local bongCS: Bong? = nil
-local bongNg: Bong? = nil
-
-local function tiLeManHinh(): number
-	local cam = workspace.CurrentCamera
-	local cao = if cam then cam.ViewportSize.Y else 720
-	return math.clamp(cao / 620, 0.72, 1)
-end
-
-local function taoBong(ten: string, rong: number, nen: Color3): Bong
-	local bb = Instance.new("BillboardGui")
-	bb.Name = ten
-	bb.Size = UDim2.fromOffset(rong + 20, 400)
-	bb.SizeOffset = Vector2.new(0, 0.5) -- đáy khung nằm ngay trên đầu người nói, bong bóng lớn dần lên trên
-	bb.StudsOffsetWorldSpace = Vector3.new(0, 1.3, 0)
-	bb.AlwaysOnTop = true
-	bb.LightInfluence = 0
-	bb.MaxDistance = 160
-	bb.ResetOnSpawn = false
-	bb.Enabled = false
-	local khung = Instance.new("Frame")
-	khung.AnchorPoint = Vector2.new(0.5, 1)
-	khung.Position = UDim2.new(0.5, 0, 1, -10)
-	khung.Size = UDim2.fromOffset(rong, 0)
-	khung.AutomaticSize = Enum.AutomaticSize.Y
-	khung.BackgroundColor3 = nen
-	khung.ZIndex = 2
-	khung.Parent = bb
-	bo(khung, 12)
-	local vien = Instance.new("UIStroke")
-	vien.Color = Color3.fromRGB(190, 196, 206)
-	vien.Thickness = 1
-	vien.Parent = khung
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
-	pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 7), UDim.new(0, 9)
-	pad.Parent = khung
-	local ds = Instance.new("UIListLayout")
-	ds.Padding = UDim.new(0, 3)
-	ds.SortOrder = Enum.SortOrder.LayoutOrder
-	ds.Parent = khung
-	local tiLe = Instance.new("UIScale")
-	tiLe.Scale = tiLeManHinh()
-	tiLe.Parent = khung
-	-- đuôi bong bóng chỉ xuống người đang nói
-	local duoi = Instance.new("Frame")
-	duoi.AnchorPoint = Vector2.new(0.5, 0.5)
-	duoi.Position = UDim2.new(0.5, 0, 1, -10)
-	duoi.Size = UDim2.fromOffset(14, 14)
-	duoi.Rotation = 45
-	duoi.BackgroundColor3 = nen
-	duoi.BorderSizePixel = 0
-	duoi.ZIndex = 1
-	duoi.Parent = bb
-	local function nhan(thuTu: number, co: number, mau: Color3): TextLabel
-		local t = Instance.new("TextLabel")
-		t.LayoutOrder = thuTu
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.new(1, 0, 0, 0)
-		t.AutomaticSize = Enum.AutomaticSize.Y
-		t.TextWrapped = true
-		t.RichText = true
-		t.TextXAlignment = Enum.TextXAlignment.Left
-		t.Font = Enum.Font.GothamMedium
-		t.TextSize = co
-		t.TextColor3 = mau
-		t.ZIndex = 3
-		t.Text = ""
-		t.Parent = khung
-		return t
-	end
-	local b: Bong = { bb = bb, tieuDe = nhan(1, 12, MAU.phu), chu = nhan(2, 15, MAU.chu), tiLe = tiLe }
-	bb.Parent = nguoiChoi:WaitForChild("PlayerGui")
-	return b
-end
+-- Sửa 19/12 (#152, anh báo bong bóng bị bảng chữ đè): dùng bong bóng chung Client/BongThoai (vẽ trên các bảng thường,
+-- tự né thông báo / nút / thẻ "Tuýt" đang hiện), không còn BillboardGui riêng.
+local BongThoai = require(script.Parent:WaitForChild("BongThoai") :: ModuleScript) :: any
+local bongCS: any = nil
+local bongNg: any = nil
 
 -- CSGT đứng cạnh xe gần mình nhất (chốt phố, đầu ngõ hoặc chỗ dừng của tổ tuần tra)
 local function timCSGTDung(): Model?
@@ -431,14 +360,15 @@ local function timCSGTDung(): Model?
 end
 
 local function noiCSGT(ng: Model, tieuDe: string?, chu: string)
-	local b = bongCS or taoBong("BongThoaiCSGT", 280, Color3.fromRGB(252, 252, 250))
-	bongCS = b
-	b.bb.Adornee = ng:FindFirstChild("Mu") or ng:FindFirstChild("Dau")
-	b.tieuDe.Text = tieuDe or ""
-	b.tieuDe.Visible = tieuDe ~= nil and tieuDe ~= ""
-	b.chu.Text = chu
-	b.tiLe.Scale = tiLeManHinh()
-	b.bb.Enabled = true
+	local dau = ng:FindFirstChild("Mu") or ng:FindFirstChild("Dau")
+	if not dau then
+		return
+	end
+	if not bongCS then
+		bongCS = BongThoai.Tao("BongThoaiCSGT", 280, nil, true) -- RichText cho <b>…</b>
+		bongCS.xa = 160
+	end
+	BongThoai.Noi(bongCS, dau, tieuDe, chu, 0) -- hiện tới khi anBong()
 end
 
 local function noiNguoi(chu: string)
@@ -447,24 +377,22 @@ local function noiNguoi(chu: string)
 	if not dau then
 		return
 	end
-	local b = bongNg or taoBong("BongThoaiNguoiChoi", 200, Color3.fromRGB(222, 238, 255))
-	bongNg = b
-	b.bb.Adornee = dau :: Instance
-	b.tieuDe.Visible = false
-	b.chu.Text = chu
-	b.tiLe.Scale = tiLeManHinh()
-	b.bb.Enabled = true
+	if not bongNg then
+		bongNg = BongThoai.Tao("BongThoaiNguoiChoi", 200, Color3.fromRGB(222, 238, 255), true)
+		bongNg.xa = 160
+	end
+	BongThoai.Noi(bongNg, dau :: Instance, nil, chu, 0)
 end
 
 local function anNguoi()
 	if bongNg then
-		bongNg.bb.Enabled = false
+		BongThoai.Tat(bongNg)
 	end
 end
 
 local function anBong()
 	if bongCS then
-		bongCS.bb.Enabled = false
+		BongThoai.Tat(bongCS)
 	end
 	anNguoi()
 end

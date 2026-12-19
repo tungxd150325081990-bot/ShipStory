@@ -43,6 +43,8 @@ function NhaNhieuGian.OnGenerate(params: any, cha: Instance)
 	local bw = k.W / n
 	local moDuoc = a.MatThoang ~= false
 	local banCong = k.ng:NextInteger(1, n) -- gian có ban công
+	-- gian mang thuộc tính của nhà (LoaiHang…): gian đầu; quán vào được (LoaiHang "NT_…", 5.6 Phần 4) thì gian giữa, gần điểm quán
+	local gianChinh = if string.sub(tostring(a.LoaiHang), 1, 3) == "NT_" then math.floor(n / 2) + 1 else 1
 	for b = 1, n do
 		params:Pause()
 		local son = C.MAU_SON[k.ng:NextInteger(1, 10)]
@@ -51,7 +53,7 @@ function NhaNhieuGian.OnGenerate(params: any, cha: Instance)
 		local kieu: number
 		local loai: string = a.LoaiHang
 		local demMo = false
-		if b == 1 then
+		if b == gianChinh then
 			kieu, demMo = a.KieuTang1, a.DemMo == true
 		elseif moDuoc and k.ng:NextNumber() < 0.35 then
 			kieu = 2

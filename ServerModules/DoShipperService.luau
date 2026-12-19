@@ -12,6 +12,8 @@
 --   • Trên xe: túi giữ nhiệt = thùng sau xe đổi sang vỏ bạc có viền đỏ; dây chằng = 2 dây cam quấn thùng (XeService.KhiDungXe).
 -- Remote DoShipper (client → server): ("Mua", ma) · ("ChonMu", ma) · ("DoiMu")
 --   Server → client (chỉ hiển thị): ("DaMua", { ten, con }) · ("Loi", chu) · ("Nhac", chu)
+-- 5.6 Phần 5b (#154): mua được cả ở sạp đồ shipper trong chợ Đồng Xuân (khối ẩn Tag "DiemMuaCho" Kieu = "DoShipper",
+--   cùng giá) → Remote Attribute "ViTriSapCho" (chuỗi JSON { {x, y, z}, … }) cho client vẽ nút.
 -- Attribute: Remote "ViTriCuaHang" (Vector3 chỗ đứng mua) · Player "DoiMu" (bool), "MuDung" (mã màu), "DangDoiMu" (giờ server
 --   xong đội / tháo), "DoShipper" (JSON { Mu = {…}, TuiNhiet, DayChang, AoMua }), "MacAoMua" (bool).
 
@@ -40,6 +42,7 @@ type TT = { dangDoi: boolean, aoTran: number?, khongAoTran: number?, nhac: { [st
 local tt: { [Player]: TT } = {}
 local remote: RemoteEvent
 local choDung: Vector3? = nil -- chỗ đứng mua (vòng vàng trước cửa hàng)
+local sapCho: { Vector3 } = {} -- 5.6 Phần 5b: chỗ đứng mua ở các sạp đồ shipper trong chợ Đồng Xuân
 
 local MAU_DAY = Color3.fromRGB(235, 125, 30)
 local MAU_TUI = Color3.fromRGB(196, 200, 206)
@@ -407,7 +410,7 @@ local function nhacSapHet(player: Player, ma: string, con: number)
 		return
 	end
 	if con == 0 then
-		gui(player, "Nhac", string.format("%s đã hết · mua thêm ở cửa hàng đồ shipper số 27 Hàng Bông", dd.ten))
+		gui(player, "Nhac", string.format("%s đã hết · mua thêm ở cửa hàng đồ shipper số 27 Hàng Bông hoặc chợ Đồng Xuân", dd.ten))
 	elseif con <= DS.NHAC_SAP_HET and not s.nhac[ma] then
 		s.nhac[ma] = true
 		gui(player, "Nhac", string.format("%s sắp hết · còn %d %s", dd.ten, con, dd.donVi))
@@ -417,8 +420,19 @@ end
 local function ganCuaHang(player: Player): boolean
 	local nv = player.Character
 	local h = nv and nv:FindFirstChild("HumanoidRootPart")
+	if not (h and h:IsA("BasePart")) then
+		return false
+	end
 	local p = choDung
-	return p ~= nil and h ~= nil and h:IsA("BasePart") and kcNgang(h.Position, p) <= DS.KC_CUA_HANG + 3
+	if p ~= nil and kcNgang(h.Position, p) <= DS.KC_CUA_HANG + 3 then
+		return true
+	end
+	for _, q in sapCho do -- 5.6 Phần 5b: sạp trong chợ (cùng tầng)
+		if kcNgang(h.Position, q) <= 10 and math.abs(h.Position.Y - q.Y) < 8 then
+			return true
+		end
+	end
+	return false
 end
 
 local function mua(player: Player, ma: any)
@@ -430,7 +444,7 @@ local function mua(player: Player, ma: any)
 		return
 	end
 	if not ganCuaHang(player) then
-		return gui(player, "Loi", "Tới cửa hàng đồ shipper (số 27 Hàng Bông) để mua nhé")
+		return gui(player, "Loi", "Tới cửa hàng đồ shipper (số 27 Hàng Bông) hoặc sạp đồ shipper ở chợ Đồng Xuân để mua nhé")
 	end
 	local mu = DS.LayMu(ma)
 	if mu then
@@ -724,6 +738,15 @@ function DoShipperService.BatDau()
 	if choDung then
 		remote:SetAttribute("ViTriCuaHang", choDung)
 	end
+	-- 5.6 Phần 5b: sạp đồ shipper trong chợ Đồng Xuân
+	local dsSap = {}
+	for _, p in CollectionService:GetTagged("DiemMuaCho") do
+		if p:IsA("BasePart") and p:GetAttribute("Kieu") == "DoShipper" and p:IsDescendantOf(workspace) then
+			table.insert(sapCho, p.Position)
+			table.insert(dsSap, { math.floor(p.Position.X * 10) / 10, math.floor(p.Position.Y * 10) / 10, math.floor(p.Position.Z * 10) / 10 })
+		end
+	end
+	remote:SetAttribute("ViTriSapCho", HttpService:JSONEncode(dsSap))
 	RemoteGuard.KetNoi(remote, { ten = "DoShipper", soLan = 8, trongGiay = 4 }, function(player: Player, lenh: any, a: any)
 		if lenh == "Mua" then
 			RemoteGuard.ChayCoKhoa(player, "DoShipper", function()

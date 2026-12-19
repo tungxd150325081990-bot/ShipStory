@@ -29,6 +29,8 @@ M.NHAN_VAT = {
 	CHU_TU = { ten = "Chú Tư", icon = "🧔" },
 	KHACH = { ten = "Khách", icon = "🙂" },
 	CHU_QUAN = { ten = "Chủ quán", icon = "🏪" },
+	BAO_VE = { ten = "Bác bảo vệ", icon = "🧢" }, -- 5.6 Phần 5b: trông bãi gửi xe chợ Đồng Xuân
+	CHU_SAP = { ten = "Chủ sạp", icon = "🧺" }, -- 5.6 Phần 5b: người bán trong chợ (nói với khách đi chợ)
 	CSGT = { ten = "CSGT", icon = "🚦" },
 	DAI = { ten = "Đài Giao thông Phố", icon = "📻" },
 } :: { [string]: { ten: string, icon: string } }
@@ -283,6 +285,73 @@ M.CHU_QUAN = {
 		"Khách bom à? Thôi để đây chị nhận lại. Hộp này chắc thành bữa trưa của chị rồi.", -- mới 5.1
 		"Mang trả tận nơi thế này thì quý quá. Cả phố có mỗi em là shipper chạy hai chiều!", -- mới 5.1
 	},
+	-- 5.6 Phần 4b (#151): chào khi bước vào quán vào được, theo kiểu quán (MauNha/MauNoiThat). Client/NangLuong đọc.
+	MoiVao = {
+		QuanAn = {
+			"Vào đây em, còn bàn trống đấy, ngồi đi rồi gọi món!", -- mới 5.6
+			"Mời vào! Nồi nước dùng chị ninh từ sáng, thơm cả phố.", -- mới 5.6
+			"Shipper vào ăn đi em, chạy cả buổi đói lắm rồi.", -- mới 5.6
+		},
+		CaPhe = {
+			"Vào ngồi cho mát em ơi, uống gì chị pha cho!", -- mới 5.6
+			"Mời vào! Ngồi nghỉ chân một lát rồi hãy chạy tiếp.", -- mới 5.6
+		},
+		TapHoa = {
+			"Cần gì em? Thiếu gì cứ hỏi chị nhé.", -- mới 5.6
+			"Vào xem đi em, thiếu gì chị lấy cho.", -- mới 5.6
+		},
+		SieuThi = {
+			"Chào em! Khăn lạnh, nước tăng lực ở quầy thu ngân nhé.", -- mới 5.6
+			"Mời vào! Hàng mới về, em cứ xem thoải mái.", -- mới 5.6
+		},
+		PhoNghe = {
+			"Vào xem hàng đi em, đồ làm tay cả đấy!", -- mới 5.6
+			"Phố này bán nghề này mấy đời rồi, em cứ ngắm thoải mái.", -- mới 5.6
+		},
+		DichVu = {
+			"Chào em! Cần xem gì thì cứ hỏi chị nhé.", -- mới 5.6
+			"Mời vào, máy mới về đủ màu, em cứ xem.", -- mới 5.6
+		},
+		-- 5.6 Phần 5b (#154): sạp chợ Đồng Xuân bán được cho người chơi
+		ChoAnVat = {
+			"Bánh rán nóng đây em ơi, ăn một cái cho chắc bụng!", -- mới 5.6
+			"Ăn gì không em? Đứng đây chị làm cho, nhanh lắm.", -- mới 5.6
+		},
+		ChoTapHoa = {
+			"Khăn lạnh, nước tăng lực chị có đủ cả, em cần gì?", -- mới 5.6
+			"Vào xem đi em, đồ mang theo đi đường chị có hết.", -- mới 5.6
+		},
+		ChoDoShipper = {
+			"Shipper hả em? Mũ, túi giữ nhiệt, áo mưa ở đây đủ cả!", -- mới 5.6
+			"Đồ đi ship chị bán đúng giá như ngoài phố, em cứ xem.", -- mới 5.6
+		},
+	} :: { [string]: { string } },
+	-- 5.6 Phần 5b: người chơi vừa mua / ăn ở sạp chợ
+	BanCho = {
+		"Của em đây, lần sau lại ghé chị nhé!", -- mới 5.6
+		"Cầm lấy em, chị gói cẩn thận rồi đấy.", -- mới 5.6
+		"Đây em ơi, chạy đơn vui vẻ nhé!", -- mới 5.6
+	},
+	-- 5.6 Phần 4b: vừa ngồi xuống ghế trong quán
+	MoiNgoi = {
+		"Em ngồi đi, xem thực đơn rồi gọi chị nhé!", -- mới 5.6
+		"Ngồi đây cho mát, ăn gì em?", -- mới 5.6
+	},
+	-- 5.6 Phần 4b: vừa gọi món. {mon} = tên món
+	GoiMon = {
+		"Một {mon}, có ngay!", -- mới 5.6
+		"{mon} hả em? Đợi chị tí nhé!", -- mới 5.6
+	},
+	-- 5.6 Phần 4b: mang món ra bàn. {mon} = tên món
+	MangRa = {
+		"{mon} của em đây, ăn nóng nhé!", -- mới 5.6
+		"Đây em ơi, {mon} đây. Ngon thì lần sau lại ghé!", -- mới 5.6
+	},
+	-- 5.6 Phần 4b: mang đồ uống / kem ra bàn. {mon} = tên món
+	MangRaCoc = {
+		"{mon} của em đây, uống cho mát!", -- mới 5.6
+		"Đây em, {mon} đây. Ngồi nghỉ cho khỏe rồi hãy chạy!", -- mới 5.6
+	},
 }
 
 -- ===================== CSGT — tuần tra lưu động (tôi – bạn), luôn lịch sự =====================
@@ -334,6 +403,103 @@ M.DAI = {
 		"Chúc các bạn chạy đơn thuận lợi, khách nào cũng ở tầng một!", -- mới 5.1
 		"Hết bản tin. Ai đang nghe mà vẫn đứng yên ở đèn xanh thì mời đi tiếp ạ!", -- mới 5.1
 	},
+}
+
+-- ===================== 5.6 Phần 5b (#154): CHỢ ĐỒNG XUÂN =====================
+-- 🧢 Bác bảo vệ trông bãi gửi xe (bác – cháu). {tien} = giá gửi xe đã định dạng. ServerModules/GuiXeCho chọn câu,
+-- Client/NguoiCho vẽ bong bóng trên đầu bác.
+M.BAO_VE = {
+	ChaoKhach = {
+		"Gửi xe không cháu? Vào chợ thì để xe đây bác trông cho.", -- mới 5.6
+		"Bãi xe đây cháu ơi, {tien} một lượt!", -- mới 5.6
+	},
+	GuiXe = {
+		"Gửi xe {tien} cháu nhé. Vé của cháu đây, giữ cẩn thận!", -- mới 5.6
+		"Cứ để xe đấy bác trông. {tien} cháu ơi, vé đây!", -- mới 5.6
+	},
+	GuiXeMienPhi = {
+		"Vào lấy hàng à? Cứ để xe đấy, bác trông cho, không lấy tiền!", -- mới 5.6
+		"Shipper vào lấy đơn thì bác không lấy tiền, đi nhanh rồi ra nhé!", -- mới 5.6
+	},
+	KhongDuTien = {
+		"Không đủ tiền à? Thôi lần này bác trông hộ, lần sau nhớ gửi nhé!", -- mới 5.6
+	},
+	TraXe = {
+		"Xe cháu đây, đi cẩn thận nhé!", -- mới 5.6
+		"Vé đây rồi, xe của cháu đây. Thượng lộ bình an!", -- mới 5.6
+	},
+	CamDiXe = {
+		"Ấy ấy, trong chợ không đi xe được cháu ơi! Gửi xe ở cổng rồi đi bộ vào nhé.", -- mới 5.6
+	},
+}
+
+-- 🛍️ Khách đi chợ ↔ 🧺 chủ sạp (người khối thô do Client/NguoiCho vẽ, chỉ máy mình thấy). Một lượt mua:
+-- Hoi → BaoGia → TraGia → (DongY → MuaLuon → CamOn → ChaoLai) hoặc (KhongBot → BoDi).
+-- Chỗ trống: {mon} món (theo loại sạp, MON_SAP), {gia} giá chủ sạp nói, {gia2} giá khách trả (nghìn đồng),
+-- {toi} khách tự xưng, {xung} khách gọi chủ sạp, {ban} chủ sạp tự xưng, {goi} chủ sạp gọi khách. Không nói "mở hàng", lộc, may.
+M.CHO_DONG_XUAN = {
+	XUNG_HO = { -- mỗi lượt chọn 1 kiểu xưng hô
+		{ toi = "em", xung = "chị", ban = "chị", goi = "em" },
+		{ toi = "cháu", xung = "cô", ban = "cô", goi = "cháu" },
+		{ toi = "em", xung = "anh", ban = "anh", goi = "em" },
+	},
+	Hoi = {
+		"Cho {toi} hỏi, {mon} bao nhiêu thế {xung}?", -- mới 5.6
+		"{mon} bán thế nào hả {xung}?", -- mới 5.6
+		"Bao nhiêu tiền {mon} hả {xung}?", -- mới 5.6
+	},
+	BaoGia = {
+		"{gia} nghìn {goi} ạ, hàng mới về đấy!", -- mới 5.6
+		"{gia} nghìn thôi {goi}, cả chợ không đâu rẻ hơn đâu.", -- mới 5.6
+		"{goi} lấy thì {ban} để {gia} nghìn.", -- mới 5.6
+	},
+	TraGia = {
+		"Bớt cho {toi} chút đi, {gia2} nghìn nhé?", -- mới 5.6
+		"{gia2} nghìn được không {xung}?", -- mới 5.6
+		"Đắt thế, {gia2} nghìn thôi {xung} ơi!", -- mới 5.6
+	},
+	DongY = {
+		"Thôi được, {ban} bớt cho {goi} đấy!", -- mới 5.6
+		"Ừ, lấy đi {goi}, lần sau lại ủng hộ {ban} nhé.", -- mới 5.6
+		"Lấy đi, coi như {ban} lấy công làm lãi.", -- mới 5.6
+	},
+	KhongBot = {
+		"Không được đâu {goi}, giá gốc rồi.", -- mới 5.6
+		"Bán thế {ban} lỗ mất {goi} ơi!", -- mới 5.6
+	},
+	MuaLuon = {
+		"Vâng, gói cho {toi} nhé.", -- mới 5.6
+		"Thế {toi} lấy một cái.", -- mới 5.6
+	},
+	BoDi = {
+		"Thế thôi {toi} xem chỗ khác đã.", -- mới 5.6
+		"Để {toi} đi một vòng rồi quay lại nhé.", -- mới 5.6
+	},
+	CamOn = {
+		"{toi} cảm ơn {xung} nhé!", -- mới 5.6
+		"Cảm ơn {xung}, lần sau {toi} lại ghé!", -- mới 5.6
+	},
+	ChaoLai = {
+		"Ừ, đi cẩn thận nhé {goi}!", -- mới 5.6
+		"Cảm ơn {goi} nhiều nhé!", -- mới 5.6
+	},
+	-- món theo loại sạp (Attribute Loai của chỗ người bán, ServerModules/ChoDongXuan) · giá {gia} trong khoảng (nghìn đồng)
+	MON_SAP = {
+		TapHoa = { { "gói mì này", "chai nước mắm này", "gói bột canh này", "hộp bánh quy này" }, 8, 45 },
+		DoKho = { { "cân miến này", "gói măng khô này", "túi nấm hương này", "gói mộc nhĩ này" }, 30, 150 },
+		DoChoi = { { "con gấu bông này", "chiếc ô tô đồ chơi này", "bộ xếp hình này" }, 40, 180 },
+		GiayDep = { { "đôi dép này", "đôi giày này", "đôi dép tổ ong này" }, 50, 250 },
+		Vai = { { "tấm vải này", "mét lụa này", "xấp vải hoa này" }, 60, 300 },
+		QuanAo = { { "cái áo này", "chiếc quần này", "cái váy này", "bộ đồ này" }, 80, 280 },
+		DienThoai = { { "cái ốp lưng này", "sợi cáp sạc này", "cái tai nghe này", "miếng dán màn hình này" }, 20, 150 },
+		TraHat = { { "lạng chè này", "gói hạt điều này", "túi hạt tiêu này", "gói hạt dưa này" }, 30, 200 },
+		BanhKeo = { { "túi kẹo lạc này", "hộp ô mai này", "gói bánh cốm này", "túi kẹo dừa này" }, 25, 120 },
+		HoaQua = { { "cân cam này", "nải chuối này", "túi táo này", "quả bưởi này" }, 20, 80 },
+		MuNon = { { "cái nón lá này", "cái mũ lưỡi trai này", "cái mũ len này" }, 40, 150 },
+		GiaDung = { { "cái nồi này", "bộ bát này", "cái chổi này", "cái chậu này" }, 30, 250 },
+		AnVat = { { "cái bánh rán này", "cốc nước mía này", "bắp ngô này" }, 8, 15 },
+		DoShipper = { { "cái túi giữ nhiệt này", "bộ áo mưa này", "sợi dây chằng này" }, 20, 120 },
+	} :: { [string]: { any } },
 }
 
 -- ===================== HÀM TIỆN ÍCH =====================

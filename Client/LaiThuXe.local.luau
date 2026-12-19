@@ -7,6 +7,7 @@
 -- ĐÂY LÀ CÔNG CỤ THỬ TẠM (khối thô): xe chạy theo cách "trượt có kiểm soát" ở máy người chơi,
 -- chưa có vật lý thật, chưa có server kiểm tra. Xe thật làm ở bước 3.1 (VehicleController + server chống hack).
 -- Xe thử chỉ người lái nhìn thấy; người khác chỉ thấy nhân vật ngồi trượt trên đường.
+-- 5.6 Phần 5b (#154): va chạm phía trước theo nhóm "NguoiLaiXe" → tấm chắn cửa chợ Đồng Xuân chặn xe (thamSoVaTruoc).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -2664,6 +2665,19 @@ local thamSoVa = RaycastParams.new()
 thamSoVa.FilterType = Enum.RaycastFilterType.Exclude
 thamSoVa.RespectCanCollide = true -- bàn ghế, biển… không va chạm thì xe đi xuyên
 thamSoVa.CollisionGroup = "NguoiChoi" -- #123: xe không bị người chơi khác / xe của họ chặn (xuyên qua nhau; va chạm mềm làm ở 4.2)
+-- 5.6 Phần 5b (#154): va chạm PHÍA TRƯỚC dùng nhóm "NguoiLaiXe" (ServerModules/GuiXeCho tạo) → tấm chắn vô hình ở cửa chợ
+-- Đồng Xuân (nhóm "ChanXe") chặn xe; người chơi khác vẫn xuyên qua như nhóm NguoiChoi. Dò mặt đất vẫn dùng thamSoVa.
+local thamSoVaTruoc = RaycastParams.new()
+thamSoVaTruoc.FilterType = Enum.RaycastFilterType.Exclude
+thamSoVaTruoc.RespectCanCollide = true
+thamSoVaTruoc.CollisionGroup = "NguoiChoi"
+local function locVaTruoc(ds: { Instance })
+	thamSoVaTruoc.FilterDescendantsInstances = ds
+	local ok, co = pcall(function()
+		return game:GetService("PhysicsService"):IsCollisionGroupRegistered("NguoiLaiXe")
+	end)
+	thamSoVaTruoc.CollisionGroup = if ok and co then "NguoiLaiXe" else "NguoiChoi"
+end
 
 local function timMatDat(x: number, yCu: number, z: number): number?
 	local kq = workspace:Raycast(Vector3.new(x, yCu + 4, z), Vector3.new(0, -14, 0), thamSoVa)
@@ -2874,7 +2888,7 @@ local function capNhat(dt: number)
 	if math.abs(buocDi) > 1e-4 then
 		local chieu = truoc * (if buocDi > 0 then 1 else -1)
 		local tam = CFrame.new(viTri + Vector3.new(0, 2.4, 0)) * quayXe
-		local va = workspace:Blockcast(tam, KHOI_VA, chieu * (math.abs(buocDi) + 1.6), thamSoVa)
+		local va = workspace:Blockcast(tam, KHOI_VA, chieu * (math.abs(buocDi) + 1.6), thamSoVaTruoc)
 		local kcVa: number? = if va then va.Distance else nil
 		-- 4.7 (#133): khối ô tô / buýt NPC cũng chắn như vật cố định (xe máy NPC + người chơi khác vẫn đi xuyên)
 		local kcOto, otoVa = nil, nil
@@ -3095,6 +3109,7 @@ local function batDauLai(laThu: boolean?)
 		GD.gaGioiHan = gaDaLuu
 	end
 	thamSoVa.FilterDescendantsInstances = { nv }
+	locVaTruoc({ nv })
 	caoHRP = hum.HipHeight + hrp.Size.Y / 2
 	local _, y, _ = hrp.CFrame:ToOrientation()
 	huong = y
@@ -3127,6 +3142,7 @@ local function batDauLai(laThu: boolean?)
 		end
 	end)
 	thamSoVa.FilterDescendantsInstances = { nv, moHinhXe :: Model }
+	locVaTruoc({ nv, moHinhXe :: Model })
 	thamSoCam.FilterDescendantsInstances = { nv, moHinhXe :: Model }
 	ganPhim(true)
 	hienDieuKhien(true)

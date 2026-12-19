@@ -8,7 +8,16 @@
 -- Remote NangLuong (client → server): ("Ngoi", seat) · ("Uong", "TraDa" | "HuongDuong") · ("DungDay") · ("CungLy")
 --   · ("Mua", "KhanLanh" | "SamSet") · ("Dung", "KhanLanh" | "SamSet") · ("An", soDiem)
 -- Server → client (chỉ hiển thị): ("Nhac", chu) · ("TinDon", chu) · ("CungLy", { userId… }, soQuan) · ("MoiCungLy", ten)
+-- 5.6 Phần 4b (#151): NGỒI ĂN trong quán vào được (ghế từ ServerModules/QuanAnVao, Tag "GheQuanAn", Attribute QuanAn):
+--   ("Ngoi", seat) ngồi ghế quán → Attribute NgoiQuanAn = số điểm · ("Goi", k) gọi món thứ k của Shared/NangLuongChung.THUC_DON
+--   → trừ tiền, sau CHO_MANG_RA giây chủ quán mang ra, hồi dần trong GIAY_AN giây (đứng dậy giữa chừng vẫn cộng đủ).
+--   Server → client: ("ChuQuan", chu) chủ quán nói · ("MangMon", { coc, icon, ten }) đặt bát / cốc lên bàn (chỉ máy mình).
+--   Quán có ghế thì bỏ nút "Ăn tại quán" ở quầy; DiemAnMua có thêm loai = "chao" (trước quầy mọi quán vào được).
+-- 5.6 Phần 5b (#154): sạp chợ Đồng Xuân (khối ẩn Tag "DiemMuaCho" do ServerModules/ChoDongXuan dựng, mã điểm 9000 + STT):
+--   sạp ăn vặt = "an" (món N.AN_VAT_CHO), sạp tạp hoá = "mua" (khăn lạnh / Sấm Sét), sạp nào cũng có "chao" (chủ sạp chào
+--   bằng bong bóng). Mua / ăn xong chủ sạp nói 1 câu cảm ơn (CauThoai.CHU_QUAN.BanCho).
 local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local RunService = game:GetService("RunService")
@@ -26,6 +35,7 @@ local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi") ::
 local XeService = require(ServerModules:WaitForChild("XeService") :: ModuleScript) :: any
 local OrderService = require(ServerModules:WaitForChild("OrderService") :: ModuleScript) :: any
 local QuanTraDa = require(ServerModules:WaitForChild("QuanTraDa") :: ModuleScript) :: any
+local QuanAnVao = require(ServerModules:WaitForChild("QuanAnVao") :: ModuleScript) :: any -- 5.6 Phần 4b
 
 local NangLuong = {}
 NangLuong.HeSoThem = nil :: ((Player) -> number)? -- 4.8 (#134): hệ số tụt thêm khi lái (mưa không áo mưa ×1,1)
@@ -42,6 +52,7 @@ local R = remote :: RemoteEvent
 type TT = {
 	nl: number, tich: number, sanY: number?, uongCon: number, uongToc: number, quan: number?, ghe: Seat?,
 	cungLuc: number, cungCho: number, tacLuc: number, laTac: boolean, khoa: boolean,
+	quanAn: number?, choMon: boolean, -- 5.6 Phần 4b: đang ngồi quán ăn nào · đang chờ món mang ra
 }
 local ds: { [Player]: TT } = {}
 
@@ -97,6 +108,7 @@ end
 -- ===================== CHỖ ĂN / MUA (gửi cho client vẽ nút) =====================
 -- danh sách điểm: { loai = "an" | "mua", diem, x, y, z, ten, icon, mon, gia, hoi }
 local DIEM_AN_MUA: { [number]: { [string]: any } } = {}
+local anVatCho: { [number]: any } = {} -- 5.6 Phần 5b: mã điểm sạp ăn vặt → món (N.AN_VAT_CHO)
 local function dungDanhSachDiem()
 	local ds2 = {}
 	local function them(loai: string, i: number, vt: Vector3, ten: string, them2: { [string]: any }?)
@@ -107,16 +119,21 @@ local function dungDanhSachDiem()
 		table.insert(ds2, t)
 		DIEM_AN_MUA[i * 10 + (if loai == "an" then 1 else 2)] = t
 	end
+	-- 5.6 Phần 4: chỗ đứng của quán vào được nằm TRONG quán (trước quầy) → dò từ ngang đầu người (y = 14) xuống,
+	-- bỏ khối không va chạm, như Client/GiaoTanCua (dò từ y = 60 thì chạm mái nhà)
+	local thamSoCua = RaycastParams.new()
+	thamSoCua.FilterType = Enum.RaycastFilterType.Exclude
+	thamSoCua.RespectCanCollide = true
 	local function oCua(i: number): Vector3?
 		local vt = OrderService.ViTriDiem(i)
 		if not vt then
 			return nil
 		end
-		local kq = workspace:Raycast(Vector3.new(vt.cua.X, 60, vt.cua.Y), Vector3.new(0, -100, 0))
+		local kq = workspace:Raycast(Vector3.new(vt.cua.X, 14, vt.cua.Y), Vector3.new(0, -30, 0), thamSoCua)
 		return Vector3.new(vt.cua.X, if kq then kq.Position.Y else 4, vt.cua.Y)
 	end
 	for i, b in N.AN_TAI_QUAN do
-		local vt = oCua(i)
+		local vt = if QuanAnVao.DS[i] then nil else oCua(i) -- quán có ghế ngồi ăn thì vào ngồi gọi món
 		if vt then
 			them("an", i, vt, OrderService.ViTriDiem(i).ten, { icon = b.icon, mon = b.ten, gia = b.gia, hoi = b.hoi })
 		end
@@ -129,6 +146,36 @@ local function dungDanhSachDiem()
 	end
 	for i, q in QuanTraDa.DS do
 		them("mua", i, q.choMua, "Quầy cô chủ · " .. tostring(q.ten))
+	end
+	-- 5.6 Phần 5b (#154): sạp chợ Đồng Xuân (ăn vặt / tạp hoá / đồ shipper), xếp theo STT cho mã điểm cố định
+	local sap: { BasePart } = {}
+	for _, p in CollectionService:GetTagged("DiemMuaCho") do
+		if p:IsA("BasePart") and p:IsDescendantOf(workspace) and typeof(p:GetAttribute("STT")) == "number" then
+			table.insert(sap, p)
+		end
+	end
+	table.sort(sap, function(a, b)
+		return (a:GetAttribute("STT") :: number) < (b:GetAttribute("STT") :: number)
+	end)
+	local soAnVat = 0
+	for _, p in sap do
+		local ma = N.MA_DIEM_CHO + (p:GetAttribute("STT") :: number)
+		local kieu = p:GetAttribute("Kieu")
+		local vt = p.Position
+		if kieu == "AnVat" then
+			soAnVat += 1
+			local b = N.AN_VAT_CHO[(soAnVat - 1) % #N.AN_VAT_CHO + 1]
+			anVatCho[ma] = b
+			them("an", ma, vt, "Sạp ăn vặt · Chợ Đồng Xuân", { icon = b.icon, mon = b.ten, gia = b.gia, hoi = b.hoi })
+		elseif kieu == "TapHoa" then
+			them("mua", ma, vt, "Sạp tạp hoá · Chợ Đồng Xuân")
+		end
+		table.insert(ds2, { loai = "chao", diem = ma, x = vt.X, y = vt.Y, z = vt.Z, kieu = "Cho" .. tostring(kieu),
+			lx = p:GetAttribute("LX"), lz = p:GetAttribute("LZ") })
+	end
+	-- 5.6 Phần 4b: chỗ chủ quán chào (client tự chào khi bước tới gần, không gửi gì lên server)
+	for _, c in QuanAnVao.CHAO do
+		table.insert(ds2, { loai = "chao", diem = c.diem, x = c.x, y = c.y, z = c.z, kieu = c.kieu, lx = c.lx, lz = c.lz })
 	end
 	-- client đọc 1 lần (Attribute chuỗi JSON trên thư mục Remotes, có sẵn ở mọi máy)
 	R:SetAttribute("DiemAnMua", HttpService:JSONEncode(ds2))
@@ -175,7 +222,9 @@ local function dungDay(player: Player, s: TT)
 		datNL(player, s, s.nl + s.uongCon)
 	end
 	s.ghe, s.quan, s.uongCon = nil, nil, 0
+	s.quanAn, s.choMon = nil, false
 	player:SetAttribute("NgoiQuan", nil)
+	player:SetAttribute("NgoiQuanAn", nil)
 	local nv = player.Character
 	if nv then
 		nv:SetAttribute("CamCoc", nil)
@@ -227,8 +276,41 @@ local function camCoc(nv: Model)
 	nv:SetAttribute("CamCoc", true)
 end
 
+local function ngoiQuanAn(player: Player, s: TT, ghe: Seat, i: number)
+	if XeService.DangLai(player) then
+		return
+	end
+	if OrderService.CoDon(player) then
+		gui(player, "Nhac", "Đang chạy đơn: giao xong rồi hãy ngồi ăn nhé")
+		return
+	end
+	local h = hrp(player)
+	local nv = player.Character
+	local hum = nv and nv:FindFirstChildOfClass("Humanoid")
+	if not h or not hum or hum.Health <= 0 or (h.Position - ghe.Position).Magnitude > 9 then
+		return
+	end
+	if s.ghe then
+		dungDay(player, s)
+	end
+	ghe:Sit(hum)
+	s.ghe, s.quanAn = ghe, i
+	player:SetAttribute("NgoiQuanAn", i)
+	task.delay(0.8, function()
+		if s.ghe == ghe then
+			gui(player, "ChuQuan", CauThoai.Chon(CauThoai.CHU_QUAN.MoiNgoi))
+		end
+	end)
+end
+
 local function ngoi(player: Player, s: TT, ghe: any)
 	if typeof(ghe) ~= "Instance" or not ghe:IsA("Seat") or ghe.Occupant then
+		return
+	end
+	-- 5.6 Phần 4b: ghế trong quán ăn / cà phê vào được
+	local qa = ghe:GetAttribute("QuanAn")
+	if typeof(qa) == "number" and QuanAnVao.DS[qa] and CollectionService:HasTag(ghe, "GheQuanAn") then
+		ngoiQuanAn(player, s, ghe, qa)
 		return
 	end
 	local q = ghe:GetAttribute("Quan")
@@ -260,7 +342,7 @@ end
 
 local function uong(player: Player, s: TT, ma: any)
 	local goi = if ma == "TraDa" then N.TRA_DA elseif ma == "HuongDuong" then N.HUONG_DUONG else nil
-	if not goi or not s.ghe or s.khoa then
+	if not goi or not s.ghe or not s.quan or s.khoa then -- chỉ ở quán trà đá (5.6: không gọi trà ở quán ăn)
 		return
 	end
 	if s.uongCon > 0.5 then
@@ -383,6 +465,9 @@ local function mua(player: Player, s: TT, ma: any, i: any)
 	t[ma] = (t[ma] or 0) + 1
 	dayTui(player)
 	gui(player, "Nhac", string.format("Đã mua %s · −%s · trong túi %d/%d", mon.ten, DonVi.DinhDangTien(mon.gia), t[ma], N.TUI_TOI_DA))
+	if i > N.MA_DIEM_CHO then
+		gui(player, "ChuQuan", CauThoai.Chon(CauThoai.CHU_QUAN.BanCho)) -- 5.6 Phần 5b: chủ sạp chợ cảm ơn
+	end
 end
 
 local function dung(player: Player, s: TT, ma: any)
@@ -419,7 +504,7 @@ local function an(player: Player, s: TT, i: any)
 	if typeof(i) ~= "number" or s.khoa then
 		return
 	end
-	local b = N.AN_TAI_QUAN[i]
+	local b = N.AN_TAI_QUAN[i] or anVatCho[i] -- 5.6 Phần 5b: hoặc món ăn vặt ở sạp chợ
 	if not b or XeService.DangLai(player) or not ganDiem(player, "an", i, 16) then
 		return
 	end
@@ -440,6 +525,53 @@ local function an(player: Player, s: TT, i: any)
 	end
 	NangLuong.Cong(player, b.hoi)
 	gui(player, "DaAn", { icon = b.icon, ten = b.ten, gia = b.gia, hoi = b.hoi })
+	if anVatCho[i] then
+		gui(player, "ChuQuan", CauThoai.Chon(CauThoai.CHU_QUAN.BanCho)) -- 5.6 Phần 5b: chủ sạp chợ cảm ơn
+	end
+end
+
+-- 5.6 Phần 4b (#151): gọi món khi ngồi trong quán ăn vào được
+local function goiMon(player: Player, s: TT, k: any)
+	local i = s.quanAn
+	local td = if i then N.THUC_DON[i] else nil
+	local mon = if td and typeof(k) == "number" then td[k] else nil
+	local ghe = s.ghe
+	if not mon or not ghe or s.khoa then
+		return
+	end
+	if s.choMon or s.uongCon > 0.5 then
+		gui(player, "Nhac", "Ăn hết phần này đã nhé")
+		return
+	end
+	if s.nl >= N.TOI_DA - 0.5 then
+		gui(player, "Nhac", "No căng rồi, để lúc khác ăn")
+		return
+	end
+	s.khoa = true
+	local ok = EconomyService.TruTien(player, mon.gia, "Ngồi ăn: " .. mon.ten)
+	s.khoa = false
+	if not ok then
+		gui(player, "Nhac", "Không đủ tiền · " .. DonVi.DinhDangTien(mon.gia))
+		return
+	end
+	s.choMon = true
+	gui(player, "ChuQuan", CauThoai.Dien(CauThoai.Chon(CauThoai.CHU_QUAN.GoiMon), { mon = mon.ten }))
+	task.delay(N.CHO_MANG_RA, function()
+		if ds[player] ~= s then
+			return -- đã rời game
+		end
+		s.choMon = false
+		if s.ghe ~= ghe then
+			NangLuong.Cong(player, mon.hoi) -- đứng dậy trước khi món ra: đã trả tiền nên vẫn cộng đủ
+			return
+		end
+		s.uongCon = mon.hoi
+		s.uongToc = mon.hoi / N.GIAY_AN
+		local hoiThat = math.max(0, math.floor(math.min(mon.hoi, N.TOI_DA - s.nl) + 0.5))
+		gui(player, "MangMon", { coc = mon.coc == true, icon = mon.icon, ten = mon.ten })
+		gui(player, "ChuQuan", CauThoai.Dien(CauThoai.Chon(if mon.coc then CauThoai.CHU_QUAN.MangRaCoc else CauThoai.CHU_QUAN.MangRa), { mon = mon.ten }))
+		gui(player, "Nhac", string.format("%s %s · −%s · đang hồi +%d", mon.icon, mon.ten, DonVi.DinhDangTien(mon.gia), hoiThat))
+	end)
 end
 
 local function xuLy(player: Player, lenh: any, a: any, b: any)
@@ -464,6 +596,8 @@ local function xuLy(player: Player, lenh: any, a: any, b: any)
 		dung(player, s, a)
 	elseif lenh == "An" then
 		an(player, s, a)
+	elseif lenh == "Goi" then
+		goiMon(player, s, a)
 	end
 end
 
@@ -549,7 +683,7 @@ local function vao(player: Player)
 		local du = hoSo(player)
 		local nl = if du and typeof(du.NangLuong) == "number" then du.NangLuong else N.TOI_DA
 		local s: TT = { nl = nl, tich = 0, sanY = nil, uongCon = 0, uongToc = 0, quan = nil, ghe = nil,
-			cungLuc = 0, cungCho = 0, tacLuc = 0, laTac = false, khoa = false }
+			cungLuc = 0, cungCho = 0, tacLuc = 0, laTac = false, khoa = false, quanAn = nil, choMon = false }
 		ds[player] = s
 		datNL(player, s, nl)
 		dayTui(player)
@@ -558,6 +692,7 @@ end
 
 function NangLuong.BatDau()
 	QuanTraDa.Dung()
+	QuanAnVao.Dung() -- 5.6 Phần 4b: ghế ngồi ăn trong quán vào được (trước dungDanhSachDiem: quán có ghế bỏ nút ăn ở quầy)
 	dungDanhSachDiem()
 	RemoteGuard.KetNoi(R, { ten = "NangLuong", soLan = 12, trongGiay = 4 }, xuLy)
 	Players.PlayerAdded:Connect(vao)

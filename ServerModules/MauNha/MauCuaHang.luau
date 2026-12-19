@@ -1,6 +1,6 @@
 --!strict
 -- MauCuaHang (ModuleScript, ServerStorage/ServerModules/MauNha) — tầng 1 CỬA HÀNG MỞ của nhà ống (bước 5.6, #146, #147)
--- Dùng cho nhà có KieuTang1 = 2. Thay "thân nhà" 1 khối bằng 5 khối để tầng 1 có 1 gian hàng sâu ~2 m nhìn thấy từ phố:
+-- Dùng cho nhà có KieuTang1 = 2 (LoaiHang "NT_…" = quán vào được: chuyển sang MauNoiThat, 5.6 Phần 4). Thay "thân nhà" 1 khối bằng 5 khối để tầng 1 có 1 gian hàng sâu ~2 m nhìn thấy từ phố:
 --   ThanTren (tầng 2 trở lên) · ThanSau (phần nhà sau gian hàng) · NenCuaHang (sàn gian) · 2 TruCua (cột 2 bên).
 -- Gian hàng bày hàng theo LoaiHang (12 loại, phố nghề chọn ở ThayNhaKhu1), có đèn tuýp, quầy.
 -- Cửa cuốn: dải cuộn tĩnh dưới hộp (Tag "CuaCuonDem", không sửa lúc chạy để giữ SLIM); 22:00–06:00 Client/PhoBanHang
@@ -78,6 +78,57 @@ end
 
 local function gheNhua(g: Gian, x: number, d: number)
 	hop(g, "GheNhua", x, 0, d, 1.1, 1.3, 1.1, g.C.chon(g.k, MAU_GHE), Enum.Material.Plastic)
+end
+
+-- ======= BIỂN HIỆU (#146 D4): chữ chung chung "loại hàng + tên chủ", KHÔNG tên / logo thương hiệu thật =======
+-- Không có biển thuốc, bia rượu, nhà nghỉ, xổ số, vàng mã (các loại hàng ở đây đều an toàn nhãn Mild).
+local TEN_HANG: { [string]: string } = {
+	TapHoa = "TẠP HÓA", QuanAo = "THỜI TRANG", GiayDep = "GIÀY DÉP", HoaQua = "HOA QUẢ", DenLong = "ĐÈN LỒNG",
+	DoBac = "ĐỒ BẠC", DoDien = "ĐIỆN MÁY", QuanAn = "CƠM PHỞ", CaPhe = "CÀ PHÊ", BanhKeo = "BÁNH KẸO",
+	VaiVoc = "VẢI VÓC", GiaDung = "GIA DỤNG",
+}
+-- chỉ tên riêng 1 chữ kiểu "Tạp hóa Hương" (tránh trùng tên chuỗi cửa hàng thật)
+local TEN_CHU = { "HƯƠNG", "LAN", "THU", "HÀ", "TUẤN", "HẢI", "MAI", "THẮNG", "NGA", "TÂM", "HÙNG", "YẾN", "DŨNG", "HẠNH", "BÌNH", "LINH" }
+local MAU_BIEN = {
+	{ Color3.fromRGB(200, 40, 40), Color3.fromRGB(255, 240, 120) }, -- đỏ chữ vàng
+	{ Color3.fromRGB(30, 80, 170), Color3.fromRGB(255, 255, 255) }, -- xanh dương chữ trắng
+	{ Color3.fromRGB(245, 240, 230), Color3.fromRGB(200, 30, 30) }, -- trắng chữ đỏ
+	{ Color3.fromRGB(250, 205, 40), Color3.fromRGB(180, 20, 20) }, -- vàng chữ đỏ
+	{ Color3.fromRGB(30, 120, 70), Color3.fromRGB(255, 255, 255) }, -- xanh lá chữ trắng
+}
+CH.TI_LE_BIEN = 0.45 -- ~45% cửa hàng có biển (≈ 1/3 nhà mặt phố)
+CH.TI_LE_NEON = 0.12 -- trong số đó ~12% biển Neon (sáng cả đêm)
+
+local function bienHieu(C: any, k: any, loai: string, ow: number, yMo: number)
+	-- ngẫu nhiên riêng theo mã nhà (không làm lệch hàng bày / chỗ người đã có)
+	-- (hạt từ kích thước nhà + vị trí gian: cố định, dựng lại ra y hệt)
+	local ng = Random.new(math.floor((k.W * 1000 + k.D * 10 + k.H) % 100000) + (if k.ox then math.floor(k.ox * 7) else 0))
+	if ng:NextNumber() >= CH.TI_LE_BIEN then
+		return
+	end
+	local rong = ow - 3.2 -- chừa chỗ biển số nhà ở mép
+	if rong < 4 then
+		return
+	end
+	local cap = MAU_BIEN[ng:NextInteger(1, #MAU_BIEN)]
+	local neon = ng:NextNumber() < CH.TI_LE_NEON
+	local cao = 1.3
+	local p = C.tam(k, "BienHieu", 0, yMo + 0.55, rong, cao, 0.25, cap[1], if neon then Enum.Material.Neon else Enum.Material.SmoothPlastic, 0.3)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = if neon then 0 else 1
+	local chu = Instance.new("TextLabel")
+	chu.BackgroundTransparency = 1
+	chu.Size = UDim2.fromScale(0.94, 0.8)
+	chu.Position = UDim2.fromScale(0.03, 0.1)
+	chu.TextScaled = true
+	chu.TextColor3 = cap[2]
+	chu.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
+	chu.Text = (TEN_HANG[loai] or "TẠP HÓA") .. " " .. TEN_CHU[ng:NextInteger(1, #TEN_CHU)]
+	chu.Parent = gui
+	gui.Parent = p
 end
 
 local BAY: { [string]: (Gian) -> () } = {}
@@ -200,7 +251,25 @@ BAY.GiaDung = function(g)
 end
 
 -- Dựng thân nhà có gian hàng + bày hàng + cửa cuốn đêm + chỗ người. coBat: bạt che nắng thả từ mép ban công tầng 2.
+-- 5.6 Phần 4 (#146 D3): quán / cửa hàng vào được (LoaiHang "NT_…") dựng bằng MauNoiThat.
+-- File này được nạp từ BẢN SAO (không có thư mục cha) nên tìm MauNoiThat theo đường dẫn đầy đủ; nạp lại khi PhienBan đổi.
+local noiThatNap: { m: any, ban: any }? = nil
+local function noiThat(): any
+	local nguon = game:GetService("ServerStorage"):WaitForChild("ServerModules"):WaitForChild("MauNha"):WaitForChild("MauNoiThat") :: ModuleScript
+	local ban = nguon:GetAttribute("PhienBan")
+	local n = noiThatNap
+	if not n or n.ban ~= ban then
+		n = { m = require(nguon:Clone()), ban = ban }
+		noiThatNap = n
+	end
+	return (n :: any).m
+end
+
 function CH.dung(C: any, k: any, loai: string, demMo: boolean, coBat: boolean)
+	if string.sub(loai, 1, 3) == "NT_" then
+		noiThat().dung(C, k, loai)
+		return
+	end
 	local sau = math.clamp(k.D * 0.4, 4, CH.SAU)
 	local caoMo = math.min(CH.CAO_MO, k.h - 2.6)
 	local tru = math.clamp(k.W * 0.08, 0.6, 1.5)
@@ -222,6 +291,7 @@ function CH.dung(C: any, k: any, loai: string, demMo: boolean, coBat: boolean)
 	bay(g)
 	-- cửa cuốn: ban ngày cuộn gọn dưới hộp cuốn (Client/PhoBanHang kéo xuống ban đêm)
 	C.khoi(k, "HopCuon", CFrame.new(0, yMo + 0.25, k.zM - 0.02 - 0.175), Vector3.new(ow + 0.4, 0.5, 0.35), Color3.fromRGB(110, 112, 116), Enum.Material.Metal)
+	bienHieu(C, k, loai, ow, yMo)
 	if not demMo then
 		local cc = C.khoi(k, "CuaCuon", CFrame.new(0, yMo - 0.2, k.zM - 0.02 - 0.075), Vector3.new(ow, 0.4, 0.15), C.chon(k, { Color3.fromRGB(150, 156, 160), Color3.fromRGB(96, 120, 150), Color3.fromRGB(120, 140, 120) }), Enum.Material.Metal)
 		cc:SetAttribute("CaoDay", caoMo)

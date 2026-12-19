@@ -89,14 +89,50 @@ local function hrp(): BasePart?
 	local h = nv and nv:FindFirstChild("HumanoidRootPart")
 	return if h and h:IsA("BasePart") then h else nil
 end
+-- 5.6 Phần 5b (#154): sạp đồ shipper trong chợ Đồng Xuân (server ghi Remote Attribute "ViTriSapCho" = JSON { {x, y, z} … })
+local sapCho: { Vector3 } = {}
+local daDocSap = false
+local function docSapCho()
+	local r = remote
+	local j = r and r:GetAttribute("ViTriSapCho")
+	if typeof(j) ~= "string" then
+		return
+	end
+	daDocSap = true
+	local ok, ds = pcall(HttpService.JSONDecode, HttpService, j)
+	if ok and typeof(ds) == "table" then
+		table.clear(sapCho)
+		for _, v in ds do
+			if typeof(v) == "table" and typeof(v[1]) == "number" then
+				table.insert(sapCho, Vector3.new(v[1], v[2], v[3]))
+			end
+		end
+	end
+end
 local function kcCuaHang(): number
 	local r = remote
 	local p = r and r:GetAttribute("ViTriCuaHang")
 	local h = hrp()
-	if typeof(p) ~= "Vector3" or not h then
+	if not h then
 		return math.huge
 	end
-	return Vector3.new(h.Position.X - p.X, 0, h.Position.Z - p.Z).Magnitude
+	if not daDocSap then
+		docSapCho()
+	end
+	local kc = math.huge
+	if typeof(p) == "Vector3" then
+		kc = Vector3.new(h.Position.X - p.X, 0, h.Position.Z - p.Z).Magnitude
+	end
+	-- sạp trong chợ: đứng trước quầy (≤ 7 studs, cùng tầng) thì tính như đứng ở vòng cửa hàng
+	for _, q in sapCho do
+		if math.abs(h.Position.Y - q.Y) < 8 then
+			local d = Vector3.new(h.Position.X - q.X, 0, h.Position.Z - q.Z).Magnitude
+			if d <= 7 then
+				kc = math.min(kc, d * DS.KC_CUA_HANG / 7)
+			end
+		end
+	end
+	return kc
 end
 local function gui(lenh: string, a: any?)
 	local r = remote

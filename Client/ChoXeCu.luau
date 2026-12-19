@@ -10,6 +10,8 @@
 --   • 4.7 (#132): tab "🛒 Mua xe cũ" (nút phụ [R] "Mua xe cũ của Chú Tư" ở chợ, hoặc bấm tab trong bảng): 3 xe cũ 70% giá,
 --     độ bền 70%, giữ nút Mua 0,5 giây rồi xác nhận.
 -- Server tự tính giá, kiểm tra vị trí, xóa xe + cộng tiền (Client chỉ gửi mã xe).
+--   • Sửa 18/12 (#152): lời Chú Tư (mặc cả, mua / bán xong ở chợ) hiện bằng bong bóng trên đầu Chú Tư (Client/BongThoai);
+--     dòng thông báo chỉ còn tiền / xe. Bán tận nơi (Chú Tư không đứng đó) hoặc Chú Tư chưa tải thì lời vẫn ghi trong thông báo.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +26,7 @@ local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local nguoiChoi = Players.LocalPlayer
 local ChoXeCu = {}
 local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
+local BongThoai = require(script.Parent:WaitForChild("BongThoai") :: ModuleScript) :: any -- #152: lời Chú Tư thành bong bóng
 
 local GAN_MO = 12 -- studs: đứng gần vạch thế này mới hiện nút
 local XA_DONG = 24 -- đi xa hơn thì tự đóng bảng (chế độ ở chợ)
@@ -126,6 +129,30 @@ local function bao(chu: string, giay: number?, mau: Color3?)
 	ui.bao.BackgroundColor3 = mau or MAU.xanh
 	ui.bao.Visible = true
 	baoDen = os.clock() + (giay or 3)
+end
+
+-- #152: Chú Tư nói bằng bong bóng trên đầu (Workspace/Khu1/ChoXeCu/ChuTu, mình đứng trong 40 studs).
+-- Trả về "" nếu đã hiện bong bóng, hoặc "\n🧔 Chú Tư: câu" để ghi vào thông báo khi Chú Tư chưa tải / mình ở xa.
+local bongChuTu: any = nil
+local function chuTuNoi(cau: string): string
+	local khu = workspace:FindFirstChild("Khu1")
+	local cho = khu and khu:FindFirstChild("ChoXeCu")
+	local dau = BongThoai.TimDau(cho and cho:FindFirstChild("ChuTu"))
+	local nv = nguoiChoi.Character
+	local hrp = nv and nv:FindFirstChild("HumanoidRootPart")
+	if dau and hrp and hrp:IsA("BasePart") and (dau.Position - hrp.Position).Magnitude < 40 then
+		if not bongChuTu then
+			bongChuTu = BongThoai.Tao("BongThoaiChuTu", 240)
+			local quay = cho and cho:FindFirstChild("QuayChuTu")
+			local nhan = quay and quay:FindFirstChild("Nhan")
+			if nhan then
+				BongThoai.AnKem(bongChuTu, { nhan }) -- nhãn "Chú Tư · mua bán xe cũ" trên quầy nằm đúng chỗ bong bóng
+			end
+		end
+		BongThoai.Noi(bongChuTu, dau, "🧔 Chú Tư", cau)
+		return ""
+	end
+	return "\n🧔 Chú Tư: " .. cau
 end
 
 -- nút giữ 0,5 giây
@@ -693,19 +720,21 @@ local function nhanBao(loai: string, d: { [string]: any })
 			veBang()
 		end
 	elseif loai == "DaMuaCu" then
-		bao(string.format("🛒 Đã mua %s cũ%s · −%s\n🧔 Chú Tư: Xe cũ nhưng còn chạy ngon, nhớ ghé tiệm sửa cho bền nhé!\n🛵 Bấm \"Lấy xe\" để dắt xe ra",
-			tostring(d.ten), if d.bienSo and d.bienSo ~= "" then (" (" .. d.bienSo .. ")") else "", tien(d.gia or 0)), 6, MAU.la)
+		local cau = chuTuNoi("Xe cũ nhưng còn chạy ngon, nhớ ghé tiệm sửa cho bền nhé!")
+		bao(string.format("🛒 Đã mua %s cũ%s · −%s%s\n🛵 Bấm \"Lấy xe\" để dắt xe ra",
+			tostring(d.ten), if d.bienSo and d.bienSo ~= "" then (" (" .. d.bienSo .. ")") else "", tien(d.gia or 0), cau), 6, MAU.la)
 	elseif loai == "Loi" then
 		bao("⚠️ " .. tostring(d.chu or ""), 3.5, MAU.do_)
 	elseif loai == "DaMacCa" then
+		local cau = chuTuNoi(tostring(d.cau or ""))
 		if (d.them or 0) > 0 then
-			bao(string.format("🧔 Chú Tư: %s (+%d%%)", tostring(d.cau or ""), math.floor(d.them * 100 + 0.5)), 4, MAU.la)
+			bao(string.format("🗣️ Mặc cả được +%d%%%s", math.floor(d.them * 100 + 0.5), cau), 4, MAU.la)
 		else
-			bao("🧔 Chú Tư: " .. tostring(d.cau or ""), 4, MAU.xanh)
+			bao("🗣️ Chú Tư không thêm giá" .. cau, 4, MAU.xanh)
 		end
 	elseif loai == "DaBan" then
 		bao(string.format("💰 Đã bán %s%s · +%s%s", tostring(d.ten), if d.bienSo and d.bienSo ~= "" then (" (" .. d.bienSo .. ")") else "",
-			tien(d.gia or 0), if d.tanNoi then "\n🧔 Chú Tư: Người của chú tới lấy xe rồi nhé!" else "\n🧔 Chú Tư: Xe ngon, lần sau có xe cũ cứ mang ra chú!")
+			tien(d.gia or 0), if d.tanNoi then "\n🧔 Chú Tư: Người của chú tới lấy xe rồi nhé!" else chuTuNoi("Xe ngon, lần sau có xe cũ cứ mang ra chú!"))
 			.. (if d.veKho then ("\n🔢 Biển " .. tostring(d.veKho) .. " đã về kho biển của bạn") else ""), 5, MAU.la)
 	end
 end

@@ -1,6 +1,8 @@
 --!strict
 -- NangLuongChung (ModuleScript, ReplicatedStorage/Shared) — bước 4.5 (#128), dùng chung client + server
 -- Mọi con số của thanh năng lượng ở 1 chỗ (cân bằng lại ở 6.7). Server quyết định và trừ tiền; client chỉ đọc để hiển thị.
+-- 5.6 Phần 4b (#151): thực đơn ngồi ăn trong quán vào được (THUC_DON).
+-- 5.6 Phần 5b (#154): món ăn vặt ở sạp chợ Đồng Xuân (AN_VAT_CHO) + mã điểm sạp chợ (MA_DIEM_CHO).
 local Shared = script.Parent
 local MonHang = require(Shared:WaitForChild("MonHang") :: ModuleScript) :: any
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
@@ -65,7 +67,61 @@ do
 		end
 	end
 end
+-- ===== 5.6 Phần 4b (#151): NGỒI ĂN trong quán vào được (MauNha/MauNoiThat có ghế) =====
+-- Ngồi ghế trong quán → gọi 1 trong 2–3 món của quán, chủ quán mang ra bàn, ăn dần trong GIAY_AN giây.
+-- Giá ghi sẵn (≈ 60% giá ngoài đời, trong khoảng 15.000–40.000đ như #128); hồi năng lượng tính theo giá đúng công thức #128.
+-- Quán không có ghế (nhà bị nhà bên đè, không khoét được) thì vẫn "Ăn tại quán" ở cửa như cũ (AN_TAI_QUAN).
+-- coc = true: đồ uống / kem (chủ quán mang ra cốc thay vì bát).
+export type MonQuan = { icon: string, ten: string, gia: number, hoi: number, coc: boolean? }
+N.GIAY_AN = 10 -- ăn dần trong 10 giây (ngồi yên trên ghế)
+N.CHO_MANG_RA = 3 -- gọi xong 3 giây chủ quán mang món ra
+local function mon(icon: string, ten: string, gia: number, coc: boolean?): MonQuan
+	gia = math.clamp(lamTron1000(gia), 15000, 40000)
+	return { icon = icon, ten = ten, gia = gia, hoi = math.clamp(math.floor(gia / 1000 * 1.4 + 10 + 0.5), 30, 60), coc = coc }
+end
+N.THUC_DON = {
+	[1] = { mon("🍜", "Phở bò tái chín", 36000), mon("🍜", "Phở gà", 30000), mon("🍜", "Phở đặc biệt + quẩy", 40000) },
+	[2] = { mon("🥖", "Bánh mì pate trứng", 15000), mon("🥖", "Bánh mì thịt nướng", 18000), mon("🥛", "Sữa đậu nành", 15000, true) },
+	[3] = { mon("🍚", "Xôi xéo hành phi", 15000), mon("🍚", "Xôi gà", 25000) },
+	[4] = { mon("🥢", "Bún chả que tre", 30000), mon("🥢", "Bún chả + nem", 38000), mon("🥢", "Bún chả suất nhỏ", 22000) },
+	[5] = { mon("🍢", "Bún đậu mắm tôm", 33000), mon("🍢", "Bún đậu thập cẩm", 40000) },
+	[6] = { mon("🥟", "Bánh cuốn chả", 24000), mon("🥟", "Bánh cuốn trứng", 20000) },
+	[7] = { mon("🍳", "Cơm rang dưa bò", 27000), mon("🍜", "Mì tôm trứng", 15000) },
+	[8] = { mon("🥤", "Trà sữa trân châu", 27000, true), mon("🥤", "Trà chanh", 15000, true) },
+	[9] = { mon("☕", "Cà phê trứng", 21000, true), mon("☕", "Cà phê nâu đá", 15000, true), mon("🍋", "Nước chanh", 15000, true) },
+	[10] = { mon("☕", "Cà phê trứng", 21000, true), mon("☕", "Cà phê nâu đá", 15000, true) },
+	[11] = { mon("🍦", "Kem que cốm (3 que)", 15000, true), mon("🍦", "Kem ốc quế", 15000, true) },
+	[12] = { mon("🍰", "Bánh ngọt + trà", 25000), mon("🥐", "Bánh sừng bò", 15000), mon("☕", "Cà phê sữa", 18000, true) },
+	[13] = { mon("🍗", "Gà rán 2 miếng", 35000), mon("🍕", "Pizza 1 miếng", 25000), mon("🍟", "Khoai tây chiên", 15000) },
+	[51] = { mon("🥟", "Bánh gối 2 cái", 18000), mon("🍢", "Nem chua rán", 20000) },
+	[52] = { mon("🍦", "Kem chanh bạc hà", 15000, true), mon("🍦", "Kem que cốm (3 que)", 15000, true) },
+	[53] = { mon("🍧", "Chè thập cẩm", 18000, true), mon("🍧", "Chè bưởi", 15000, true) },
+	[54] = { mon("🍜", "Bún thang", 30000), mon("🍜", "Bún thang đặc biệt", 38000) },
+	[55] = { mon("🥩", "Bò nướng suất nhỏ", 40000), mon("🥗", "Nộm bò khô", 25000) },
+	[56] = { mon("🥢", "Bún chả que tre", 30000), mon("🥢", "Bún chả + nem", 38000) },
+	[57] = { mon("🍢", "Bún đậu mắm tôm", 33000), mon("🥟", "Há cảo hấp", 20000) },
+	[58] = { mon("🍜", "Phở gà trộn", 30000), mon("🍜", "Phở gà nước", 30000) },
+} :: { [number]: { MonQuan } }
+
 -- nơi mua khăn lạnh / Sấm Sét: quầy bà chủ quán trà đá + tạp hóa + siêu thị mini + cửa hàng 24h
+-- (+ 5.6 Phần 5b: các sạp tạp hoá trong chợ Đồng Xuân, khối ẩn Tag "DiemMuaCho" Kieu = "TapHoa")
 N.CHO_MUA = { 14, 15, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84 }
+
+-- ===== 5.6 Phần 5b (#154): SẠP CHỢ ĐỒNG XUÂN (anh chọn 19/12 "Thêm đồ shipper ở sạp") =====
+-- Sạp ăn vặt: ăn tại sạp như "Ăn tại quán" (đứng ăn luôn), mỗi sạp 1 món theo thứ tự dưới đây. Rẻ hơn bữa ăn
+-- (8.000–15.000đ), hồi ít hơn: hồi = giá / 1.000 × 1,5 (10.000đ → +15). Sạp tạp hoá bán khăn lạnh / Sấm Sét như tạp hóa ngoài phố,
+-- sạp đồ shipper mở bảng cửa hàng đồ shipper (Shared/DoShipperChung, cùng giá với số 27 Hàng Bông).
+N.MA_DIEM_CHO = 9000 -- mã điểm sạp chợ = 9000 + STT (khối ẩn ChoDongXuan dựng), không trùng số điểm DiemKhu1
+local function anVat(icon: string, ten: string, gia: number): BuaAn
+	return { diem = 0, icon = icon, ten = ten, gia = gia, hoi = math.floor(gia / 1000 * 1.5 + 0.5) }
+end
+N.AN_VAT_CHO = {
+	anVat("🍩", "Bánh rán nóng (2 cái)", 10000),
+	anVat("🥤", "Nước mía", 10000),
+	anVat("🍢", "Nem chua rán", 15000),
+	anVat("🌽", "Ngô luộc", 10000),
+	anVat("🥟", "Bánh bao", 12000),
+	anVat("🍧", "Chè đỗ đen", 12000),
+} :: { BuaAn }
 
 return N

@@ -6,6 +6,8 @@
 -- • Mưa (server quyết định, Attribute workspace.ThoiTiet): trời xám dần 30 giây trước, hạt mưa quanh camera
 --   (tắt khi ở dưới mái / trong nhà), tiếng mưa, mây. Số hạt theo cài đặt Hiệu ứng Thấp / Vừa / Cao.
 -- • Dòng giờ dưới bản đồ nhỏ: "🌙 22:40" + hệ số tiền công nếu có (cao điểm / đêm khuya / mưa).
+-- • 5.6 Phần 5b (#154, anh: "trong nhà hơi tối"): camera ở trong chợ Đồng Xuân (khối ẩn Workspace/ChoDongXuanVung/TrongCho)
+--   thì sáng trong nhà lên (Ambient + phơi sáng), chuyển dần trong ~0,7 giây.
 -- Mọi thứ chỉ để hiển thị: tiền công ×1,25 khi mưa do server tính.
 
 local Players = game:GetService("Players")
@@ -78,6 +80,11 @@ end
 local muaHienTai = 0 -- 0..1 (trời mưa đậm dần / nhạt dần)
 local ngoHienTai = 0 -- 0..1 (đang trong ngõ)
 local trongNgo = false
+-- 5.6 Phần 5b: trong nhà lớn sáng đèn (chợ Đồng Xuân)
+local TRONG_NHA_AMBIENT = Color3.fromRGB(138, 134, 126)
+local TRONG_NHA_PHOI_SANG = 0.18
+local trongNhaHienTai = 0 -- 0..1
+local trongNhaSang = false
 local duoiMai = false
 local atm: Atmosphere? = nil
 local may: Clouds? = nil
@@ -515,6 +522,7 @@ local function moiKhung(dt: number)
 	local dich = if tt == "Mua" then 1 elseif tt == "SapMua" then 0.55 else 0
 	muaHienTai += math.clamp(dich - muaHienTai, -dt / 12, dt / 12)
 	ngoHienTai += math.clamp((if trongNgo then 1 else 0) - ngoHienTai, -dt, dt)
+	trongNhaHienTai += math.clamp((if trongNhaSang then 1 else 0) - trongNhaHienTai, -dt * 1.5, dt * 1.5)
 	local r = muaHienTai
 
 	-- Sửa 11/12 (soát lại): ánh sáng / khí quyển / mây đổi rất chậm → chỉ ghi 8 lần mỗi giây (mắt không thấy khác, đỡ tốn máy)
@@ -528,9 +536,11 @@ local function moiKhung(dt: number)
 		Lighting.Brightness = m.sang * (1 - 0.45 * r)
 		local ngoai = m.ngoai:Lerp(MAU_MUA_NGOAI:Lerp(m.ngoai, m.dem), r * 0.7)
 		Lighting.OutdoorAmbient = ngoai:Lerp(Color3.new(ngoai.R * 0.6, ngoai.G * 0.6, ngoai.B * 0.6), toiNgo)
-		Lighting.Ambient = m.trong:Lerp(Color3.new(m.trong.R * 0.65, m.trong.G * 0.65, m.trong.B * 0.65), toiNgo)
+		local tn = trongNhaHienTai
+		Lighting.Ambient = m.trong:Lerp(Color3.new(m.trong.R * 0.65, m.trong.G * 0.65, m.trong.B * 0.65), toiNgo):Lerp(TRONG_NHA_AMBIENT, tn)
 		Lighting.ColorShift_Top = m.mauTren:Lerp(Color3.new(0, 0, 0), r)
-		Lighting.ExposureCompensation = m.phoiSang - 0.15 * r - 0.35 * toiNgo
+		local phoi = m.phoiSang - 0.15 * r - 0.35 * toiNgo
+		Lighting.ExposureCompensation = phoi + (TRONG_NHA_PHOI_SANG - phoi) * tn
 		local a = atm
 		if a then
 			a.Color = m.khi:Lerp(Color3.fromRGB(150, 155, 165), r * 0.6)
@@ -631,6 +641,16 @@ function NgayDem.KhoiTao(c: NgCanh)
 			if hrp and hrp:IsA("BasePart") and nc then
 				local _, _, loai = nc.phoGanNhat(hrp.Position)
 				trongNgo = loai == 4 or loai == 5
+			end
+			-- 5.6 Phần 5b: camera trong chợ Đồng Xuân (khối ẩn luôn tải, Persistent)
+			local vung = workspace:FindFirstChild("ChoDongXuanVung")
+			local khoi = vung and vung:FindFirstChild("TrongCho")
+			if khoi and khoi:IsA("BasePart") and cam then
+				local l = khoi.CFrame:PointToObjectSpace(cam.CFrame.Position)
+				local nua = khoi.Size / 2
+				trongNhaSang = math.abs(l.X) < nua.X and math.abs(l.Y) < nua.Y and math.abs(l.Z) < nua.Z
+			else
+				trongNhaSang = false
 			end
 			capNhatDongHo()
 			capNhatDenDuong()

@@ -6,6 +6,9 @@
 --   ("BoQuaBuoc", soBuoc) để lúc khác (chỉ bước ra quán trà đá).
 -- Chạy độc lập (LocalScript riêng như DenGiaoThong), không cần sửa Client/LaiThuXe.
 -- Người chơi đã xong / bỏ qua hướng dẫn: server trả "Xong" → script tự tắt, không vẽ gì.
+-- Sửa 18/12 (#152, anh chọn "Bong bóng + giữ nút"): Anh Mười đứng gần (≤ 45 studs) thì lời thoại hiện bằng bong bóng
+-- trên đầu Anh Mười (Client/BongThoai); khung trên màn hình chỉ còn tên · bước · 🎯 việc cần làm và các nút.
+-- Anh Mười ở xa (đang chờ ở chỗ cần tới) thì lời vẫn hiện trong khung như cũ.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +17,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local DonVi = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DonVi") :: ModuleScript) :: any
 local CauThoai = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("CauThoai") :: ModuleScript) :: any
+local BongThoai = require(script.Parent:WaitForChild("BongThoai") :: ModuleScript) :: any -- #152
 
 local nguoiChoi = Players.LocalPlayer
 local R = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("NgayDau", 60) :: RemoteEvent?
@@ -157,6 +161,8 @@ local viTriDich: Vector3? = nil -- chỗ cần đứng (Y = 0)
 local tayPhai: BasePart? = nil
 local nhanKc: TextLabel? = nil
 local phanGoc: { [BasePart]: CFrame } = {}
+local kcAnhMuoi = math.huge -- studs từ mình tới Anh Mười (vòng cập nhật ghi)
+local bongAM: any = nil -- #152: bong bóng lời Anh Mười
 
 local function khoi(m: Model, tenK: string, kt: Vector3, cf: CFrame, mau: Color3)
 	local p = Instance.new("Part")
@@ -256,6 +262,7 @@ local function anAnhMuoi()
 		anhMuoi.Parent = nil
 	end
 	viTriDich = nil
+	kcAnhMuoi = math.huge
 end
 
 -- vt = Vector3 (chỗ cần đứng) · nil = đứng trước mặt người chơi (bước đầu, ở sân nhà trọ) · "An" = ẩn
@@ -300,10 +307,69 @@ local choServer = false -- đã gửi "TiepTuc", chờ server gửi bước mớ
 local xacNhanBoQuaDen = 0
 local daXong = false
 
+-- #152: Anh Mười đứng gần thì nói bằng bong bóng trên đầu, ở xa thì lời hiện trong khung
+local GAN_NOI = 45
+-- Sửa 19/12 (anh báo khung che bong bóng): lúc Anh Mười đang nói bằng bong bóng, khung thu gọn còn 1 hàng nút
+-- (⏭ Bỏ qua · Để lúc khác · Tiếp ▶) và xuống đáy màn hình, dưới nút hành động chung (Client/HanhDong ở đáy −106);
+-- đọc xong / Anh Mười ở xa thì khung về chỗ cũ (giữa trên) như trước.
+local dangGon = false
+local function datKhungGon(gon: boolean)
+	if gon == dangGon then
+		return
+	end
+	dangGon = gon
+	if gon then
+		khung.AnchorPoint = Vector2.new(0.5, 1)
+		khung.Position = UDim2.new(0.5, 0, 1, -8)
+		dau.Visible = false
+		nutBoQua.LayoutOrder = 0
+		nutBoQua.Size = UDim2.fromOffset(110, 34)
+		nutBoQua.Parent = hangNut
+	else
+		khung.AnchorPoint = Vector2.new(0.5, 0)
+		khung.Position = UDim2.new(0.5, 0, 0, 78)
+		dau.Visible = true
+		nutBoQua.Parent = dau
+		nutBoQua.AnchorPoint = Vector2.new(1, 0.5)
+		nutBoQua.Position = UDim2.new(1, 0, 0.5, 0)
+		nutBoQua.Size = UDim2.fromOffset(110, 26)
+	end
+end
+
+local function capNhatLoi()
+	local g = goi
+	local conTrang = g ~= nil and not daXong and #g.trang > 0 and not daDocXong
+	local m = anhMuoi
+	local dau = if m and m.Parent then BongThoai.TimDau(m) else nil
+	local gan = conTrang and dau ~= nil and kcAnhMuoi < GAN_NOI
+	if gan and g and dau then
+		local cau = g.trang[math.clamp(trangSo, 1, #g.trang)]
+		bongAM = bongAM or BongThoai.Tao("BongThoaiAnhMuoi", 280)
+		if not BongThoai.DangHien(bongAM) or bongAM.chu.Text ~= cau then
+			BongThoai.Noi(bongAM, dau, CauThoai.Ten("ANH_MUOI"), cau, 0) -- hiện tới khi bấm Tiếp
+		end
+	elseif bongAM and BongThoai.DangHien(bongAM) then
+		BongThoai.Tat(bongAM)
+	end
+	loiThoai.Visible = conTrang and not gan
+	datKhungGon(gan)
+	if gan then
+		viecLam.Visible = false -- 🎯 hiện lại khi đọc xong (khung về chỗ cũ)
+	elseif g then
+		viecLam.Visible = g.loai == "Viec" and g.viec ~= ""
+	end
+	local nk = nhanKc
+	local bbTen = nk and nk.Parent
+	if bbTen and bbTen:IsA("BillboardGui") then
+		bbTen.Enabled = not gan -- đang nói bằng bong bóng thì ẩn nhãn tên (bong bóng đã ghi tên)
+	end
+end
+
 local function veLai()
 	local g = goi
 	if not g or daXong then
 		gui.Enabled = false
+		capNhatLoi()
 		return
 	end
 	gui.Enabled = true
@@ -324,6 +390,7 @@ local function veLai()
 	if os.clock() > xacNhanBoQuaDen then
 		nutBoQua.Text = "⏭ Bỏ qua"
 	end
+	capNhatLoi()
 end
 
 local maNhac = 0
@@ -416,6 +483,9 @@ remote.OnClientEvent:Connect(function(lenh: any, a: any)
 		local coHuongDan = goi ~= nil
 		goi = nil
 		daXong = true
+		if bongAM then
+			BongThoai.Tat(bongAM)
+		end
 		anAnhMuoi()
 		if anhMuoi then
 			anhMuoi:Destroy()
@@ -466,6 +536,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 	local kc = (h.Position - chan).Magnitude
+	kcAnhMuoi = kc
+	capNhatLoi()
 	local nhin = Vector3.new(h.Position.X, chan.Y, h.Position.Z)
 	local cf = if (nhin - chan).Magnitude > 0.5 then CFrame.lookAt(chan, nhin) else CFrame.new(chan) * goc.Rotation
 	local g = goi

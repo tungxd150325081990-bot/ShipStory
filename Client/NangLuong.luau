@@ -5,6 +5,11 @@
 --   • Nút hành động khi đi bộ gần: ghế trà đá "🍵 Ngồi uống trà" · quầy "🛒 Mua đồ" · quán "🍜 Ăn tại quán" (giữ 0,5 giây / giữ E).
 --   • Ngồi quán: camera nhìn ra phố, bảng 🍵 Trà đá · 🌻 + hướng dương (tin đồn) · 🛒 Mua đồ · 🥤 Cụng ly · Đứng dậy.
 --   • Túi 🎒 (khăn lạnh phím K, Sấm Sét phím T), cụng ly "1, 2, 3, Dô!" (cả nhóm giơ cốc, tiếng cốc chạm).
+--   • 5.6 Phần 4b (#151): quán vào được — bước tới trước quầy thì chủ quán chào (Shared/CauThoai CHU_QUAN.MoiVao);
+--     ghế quán ăn / cà phê (Tag "GheQuanAn") "🍜 Ngồi gọi món" → bảng thực đơn 2–3 món (phím 1 / 2 / 3), chủ quán
+--     mang bát / cốc ra đặt lên bàn (khối tạm chỉ trên máy mình, thư mục workspace.MonTrenBan), camera giữ như đi bộ.
+--   • Sửa 18/12 (anh góp ý): lời chủ quán / cô chủ trà đá / mình gọi món hiện bằng BONG BÓNG trên đầu người nói (như CSGT);
+--     quán vào được có chủ quán đứng sau quầy (người khối thô chỉ máy mình, thư mục workspace.ChuQuanQuay).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +21,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local N = require(Shared:WaitForChild("NangLuongChung") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
+local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.6 Phần 4b: chủ quán chào
 local nguoiChoi = Players.LocalPlayer
 
 local NangLuong = {}
@@ -213,25 +219,31 @@ end
 local function timHanhDong(): ViecGan?
 	local nv = nguoiChoi.Character
 	local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp or nc.dangLai() or nguoiChoi:GetAttribute("NgoiQuan") or nc.GD.coDonChay or ui.cuaHang.Visible then
+	if not hrp or nc.dangLai() or nguoiChoi:GetAttribute("NgoiQuan") or nguoiChoi:GetAttribute("NgoiQuanAn")
+		or nc.GD.coDonChay or ui.cuaHang.Visible then
 		return nil
 	end
 	local p = hrp.Position
-	-- ghế trà đá trống gần nhất
-	local totG, kcG = nil, 5.5
-	for _, g in CollectionService:GetTagged("GheTraDa") do
-		if g:IsA("Seat") and not g.Occupant then
-			local kc = (g.Position - p).Magnitude
-			if kc < kcG then
-				totG, kcG = g, kc
+	-- ghế trà đá / ghế quán ăn (5.6 Phần 4b) trống gần nhất
+	local totG, kcG, laQuanAn = nil, 5.5, false
+	for _, tag in { "GheTraDa", "GheQuanAn" } do
+		for _, g in CollectionService:GetTagged(tag) do
+			if g:IsA("Seat") and not g.Occupant then
+				local kc = (g.Position - p).Magnitude
+				if kc < kcG then
+					totG, kcG, laQuanAn = g, kc, tag == "GheQuanAn"
+				end
 			end
 		end
 	end
 	if totG then
-		return { kieu = "ghe", ghe = totG, chu = "🍵 Ngồi uống trà", kc = kcG }
+		return { kieu = "ghe", ghe = totG, chu = if laQuanAn then "🍜 Ngồi gọi món" else "🍵 Ngồi uống trà", kc = kcG }
 	end
 	local tot, kcT = nil, 7
 	for _, d in diemAnMua do
+		if d.loai == "chao" then
+			continue -- chỗ chủ quán chào, không phải nút
+		end
 		local kc = (Vector3.new(d.x, d.y, d.z) - p).Magnitude
 		if kc < kcT then
 			tot, kcT = d, kc
@@ -499,10 +511,384 @@ local function camNgoi(ghe: Seat?)
 end
 
 local tinDonDen = 0
-local function hienTinDon(chu: string)
-	ui.tinDon.Text = "💬 Cô chủ quán: \"" .. chu .. "\""
+local tinDonCanNgoi = true -- câu của cô chủ quán trà đá: đứng dậy thì tắt; câu chủ quán chào (5.6): tự tắt sau 6 giây
+local function hienTinDon(chu: string, ai: string?)
+	ui.tinDon.Text = "💬 " .. (ai or "Cô chủ quán") .. ": \"" .. chu .. "\""
 	ui.tinDon.Visible = true
-	tinDonDen = os.clock() + 8
+	tinDonDen = os.clock() + (if ai then 6 else 8)
+	tinDonCanNgoi = ai == nil
+end
+
+-- ===================== 5.6 PHẦN 4b: QUÁN VÀO ĐƯỢC (chào, ngồi gọi món, bát / cốc trên bàn) =====================
+local TEN_CHU_QUAN = CauThoai.Ten("CHU_QUAN") -- "🏪 Chủ quán"
+
+-- ===================== 5.6 (anh góp ý 18/12): LỜI THOẠI = BONG BÓNG TRÊN ĐẦU NGƯỜI NÓI =====================
+-- Chủ quán (quán vào được) và cô chủ quán trà đá nói bằng bong bóng trên đầu (Client/BongThoai, như CSGT #139);
+-- mình gọi món thì bong bóng trên đầu mình. Chỉ máy mình thấy. Chưa tìm được người nói (chưa tải vì StreamingEnabled)
+-- thì mới dùng dải chữ cũ ở dưới màn hình.
+-- Quán vào được: 1 "chủ quán đứng quầy" người khối thô (chỉ máy mình) đứng sau quầy của quán gần nhất (≤ 30 studs),
+-- nhìn ra phía khách. Quán đã có người bày sẵn đứng ngay chỗ đó (Client/PhoBanHang, vd quán cà phê) thì nói trên đầu người đó,
+-- không dựng thêm; đang có chủ quán đưa hàng của đơn lấy hàng (Client/GiaoTanCua) đứng đó thì ẩn người của mình.
+-- Sửa 19/12 (anh báo bong bóng bị bảng chữ đè): vẽ bằng bong bóng chung Client/BongThoai (trên các bảng thường, tự né
+-- thông báo / nút đang hiện). Ở đây chỉ nhớ thêm "canNgoi" (câu trà đá tắt khi đứng dậy).
+local BongThoai = require(script.Parent:WaitForChild("BongThoai") :: ModuleScript) :: any
+type Bong = { b: any, canNgoi: boolean }
+local bongChu: Bong? = nil -- chủ quán / cô chủ trà đá
+local bongMinh: Bong? = nil -- người chơi
+local minhNoiLuc = 0 -- lúc mình vừa nói (câu chủ quán đáp lại chờ một nhịp cho đúng lượt)
+
+local function taoBong(ten: string, rong: number, nen: Color3): Bong
+	return { b = BongThoai.Tao(ten, rong, nen), canNgoi = false }
+end
+
+-- thời gian hiện câu: câu dài đọc lâu hơn (5–9 giây)
+local function giayDoc(chu: string): number
+	return BongThoai.GiayDoc(chu)
+end
+
+local function noi(b: Bong, dau: Instance, ten: string?, chu: string, giay: number, canNgoi: boolean)
+	b.canNgoi = canNgoi
+	BongThoai.Noi(b.b, dau, ten, chu, giay)
+end
+
+-- ---------- chủ quán đứng quầy (quán vào được) ----------
+local MAU_AO_QUAY = { Color3.fromRGB(230, 230, 225), Color3.fromRGB(70, 120, 190), Color3.fromRGB(200, 70, 70),
+	Color3.fromRGB(90, 160, 110), Color3.fromRGB(240, 200, 80), Color3.fromRGB(60, 60, 66) }
+local thuMucQuay = Instance.new("Folder")
+thuMucQuay.Name = "ChuQuanQuay"
+local quay: { diem: number, cho: Vector3?, moc: Part?, nguoi: Model? } = { diem = 0, cho = nil, moc = nil, nguoi = nil }
+local canhGiaoHang: { [Model]: boolean } = {} -- người của Client/GiaoTanCua (đơn lấy hàng) đang đứng ngoài workspace
+
+local function khoiQuay(cha: Instance, ten: string, co: Vector3, cf: CFrame, mau: Color3): Part
+	local p = Instance.new("Part")
+	p.Name = ten
+	p.Size = co
+	p.CFrame = cf
+	p.Color = mau
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+	p.CastShadow = false
+	p.Parent = cha
+	return p
+end
+
+-- người khối thô cùng kiểu PhoBanHang / GiaoTanCua (goc ở mặt sàn, nhìn theo −Z)
+local function taoNguoiQuay(goc: CFrame, diem: number): Model
+	local m = Instance.new("Model")
+	m.Name = "ChuQuan"
+	local ng = Random.new(diem * 7919)
+	local ao = MAU_AO_QUAY[ng:NextInteger(1, #MAU_AO_QUAY)]
+	local quan = Color3.fromRGB(50, 56, 70)
+	khoiQuay(m, "ChanTrai", Vector3.new(0.9, 2, 0.9), goc * CFrame.new(-0.5, 1, 0), quan)
+	khoiQuay(m, "ChanPhai", Vector3.new(0.9, 2, 0.9), goc * CFrame.new(0.5, 1, 0), quan)
+	khoiQuay(m, "Than", Vector3.new(2, 2, 1), goc * CFrame.new(0, 3, 0), ao)
+	khoiQuay(m, "TayTrai", Vector3.new(0.9, 2, 0.9), goc * CFrame.new(-1.45, 3, 0), ao)
+	-- tay phải đặt lên mặt quầy (mặt quầy cao 3,25 studs)
+	khoiQuay(m, "TayPhai", Vector3.new(0.9, 0.9, 2), goc * CFrame.new(1.45, 3.4, -0.6), ao)
+	khoiQuay(m, "Dau", Vector3.new(1.3, 1.3, 1.3), goc * CFrame.new(0, 4.65, 0), Color3.fromRGB(234, 190, 150))
+	khoiQuay(m, "Toc", Vector3.new(1.4, 0.5, 1.4), goc * CFrame.new(0, 5.4, 0.05), Color3.fromRGB(40, 32, 28))
+	return m
+end
+
+local function boQuay()
+	if quay.moc then
+		quay.moc:Destroy()
+	end
+	if quay.nguoi then
+		quay.nguoi:Destroy()
+	end
+	quay.diem, quay.cho, quay.moc, quay.nguoi = 0, nil, nil, nil
+end
+
+-- có người đưa hàng (GiaoTanCua) đứng ngay chỗ chủ quán đứng quầy không?
+local function coCanhGiaoHang(cho: Vector3): boolean
+	for m in canhGiaoHang do
+		if m.Parent then
+			local p = m:GetPivot().Position
+			if Vector2.new(p.X - cho.X, p.Z - cho.Z).Magnitude < 3 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function datQuay(d: { [string]: any })
+	boQuay()
+	local P = Vector3.new(d.x, d.y, d.z)
+	local nhin = Vector3.new(tonumber(d.lx) or 0, 0, tonumber(d.lz) or 0)
+	nhin = if nhin.Magnitude > 0.1 then nhin.Unit else Vector3.zero
+	local cho = P + nhin * 3.2 -- sau quầy (MauNoiThat NT.SAU_QUAY)
+	local moc = Instance.new("Part") -- mốc ẩn ngay trên đỉnh đầu, bong bóng gắn vào đây
+	moc.Name = "MocNoi"
+	moc.Size = Vector3.new(0.2, 0.2, 0.2)
+	moc.Transparency = 1
+	moc.Anchored = true
+	moc.CanCollide, moc.CanQuery, moc.CanTouch = false, false, false
+	moc.CFrame = CFrame.new(cho + Vector3.new(0, 5.4, 0))
+	moc.Parent = thuMucQuay
+	quay.diem, quay.cho, quay.moc = d.diem, cho, moc
+	if nhin ~= Vector3.zero then
+		quay.nguoi = taoNguoiQuay(CFrame.lookAt(cho, cho - nhin), d.diem)
+	end
+	if thuMucQuay.Parent == nil then
+		thuMucQuay.Parent = workspace
+	end
+end
+
+-- 5 lần / giây: chọn quán vào được gần nhất (đang ngồi ăn thì đúng quán đó), dựng / bỏ chủ quán đứng quầy
+local function capNhatQuay(p: Vector3)
+	local ngoi = nguoiChoi:GetAttribute("NgoiQuanAn")
+	local tot: { [string]: any }? = nil
+	local kcTot = 30
+	for _, d in diemAnMua do
+		if d.loai == "chao" then
+			if ngoi == d.diem then
+				tot = d
+				break
+			end
+			local kc = (Vector3.new(d.x, d.y, d.z) - p).Magnitude
+			if kc < kcTot and math.abs(d.y - p.Y) < 10 then
+				tot, kcTot = d, kc
+			end
+		end
+	end
+	if not tot then
+		if quay.diem ~= 0 then
+			boQuay()
+		end
+		return
+	end
+	if quay.diem ~= tot.diem then
+		datQuay(tot)
+	end
+	-- quán đã có người bày sẵn đứng ngay chỗ đó (Client/PhoBanHang, vd quán cà phê; dò lại liên tục vì người đó
+	-- có thể tải / dựng sau) → bong bóng trên đầu người đó, ẩn người của mình (tối đa 24 người, nhẹ)
+	local cho, moc = quay.cho, quay.moc
+	if not (cho and moc) then
+		return
+	end
+	local dauSan: BasePart? = nil
+	local tm = workspace:FindFirstChild("NguoiCuaHang")
+	if tm then
+		for _, n in tm:GetChildren() do
+			local dau = n:FindFirstChild("Dau")
+			if dau and dau:IsA("BasePart") and math.abs(dau.Position.Y - cho.Y - 4.65) < 1.5
+				and Vector2.new(dau.Position.X - cho.X, dau.Position.Z - cho.Z).Magnitude < 3.5 then
+				dauSan = dau
+				break
+			end
+		end
+	end
+	local viTriMoc = if dauSan then Vector3.new(dauSan.Position.X, cho.Y + 5.4, dauSan.Position.Z) else cho + Vector3.new(0, 5.4, 0)
+	if (moc.Position - viTriMoc).Magnitude > 0.05 then
+		moc.CFrame = CFrame.new(viTriMoc)
+	end
+	local ng = quay.nguoi
+	if ng then
+		ng.Parent = if dauSan or coCanhGiaoHang(cho) then nil else thuMucQuay
+	end
+end
+
+-- chủ quán nói (chào, mời ngồi, nhận món, mang ra…)
+local function noiChuQuan(chu: string)
+	local tre = minhNoiLuc + 1.2 - os.clock() -- mình vừa gọi món → chủ quán đáp sau một nhịp
+	if tre > 0 then
+		task.delay(tre, function()
+			minhNoiLuc = 0
+			noiChuQuan(chu)
+		end)
+		return
+	end
+	local moc = quay.moc
+	if moc and moc.Parent then
+		local b = bongChu or taoBong("BongThoaiChuQuan", 240, Color3.fromRGB(252, 252, 250))
+		bongChu = b
+		noi(b, moc, TEN_CHU_QUAN, chu, giayDoc(chu), false)
+	else
+		hienTinDon(chu, TEN_CHU_QUAN)
+	end
+end
+
+-- cô chủ quán trà đá nói: bong bóng trên đầu cô (quán gần mình nhất ≤ 30 studs)
+local function noiCoChuTra(chu: string)
+	local nv = nguoiChoi.Character
+	local hrp = nv and nv:FindFirstChild("HumanoidRootPart")
+	local tm = workspace:FindFirstChild("QuanTraDa")
+	local tot: BasePart? = nil
+	if hrp and hrp:IsA("BasePart") and tm then
+		local kcTot = 30
+		for _, q in tm:GetChildren() do
+			local ba = q:FindFirstChild("BaChuQuan")
+			local dau = ba and (ba:FindFirstChild("Mu") or ba:FindFirstChild("Dau"))
+			if dau and dau:IsA("BasePart") then
+				local kc = (dau.Position - hrp.Position).Magnitude
+				if kc < kcTot then
+					tot, kcTot = dau, kc
+				end
+			end
+		end
+	end
+	if tot then
+		local b = bongChu or taoBong("BongThoaiChuQuan", 240, Color3.fromRGB(252, 252, 250))
+		bongChu = b
+		noi(b, tot, "🍵 Cô chủ quán", chu, giayDoc(chu) + 1, true)
+	else
+		hienTinDon(chu)
+	end
+end
+
+-- mình gọi món: "Cho em một phở bò tái chín nhé!" trên đầu mình, rồi gửi ý định lên server
+local function goiMon(k: number)
+	R:FireServer("Goi", k)
+	local i = nguoiChoi:GetAttribute("NgoiQuanAn")
+	local td = if typeof(i) == "number" then N.THUC_DON[i] else nil
+	local mon = td and td[k]
+	local dau = nguoiChoi.Character and nguoiChoi.Character:FindFirstChild("Head")
+	if mon and dau then
+		local ten = string.gsub(tostring(mon.ten), "^%u", string.lower)
+		local b = bongMinh or taoBong("BongThoaiMinh", 200, Color3.fromRGB(222, 238, 255))
+		bongMinh = b
+		noi(b, dau, nil, "Cho em một " .. ten .. " nhé!", 3.5, false)
+		minhNoiLuc = os.clock()
+	end
+end
+
+-- tắt bong bóng câu trà đá khi mình đã đứng dậy (hết giờ / người nói biến mất: Client/BongThoai tự tắt)
+local function tatBong(dangNgoi: boolean)
+	for _, b in { bongChu, bongMinh } do
+		if b and b.canNgoi and not dangNgoi and BongThoai.DangHien(b.b) then
+			BongThoai.Tat(b.b)
+		end
+	end
+end
+
+local chaoLai: { [number]: number } = {} -- số điểm → lúc được chào lại (2 phút / quán)
+local function chaoKhiVao(p: Vector3)
+	if nguoiChoi:GetAttribute("NgoiQuanAn") or nguoiChoi:GetAttribute("NgoiQuan") then
+		return
+	end
+	for _, d in diemAnMua do
+		if d.loai == "chao" and (Vector3.new(d.x, d.y, d.z) - p).Magnitude < 7 and os.clock() >= (chaoLai[d.diem] or 0) then
+			chaoLai[d.diem] = os.clock() + 120
+			local ds = CauThoai.CHU_QUAN.MoiVao[d.kieu] or CauThoai.CHU_QUAN.MoiVao.TapHoa
+			noiChuQuan(CauThoai.Chon(ds)) -- sửa 18/12: bong bóng trên đầu chủ quán
+			return
+		end
+	end
+end
+
+-- bảng thực đơn khi ngồi quán ăn (dựng lại theo quán)
+local function dungBangQuanAn(i: number?)
+	local cu = ui.bangQuanAn
+	if cu then
+		cu:Destroy()
+		ui.bangQuanAn = nil
+	end
+	local td = if i then N.THUC_DON[i] else nil
+	if not td then
+		return
+	end
+	local f = Instance.new("Frame")
+	f.Name = "BangQuanAn"
+	f.AnchorPoint = Vector2.new(0.5, 1)
+	f.Position = UDim2.new(0.5, 0, 1, -16)
+	f.Size = UDim2.fromOffset(560, 64)
+	f.BackgroundTransparency = 1
+	f.Visible = false
+	f.Parent = nc.gui
+	local lo = Instance.new("UIListLayout")
+	lo.FillDirection = Enum.FillDirection.Horizontal
+	lo.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	lo.Padding = UDim.new(0, 8)
+	lo.SortOrder = Enum.SortOrder.LayoutOrder
+	lo.Parent = f
+	local phim = UserInputService.KeyboardEnabled
+	for k, mon in td do
+		local b = nut("Mon" .. k, string.format("%s %s%s\n%s · +%d⚡", mon.icon, mon.ten, if phim then " [" .. k .. "]" else "",
+			DonVi.DinhDangTien(mon.gia), mon.hoi), f, UDim2.fromOffset(140, 58), if mon.coc then Color3.fromRGB(170, 120, 30) else MAU.cam)
+		b.TextSize = 13
+		b.TextWrapped = true
+		b.LayoutOrder = k -- món theo thứ tự thực đơn, nút Đứng dậy cuối
+		b.Activated:Connect(function()
+			goiMon(k)
+		end)
+	end
+	local d = nut("DungDay", "⬆ Đứng dậy" .. (if phim then "\n[Space]" else ""), f, UDim2.fromOffset(82, 58), Color3.fromRGB(70, 74, 82))
+	d.TextSize = 13
+	d.LayoutOrder = 99
+	d.Activated:Connect(function()
+		R:FireServer("DungDay")
+		local hum = nguoiChoi.Character and nguoiChoi.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.Sit = false
+			hum.Jump = true
+		end
+	end)
+	-- màn hẹp: thu nhỏ cả bảng cho vừa (như bảng trà đá)
+	local co = Instance.new("UIScale")
+	co.Parent = f
+	local rong = #td * 148 + 90
+	local cam = workspace.CurrentCamera
+	co.Scale = math.clamp(((if cam then cam.ViewportSize.X else 1000) - 16) / rong, 0.5, 1)
+	ui.bangQuanAn = f
+end
+
+-- bát / cốc chủ quán mang ra: khối tạm trên bàn trước ghế đang ngồi (chỉ máy mình)
+local monTrenBan: Instance? = nil
+local function boMonTrenBan()
+	if monTrenBan then
+		monTrenBan:Destroy()
+		monTrenBan = nil
+	end
+end
+local function datMonLenBan(coc: boolean)
+	boMonTrenBan()
+	local hum = nguoiChoi.Character and nguoiChoi.Character:FindFirstChildOfClass("Humanoid")
+	local ghe = hum and hum.SeatPart
+	if not (ghe and ghe:IsA("Seat") and CollectionService:HasTag(ghe, "GheQuanAn")) then
+		return
+	end
+	local banCao = (ghe:GetAttribute("BanCao") :: number?) or 0.8
+	local banCach = (ghe:GetAttribute("BanCach") :: number?) or 2
+	-- mặt bàn: cao hơn mặt ghế banCao, phía trước ghế (LookVector của ghế nhìn vào bàn)
+	local goc = ghe.CFrame * CFrame.new(0, ghe.Size.Y / 2 + banCao, -(banCach - 0.6))
+	local m = Instance.new("Model")
+	m.Name = "MonTrenBan"
+	local function khoi(ten: string, kt: Vector3, cf: CFrame, mau: Color3, vl: Enum.Material, tron: boolean): BasePart
+		local p = Instance.new("Part")
+		p.Name = ten
+		if tron then
+			p.Shape = Enum.PartType.Cylinder
+		end
+		p.Size = kt
+		p.CFrame = cf
+		p.Color = mau
+		p.Material = vl
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+		p.CastShadow = false
+		p.Parent = m
+		return p
+	end
+	local dung = CFrame.Angles(0, 0, math.pi / 2) -- trụ Cylinder trục X → dựng đứng
+	if coc then
+		khoi("Coc", Vector3.new(0.75, 0.5, 0.5), goc * CFrame.new(0, 0.375, 0) * dung, Color3.fromRGB(235, 235, 230), Enum.Material.Glass, true).Transparency = 0.3
+		khoi("Nuoc", Vector3.new(0.55, 0.44, 0.44), goc * CFrame.new(0, 0.3, 0) * dung, Color3.fromRGB(170, 110, 60), Enum.Material.SmoothPlastic, true)
+	else
+		khoi("Bat", Vector3.new(0.4, 1.0, 1.0), goc * CFrame.new(0, 0.2, 0) * dung, Color3.fromRGB(245, 245, 240), Enum.Material.SmoothPlastic, true)
+		khoi("DoAn", Vector3.new(0.06, 0.86, 0.86), goc * CFrame.new(0, 0.38, 0) * dung, Color3.fromRGB(215, 160, 90), Enum.Material.SmoothPlastic, true)
+		khoi("Dua", Vector3.new(0.05, 0.05, 1.3), goc * CFrame.new(0.55, 0.42, 0) * CFrame.Angles(0, math.rad(20), 0), Color3.fromRGB(150, 100, 50), Enum.Material.Wood, false)
+	end
+	m.Parent = workspace
+	monTrenBan = m
+	-- ăn xong (GIAY_AN + 20 giây) thì dọn
+	task.delay(N.GIAY_AN + 20, function()
+		if monTrenBan == m then
+			boMonTrenBan()
+		end
+	end)
 end
 
 -- ===================== DÁNG CẦM CỐC / CỤNG LY (mọi máy cùng thấy, giống dáng bê hàng #98) =====================
@@ -606,6 +992,14 @@ function NangLuong.KhoiTao(c: NgCanh)
 	amCoc.Parent = c.gui
 	napDiem()
 	R:GetAttributeChangedSignal("DiemAnMua"):Connect(napDiem)
+	-- 5.6 Phần 4b: ngồi / đứng dậy ở quán ăn → dựng bảng thực đơn, dọn bát
+	nguoiChoi:GetAttributeChangedSignal("NgoiQuanAn"):Connect(function()
+		local i = nguoiChoi:GetAttribute("NgoiQuanAn")
+		dungBangQuanAn(if typeof(i) == "number" then i else nil)
+		if i == nil then
+			boMonTrenBan()
+		end
+	end)
 	capNhatThanh()
 	nguoiChoi:GetAttributeChangedSignal("NangLuong"):Connect(capNhatThanh)
 	-- dáng cầm cốc: nối lại bước Stepped khi có ai bắt đầu / thôi cầm cốc (chạy sau bộ hoạt ảnh của nhân vật)
@@ -629,11 +1023,28 @@ function NangLuong.KhoiTao(c: NgCanh)
 	end)
 	noiLaiCoc()
 
+	-- người đưa hàng của Client/GiaoTanCua (Model "CanhGiaoHang" ngay dưới workspace): đứng sau quầy thì ẩn chủ quán của mình
+	for _, m in workspace:GetChildren() do
+		if m.Name == "CanhGiaoHang" and m:IsA("Model") then
+			canhGiaoHang[m] = true
+		end
+	end
+	workspace.ChildAdded:Connect(function(m: Instance)
+		if m.Name == "CanhGiaoHang" and m:IsA("Model") then
+			canhGiaoHang[m] = true
+		end
+	end)
+	workspace.ChildRemoved:Connect(function(m: Instance)
+		if m:IsA("Model") then
+			canhGiaoHang[m] = nil
+		end
+	end)
+
 	R.OnClientEvent:Connect(function(loai: string, a: any, b: any)
 		if loai == "Nhac" then
 			nhac(tostring(a))
 		elseif loai == "TinDon" then
-			hienTinDon(tostring(a))
+			noiCoChuTra(tostring(a)) -- sửa 18/12: bong bóng trên đầu cô chủ quán trà đá
 		elseif loai == "CungLy" and typeof(a) == "table" then
 			cungLy(a)
 		elseif loai == "MoiCungLy" then
@@ -641,6 +1052,10 @@ function NangLuong.KhoiTao(c: NgCanh)
 			if ui.nutCung then
 				TweenService:Create(ui.nutCung, TweenInfo.new(0.3, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, 5, true), { BackgroundColor3 = Color3.fromRGB(255, 150, 60) }):Play()
 			end
+		elseif loai == "ChuQuan" then
+			noiChuQuan(tostring(a))
+		elseif loai == "MangMon" and typeof(a) == "table" then
+			datMonLenBan(a.coc == true)
 		elseif loai == "DaAn" and typeof(a) == "table" then
 			nhac(string.format("%s Ăn %s ngon quá · −%s · +%d⚡", a.icon, a.ten, DonVi.DinhDangTien(a.gia), a.hoi))
 		end
@@ -656,6 +1071,12 @@ function NangLuong.KhoiTao(c: NgCanh)
 			dung("KhanLanh")
 		elseif k == Enum.KeyCode.T then
 			dung("SamSet")
+		elseif nguoiChoi:GetAttribute("NgoiQuanAn") then
+			-- 5.6 Phần 4b: phím 1 / 2 / 3 gọi món
+			local so = if k == Enum.KeyCode.One then 1 elseif k == Enum.KeyCode.Two then 2 elseif k == Enum.KeyCode.Three then 3 else nil
+			if so then
+				goiMon(so)
+			end
 		elseif nguoiChoi:GetAttribute("NgoiQuan") then
 			if k == Enum.KeyCode.One then
 				R:FireServer("Uong", "TraDa")
@@ -684,9 +1105,15 @@ function NangLuong.KhoiTao(c: NgCanh)
 		local ghe = if q and hum and hum.SeatPart and hum.SeatPart:IsA("Seat") then hum.SeatPart :: Seat else nil
 		ui.bangNgoi.Visible = ghe ~= nil
 		camNgoi(ghe)
-		if ui.tinDon.Visible and (os.clock() > tinDonDen or not ghe) then
+		-- 5.6 Phần 4b: bảng thực đơn khi đang ngồi ghế quán ăn (camera giữ như đi bộ)
+		local ngoiAn = nguoiChoi:GetAttribute("NgoiQuanAn") ~= nil and hum ~= nil and hum.SeatPart ~= nil
+		if ui.bangQuanAn then
+			ui.bangQuanAn.Visible = ngoiAn
+		end
+		if ui.tinDon.Visible and (os.clock() > tinDonDen or (tinDonCanNgoi and not ghe)) then
 			ui.tinDon.Visible = false
 		end
+		tatBong(ghe ~= nil)
 		-- nút hành động gần (5 lần / giây)
 		tichHD += dt
 		if tichHD > 0.2 then
@@ -694,6 +1121,15 @@ function NangLuong.KhoiTao(c: NgCanh)
 			-- #129: gửi đề xuất vào nút hành động chung (ngồi trà / ăn 50, mua 45; HanhDong tự ghi [E] / [R])
 			local hd = timHanhDong()
 			hanhDong = hd
+			-- 5.6 Phần 4b: bước tới trước quầy quán vào được thì chủ quán chào
+			local nvC = nguoiChoi.Character
+			local hrpC = nvC and nvC:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrpC then
+				capNhatQuay(hrpC.Position) -- chủ quán đứng quầy của quán gần nhất (sửa 18/12)
+				if not c.dangLai() then
+					chaoKhiVao(hrpC.Position)
+				end
+			end
 			ui.nutHD.Visible = false
 			if hd then
 				HanhDong.Dat("NangLuong", hd.chu, if hd.kieu == "ghe" then Color3.fromRGB(150, 95, 45)

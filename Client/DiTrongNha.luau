@@ -12,10 +12,12 @@
 --   tường, trần, sàn tầng trên của nhà trọ che camera thì LÀM MỜ (LocalTransparencyModifier, chỉ máy mình).
 --   Khối đã mờ từ 25% trở lên thì camera mặc định của Roblox không kéo camera vào sát người nữa.
 --   (Không dùng DevCameraOcclusionMode = Invisicam vì máy người chơi không được đổi thuộc tính này.)
+-- 5.6 Phần 4: trong 40 quán vào được (sàn Tag "SanQuan") cũng làm mờ tường / trần quán che camera như nhà trọ.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
 
 local nguoiChoi = Players.LocalPlayer
 local DiTrongNha = {}
@@ -447,6 +449,10 @@ function DiTrongNha.KhoiTao(dangLai: () -> boolean)
 			thamSoNT.FilterDescendantsInstances = { nv }
 			local kq = workspace:Raycast(h.Position, Vector3.new(0, -8, 0), thamSoNT)
 			trong = kq ~= nil and kq.Instance:IsDescendantOf(nt)
+			-- 5.6 Phần 4: đứng trên sàn quán vào được (Tag "SanQuan") → làm mờ vỏ quán che camera như nhà trọ
+			if not trong and kq and CollectionService:HasTag(kq.Instance, "SanQuan") and kq.Instance.Parent then
+				trong, nt = true, kq.Instance.Parent
+			end
 		end
 		oNhaTro, nhaTro = trong, nt
 	end)

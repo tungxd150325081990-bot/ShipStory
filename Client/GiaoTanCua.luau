@@ -10,6 +10,7 @@
 --     trước cửa (như ngoài đời shipper gọi điện báo); gọi cửa xong khách nói câu cảm ơn rồi vào.
 --     Người khối thô, chỉ người chơi đó thấy; mô hình đẹp làm ở Giai đoạn 5.
 -- Chỉ hiển thị trên máy người chơi; hàng trên tay do server gắn (mọi người cùng thấy).
+-- Sửa 19/12 (#152): câu nói của chủ quán / khách hiện bằng bong bóng chung Client/BongThoai.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -218,30 +219,20 @@ local HinhHang = require(game:GetService("ReplicatedStorage"):WaitForChild("Shar
 local MAU_CHU_QUAN = Color3.fromRGB(232, 120, 20)
 local TAM_CHO_SAN = 200 -- studs ≈ 55 m: chủ quán ra đứng chờ khi shipper còn cách quán chừng này
 
+-- Sửa 19/12 (#152): lời chủ quán đưa hàng / khách nhận hàng dùng bong bóng chung Client/BongThoai (vẽ trên các bảng
+-- thường, tự né thông báo / nút đang hiện), không còn BillboardGui gắn vào người.
+local BongThoai = require(script.Parent:WaitForChild("BongThoai") :: ModuleScript) :: any
+local bongGiao: any = nil
 local function noiCau(m: Model, cau: string)
 	local dau = m:FindFirstChild("Dau") :: BasePart?
 	if not dau then
 		return
 	end
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(220, 46)
-	bb.StudsOffset = Vector3.new(0, 2.2, 0)
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 80
-	bb.Parent = dau
-	local t = Instance.new("TextLabel")
-	t.Size = UDim2.fromScale(1, 1)
-	t.BackgroundColor3 = Color3.new(1, 1, 1)
-	t.BackgroundTransparency = 0.05
-	t.TextColor3 = Color3.fromRGB(30, 32, 38)
-	t.Font = Enum.Font.GothamBold
-	t.TextSize = 15
-	t.TextWrapped = true
-	t.Text = cau
-	t.Parent = bb
-	local bo = Instance.new("UICorner")
-	bo.CornerRadius = UDim.new(0, 12)
-	bo.Parent = t
+	if not bongGiao then
+		bongGiao = BongThoai.Tao("BongThoaiGiaoHang", 220)
+		bongGiao.xa = 80
+	end
+	BongThoai.Noi(bongGiao, dau, nil, cau, 0) -- tắt khi người đó đi vào (khối người bị xoá)
 end
 
 -- người khối thô; maLoaiHop ~= nil: 2 tay ôm hộp hàng trước ngực (chủ quán chờ shipper)
