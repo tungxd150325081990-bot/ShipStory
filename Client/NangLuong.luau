@@ -989,6 +989,10 @@ function NangLuong.KhoiTao(c: NgCanh)
 	amCoc.Name = "CungLy"
 	amCoc.SoundId = "rbxassetid://9114619050" -- Glass Tinks (Pro Sound Effects, dùng tự do trên Roblox)
 	amCoc.Volume = 0.8
+	local okNhom, Nhom = pcall(require, script.Parent:WaitForChild("AmThanhNhom")) -- 5.7 (#155): tiếng cụng ly thuộc nhóm "Phố"
+	if okNhom then
+		(Nhom :: any).Gan(amCoc, "Pho")
+	end
 	amCoc.Parent = c.gui
 	napDiem()
 	R:GetAttributeChangedSignal("DiemAnMua"):Connect(napDiem)

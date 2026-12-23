@@ -72,6 +72,9 @@ export type HoSo = {
 		GocNhin: string, -- "TuDong" / "Gan" / "Xa"
 		TuDoiGocNgo: boolean, -- #83: tự hạ camera khi vào ngõ
 		HieuUng: string, -- "TuDong" / "Thap" / "Vua" / "Cao" (TuDong: điện thoại → Thap, máy khác → Vua)
+		AmXe: number, -- 5.7 (#155): âm lượng % tiếng xe & còi (100 / 75 / 50 / 25 / 0)
+		AmPho: number, -- 5.7: tiếng phố, mưa, rao
+		AmGiong: number, -- 5.7: giọng đọc & chuông app
 	},
 	Xe: { [string]: XeBanGhi }, -- theo mã xe
 	XeDangDung: string,
@@ -132,7 +135,7 @@ local MAU_HO_SO: HoSo = {
 	BangLai = { A1 = false, A = false },
 	TongKm = 0,
 	SoDonDaGiao = 0,
-	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", TuDoiGocNgo = true, HieuUng = "TuDong" }, -- HieuUng "TuDong": sửa 13/12 (🟠8 mới), client tự chọn Thấp (điện thoại) / Vừa
+	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", TuDoiGocNgo = true, HieuUng = "TuDong", AmXe = 100, AmPho = 100, AmGiong = 100 }, -- HieuUng "TuDong": sửa 13/12 (🟠8 mới), client tự chọn Thấp (điện thoại) / Vừa
 	Xe = {},
 	XeDangDung = "",
 	SoTay = { HuyHieu = {}, DiemChamChi = 0, NhiemVu = {}, NgoCut = {}, MonDaGiao = {}, ThongKe = {} },
@@ -164,6 +167,9 @@ local CAI_DAT_HOP_LE: { [string]: { any } } = {
 	GocNhin = { "TuDong", "Gan", "Xa" },
 	TuDoiGocNgo = { true, false }, -- #83: tự đổi sang góc ngõ (tắt được trong Cài đặt, 6.2)
 	HieuUng = { "TuDong", "Thap", "Vua", "Cao" }, -- "TuDong" thêm 13/12 (🟠8 mới)
+	AmXe = { 100, 75, 50, 25, 0 }, -- 5.7 (#155): 3 mức âm lượng (Shared/AmThanhChung.MUC_AM_LUONG)
+	AmPho = { 100, 75, 50, 25, 0 },
+	AmGiong = { 100, 75, 50, 25, 0 },
 }
 
 local kho = ProfileStore.New(TEN_KHO, MAU_HO_SO)

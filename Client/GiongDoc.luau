@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MaTaiNguyen = require(Shared:WaitForChild("MaTaiNguyen") :: ModuleScript) :: any
 local Doan = require(Shared:WaitForChild("GiongDocDoan") :: ModuleScript) :: any
+local AmThanhNhom = require(script.Parent:WaitForChild("AmThanhNhom") :: ModuleScript) :: any -- 5.7 (#155): âm lượng "Giọng đọc"
 
 local GiongDoc = {}
 GiongDoc.bat = true
@@ -28,6 +29,7 @@ ting.Name = "GiongDoc_Ting"
 ting.SoundId = "rbxasset://sounds/electronicpingshort.wav" -- âm có sẵn của Roblox
 ting.PlaybackSpeed = 1.35
 ting.Volume = 0.45
+AmThanhNhom.Gan(ting, "Giong")
 ting.Parent = SoundService
 
 local function taoLoa(ten: string, id: any): Sound?
@@ -39,6 +41,7 @@ local function taoLoa(ten: string, id: any): Sound?
 	s.SoundId = "rbxassetid://" .. id
 	s.Volume = 1
 	s.PlaybackRegionsEnabled = true -- chỉ phát đúng đoạn của mẩu đang đọc
+	AmThanhNhom.Gan(s, "Giong")
 	s.Parent = SoundService
 	return s
 end

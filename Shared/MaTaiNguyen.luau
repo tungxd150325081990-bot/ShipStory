@@ -18,6 +18,16 @@ MaTaiNguyen.GIONG_DOC = {
 	cheo_phai = 97423726022470, -- Giong_cheo_phai.ogg: "Rẽ nhẹ sang phải vào …"
 } :: { [string]: number }
 
+-- Âm thanh phố phường (bước 5.7, #155), tải lên 19/12 bằng Open Cloud. Vị trí từng mẩu ở Shared/AmThanhChung.
+--   dai: giọng Đài Giao thông Phố (giọng máy Piper như GIONG_DOC, ghi công Credits) — CongCu/GiongDoc/tao_dai_rao.py
+--   rao: 7 câu rao hàng rong (giọng máy) — cùng công cụ
+--   xeApp: tiếng máy xe + chuông app, tự tổng hợp bằng công thức — CongCu/GiongDoc/tao_am_xe_app.py
+MaTaiNguyen.AM_THANH = {
+	dai = 131026388723439, -- Giong_dai.ogg (146 giây, 154 mẩu)
+	rao = 99833789868525, -- Giong_rao.ogg (15 giây, 7 câu)
+	xeApp = 127844947032135, -- AmXeApp.ogg (15 giây, 8 âm)
+} :: { [string]: number }
+
 -- Bản đồ lớn trong app Ship Phố: 4 ô ảnh vẽ sẵn (#42), thứ tự trái trên, phải trên, trái dưới, phải dưới.
 -- Để trống thì app tự vẽ bản đồ bằng nét (đã đủ dùng; ảnh chỉ để đẹp và nhẹ hơn trên điện thoại).
 MaTaiNguyen.BAN_DO_O = {} :: { number }

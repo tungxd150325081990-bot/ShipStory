@@ -862,9 +862,14 @@ local function capNhatHangTay(player: Player, s: TrangThai)
 	local co = hop.Size
 	-- hộp trước ngực, nằm giữa 2 bàn tay đang đưa ra đỡ (R6 thân to hơn nên nâng lên một chút)
 	local cao = if than.Name == "UpperTorso" then -0.2 else 0.1
-	hop.CFrame = than.CFrame * CFrame.new(0, cao, -(than.Size.Z / 2 + co.Z / 2 + 0.5))
-	local han = Instance.new("WeldConstraint")
+	local lech = CFrame.new(0, cao, -(than.Size.Z / 2 + co.Z / 2 + 0.5))
+	hop.CFrame = than.CFrame * lech
+	-- Sửa 23/12 (anh: "nhận hàng rồi mà tay không cầm gì"): dùng Weld có C0 cố định thay WeldConstraint. WeldConstraint
+	-- mỗi máy tự đo độ lệch lúc nối, mà máy người chơi (chủ vật lý nhân vật) thấy thân ở chỗ khác server (trễ mạng / vừa
+	-- dịch chuyển) → hộp bị hàn lệch xa hàng trăm studs, tay không. Weld gửi C0 qua mạng nên máy nào cũng đúng chỗ.
+	local han = Instance.new("Weld")
 	han.Part0, han.Part1 = than, hop
+	han.C0 = lech
 	han.Parent = hop
 	hop.Parent = nv
 	nv:SetAttribute("BeHangRong", co.X) -- #105: mỗi máy khép 2 tay theo bề ngang món (cốc nhỏ thì tay khép sát)

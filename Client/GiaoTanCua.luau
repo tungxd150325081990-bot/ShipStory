@@ -557,7 +557,10 @@ local function capNhat()
 	if vongDich ~= diem or (not vongCoMat and kc < 120) then
 		datVong(diem, if laQuan then MAU_QUAN else MAU_NHA, yTang)
 	end
-	datNhanPhong(if yTang and d.phongNha then string.format("🚪 P.%s · Tầng %d", d.phongNha, d.tangNha or 0) else nil)
+	-- 23/12 (anh: "sao lại không thấy chỗ lấy đồ ship đâu"): đỗ xe xa cửa (~21 m) hoặc vòng nằm trong quán sau quầy
+	-- thì nhìn từ ngoài đường không thấy vòng → nhãn nổi trên vòng (luôn hiện, xuyên tường) khi còn cách > 12 studs
+	local nhanXa = if kc > 12 then (if laQuan then "📦 Lấy hàng ở đây" else "🏠 Giao hàng ở đây") else nil
+	datNhanPhong(if yTang and d.phongNha then string.format("🚪 P.%s · Tầng %d", d.phongNha, d.tangNha or 0) else nhanXa)
 	-- còn ở dưới tầng mình cần lên (chưa leo tới) → vòng xanh ở chân cầu thang
 	local duoiTang = yTang ~= nil and h ~= nil and h.Position.Y - yTang < TANG_TU
 	-- chỉ hiện khi còn ở dưới đất (đã lên cầu thang rồi thì cứ leo tiếp, không chỉ ngược xuống)

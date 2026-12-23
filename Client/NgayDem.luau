@@ -20,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any
+local AmThanhNhom = require(script.Parent:WaitForChild("AmThanhNhom") :: ModuleScript) :: any -- 5.7 (#155): tiếng mưa thuộc nhóm "Phố"
 
 local nguoiChoi = Players.LocalPlayer
 local NgayDem = {}
@@ -190,6 +191,7 @@ local function taoMua()
 	s.Looped = true
 	s.Volume = 0
 	s.SoundId = TIENG_MUA[1]
+	AmThanhNhom.Gan(s, "Pho")
 	s.Parent = SoundService
 	local loc = Instance.new("EqualizerSoundEffect") -- đứng dưới mái: tiếng mưa bị chắn, nghe trầm hơn
 	loc.Name = "ChanMai"

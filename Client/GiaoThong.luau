@@ -16,6 +16,9 @@
 -- 4) Nhãn nhỏ trên đồng hồ tốc độ khi đang trong đoạn tắc: "🔴 Tắc · tối đa 16 km/h · 🚚 Xe tải đỗ bốc hàng".
 -- 5) 4.3 (#126): sự cố giao thông — xe NPC không vào phố bị chặn, lách qua xe chết máy / sạp chợ (ô tô đứng chờ),
 --    xe đạp lội chỗ ngập chậm thêm 20%; "📻 Đài Giao thông Phố" báo sự cố mới bằng 1 dòng chữ.
+-- 6) 5.7 (#155): Đài có GIỌNG ĐỌC (giọng máy, Client/AmThanhNhom.DocDai): bản tin mới mở bằng nhạc hiệu + lời chào, đọc tin
+--    sự cố có tên phố, kết bằng 1 câu chúc; thêm tin "trời đang mưa" / "vào giờ cao điểm" lúc vừa bắt đầu. Âm còi NPC, tiếng
+--    dòng xe, lội nước vào nhóm âm lượng (Cài đặt).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -35,6 +38,9 @@ local DenTinHieu = require(Shared:WaitForChild("DenTinHieu") :: ModuleScript) ::
 local DiemKhu1 = require(Shared:WaitForChild("DiemKhu1") :: ModuleScript) :: any
 local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any
 local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.1: câu Đài Giao thông Phố
+local AmThanhChung = require(Shared:WaitForChild("AmThanhChung") :: ModuleScript) :: any -- 5.7 (#155): mẩu giọng Đài
+local GiongDocDoan = require(Shared:WaitForChild("GiongDocDoan") :: ModuleScript) :: any -- 5.7: số thứ tự tên phố có giọng
+local AmThanhNhom = require(script.Parent:WaitForChild("AmThanhNhom") :: ModuleScript) :: any -- 5.7: nhóm âm lượng + giọng Đài
 
 local nguoiChoi = Players.LocalPlayer
 local GiaoThong = {}
@@ -437,6 +443,7 @@ local function taoXe(so: number, kieu: string): Xe
 	x.coi.Volume = if laOto then 0.7 else 0.55
 	x.coi.RollOffMinDistance = 8
 	x.coi.RollOffMaxDistance = 120
+	AmThanhNhom.Gan(x.coi, "Pho") -- 5.7: còi xe NPC thuộc tiếng phố
 	x.coi.Parent = x.phan[1]
 	return x
 end
@@ -1472,6 +1479,7 @@ local function taoTiengDong()
 	s.Looped = true
 	s.Volume = 0
 	s.SoundId = AM_DONG_XE[1]
+	AmThanhNhom.Gan(s, "Pho") -- 5.7
 	s.Parent = game:GetService("SoundService")
 	tiengDong = s
 	task.spawn(function()
@@ -1620,7 +1628,11 @@ end
 -- ô tô chết máy / ba gác / thủng lốp: chỉ báo khi ở gần (~200 m); ngập: gộp tên các phố ngập vào 1 câu.
 local CAU_DAI: { [string]: string } = CauThoai.DAI.SuCo -- 5.1: sửa câu ở Shared/CauThoai (thêm/bớt khóa = đổi loại Đài báo)
 local daBao: { [string]: boolean } = {}
-local hangDoi: { string } = {}
+-- 5.7 (#155): mỗi tin = chữ hiện + các mẩu giọng (tên trong AmThanhChung.DAI hoặc số = tên phố); giong nil = chỉ hiện chữ
+type TinDai = { chu: string, giong: { any }? }
+local hangDoi: { TinDai } = {}
+local banTinCuoi = -math.huge -- os.clock() lúc bản tin trước kết thúc
+local daMua, daCaoDiem = false, false
 local khungDai: Frame? = nil
 local chuDai: TextLabel? = nil
 local daiDangChay = false
@@ -1664,23 +1676,75 @@ local function taoDai(gui: ScreenGui)
 	khungDai, chuDai = f, t
 end
 
+-- giọng tin sự cố: "<phần trước>" + tên phố + "<phần sau>"; có tên phố chưa có giọng thì chỉ hiện chữ
+local function giongSuCo(loai: string, cacTen: { string }): { any }?
+	if not AmThanhChung.DAI[loai .. "_Truoc"] then
+		return nil
+	end
+	local mau: { any } = { loai .. "_Truoc" }
+	for _, ten in cacTen do
+		local i = GiongDocDoan.TEN_PHO[ten]
+		if not i then
+			return nil
+		end
+		table.insert(mau, i)
+	end
+	table.insert(mau, loai .. "_Sau")
+	return mau
+end
+
+local function hienDai(chu: string, giay: number)
+	if khungDai and chuDai then
+		chuDai.Text = "📻 <b>Đài Giao thông Phố:</b> " .. chu
+		khungDai.Visible = true
+		task.wait(giay)
+		khungDai.Visible = false
+		task.wait(0.4)
+	else
+		task.wait(giay)
+	end
+end
+
+-- đọc 1 câu chọn ngẫu nhiên trong nhóm CauThoai.DAI[nhom] (mẩu giọng tên nhom..số, vd "MoDau2"), có thể kèm mẩu đứng trước
+local function docCau(nhom: string, truoc: string?)
+	local ds = CauThoai.DAI[nhom]
+	if not ds or #ds == 0 then
+		return
+	end
+	local k = math.random(1, #ds)
+	local mau: { any } = if truoc then { truoc, nhom .. k } else { nhom .. k }
+	AmThanhNhom.DocDai(mau)
+	hienDai(ds[k], math.max(4, AmThanhNhom.ThoiGianDai(mau) + 0.3))
+end
+
 local function chayDai()
 	if daiDangChay then
 		return
 	end
 	daiDangChay = true
 	task.spawn(function()
-		while #hangDoi > 0 do
-			local cau = table.remove(hangDoi, 1) :: string
-			if khungDai and chuDai then
-				chuDai.Text = "📻 <b>Đài Giao thông Phố:</b> " .. cau
-				khungDai.Visible = true
-				task.wait(6.5)
-				khungDai.Visible = false
-				task.wait(0.4)
-			end
+		-- bản tin mới (cách bản trước ≥ 2 phút): nhạc hiệu + lời chào ở đầu, câu chúc ở cuối
+		local moDau = os.clock() - banTinCuoi >= AmThanhChung.DAI_CAU_HINH.cachBanTin
+		if moDau then
+			docCau("MoDau", "NhacHieu")
 		end
+		while #hangDoi > 0 do
+			local tin = table.remove(hangDoi, 1) :: TinDai
+			local giay = 6.5
+			if tin.giong then
+				AmThanhNhom.DocDai(tin.giong)
+				giay = math.max(giay, AmThanhNhom.ThoiGianDai(tin.giong) + 0.5)
+			end
+			hienDai(tin.chu, giay)
+		end
+		if moDau then
+			docCau("KetThuc")
+		end
+		banTinCuoi = os.clock()
 		daiDangChay = false
+		if #hangDoi > 0 then
+			chayDai() -- có tin mới đến trong lúc đang đọc câu kết
+		end
 	end)
 end
 
@@ -1690,6 +1754,19 @@ local function kiemTraDai()
 	local toi = if hrp and hrp:IsA("BasePart") then Vector2.new(hrp.Position.X, hrp.Position.Z) else nil
 	local conCo: { [string]: boolean } = {}
 	local ngapMoi: { string } = {}
+	-- 5.7 (#155): tin trời mưa / giờ cao điểm, báo 1 lần lúc vừa bắt đầu (vào game giữa lúc đang mưa thì không báo)
+	local mua = DongHo.DangMua()
+	local _, tenGio = DongHo.HeSoThoiDiem(nil, mua)
+	local caoDiem = string.find(tenGio, "Cao điểm", 1, true) ~= nil
+	if not lanDauDai then
+		if mua and not daMua and CauThoai.DAI.TroiMua then
+			table.insert(hangDoi, { chu = CauThoai.DAI.TroiMua[1], giong = { "TroiMua1" } })
+		end
+		if caoDiem and not daCaoDiem and CauThoai.DAI.GioCaoDiem then
+			table.insert(hangDoi, { chu = CauThoai.DAI.GioCaoDiem[1], giong = { "GioCaoDiem1" } })
+		end
+	end
+	daMua, daCaoDiem = mua, caoDiem
 	for _, n in TacDuong.DiemNghen() do
 		local mau = CAU_DAI[n.loai]
 		if mau then
@@ -1703,7 +1780,7 @@ local function kiemTraDai()
 						table.insert(ngapMoi, n.ten)
 					end
 				elseif lon or (not lanDauDai and toi and (Vector2.new(n.x, n.z) - toi).Magnitude < 700) then
-					table.insert(hangDoi, string.format(mau, n.ten))
+					table.insert(hangDoi, { chu = string.format(mau, n.ten), giong = giongSuCo(n.loai, { n.ten }) })
 				end
 			end
 		end
@@ -1713,7 +1790,7 @@ local function kiemTraDai()
 		for k = 1, math.min(3, #ngapMoi) do
 			ds[k] = ngapMoi[k]
 		end
-		table.insert(hangDoi, string.format(CAU_DAI.Ngap, table.concat(ds, ", ") .. (if #ngapMoi > 3 then "…" else "")))
+		table.insert(hangDoi, { chu = string.format(CAU_DAI.Ngap, table.concat(ds, ", ") .. (if #ngapMoi > 3 then "…" else "")), giong = giongSuCo("Ngap", ds) })
 	end
 	-- sự cố đã hết thì quên đi (xảy ra lại chỗ cũ vẫn báo)
 	for khoa in daBao do
@@ -2434,6 +2511,7 @@ function GiaoThong.KhoiTao(c: NgCanh)
 		am.SoundId = AM_LOI_NUOC
 		am.Looped = true
 		am.Volume = 0
+		AmThanhNhom.Gan(am, "Xe") -- 5.7: tiếng xe mình lội nước
 		am.Parent = game:GetService("SoundService")
 		loiNuoc = am
 	end

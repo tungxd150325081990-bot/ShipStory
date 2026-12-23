@@ -1007,7 +1007,8 @@ local function taoTabCaiDat(trangGoc: Frame)
 	for i, noiDung in {
 		"🛵 <b>ShipStory</b> — trò chơi hư cấu, tên quán và nhân vật là tưởng tượng.",
 		"🗺️ Dữ liệu bản đồ © OpenStreetMap contributors (giấy phép ODbL).",
-		"🗣️ Giọng đọc chỉ đường: Piper TTS, mô hình vi_VN-vais1000-medium (dữ liệu VAIS-1000, giấy phép CC BY 4.0).",
+		"🗣️ Giọng đọc chỉ đường, Đài Giao thông Phố và tiếng rao: Piper TTS, mô hình vi_VN-vais1000-medium (dữ liệu VAIS-1000, giấy phép CC BY 4.0).",
+		"🔊 Âm thanh hiệu ứng: Pro Sound Effects (thư viện âm thanh của Roblox).", -- 5.7 (#155)
 	} do
 		local the = Instance.new("Frame")
 		the.Name = "Muc" .. i
@@ -1039,7 +1040,19 @@ local function taoTabCaiDat(trangGoc: Frame)
 		local k = table.find(thuTu, if typeof(v) == "string" then v else "TuDong") or 1
 		guiCaiDat("HieuUng", thuTu[k % #thuTu + 1])
 	end)
-	local xemGt = dong(9, "ℹ️ Giới thiệu / Ghi công", function()
+	-- 5.7 (#155): 3 mức âm lượng, bấm để đổi 100% → 75% → 50% → 25% → Tắt (server kiểm tra rồi lưu vào hồ sơ)
+	local AmThanhChung = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("AmThanhChung") :: ModuleScript) :: any
+	ui.cdAm = {}
+	for i, tenNhom in { "Xe", "Pho", "Giong" } do
+		local info = AmThanhChung.NHOM[tenNhom]
+		ui.cdAm[info.caiDat] = dong(9 + i, info.nhan, function()
+			local muc = AmThanhChung.MUC_AM_LUONG
+			local v = nguoiChoi:GetAttribute("CaiDat_" .. info.caiDat)
+			local k = table.find(muc, if typeof(v) == "number" then v else 100) or 1
+			guiCaiDat(info.caiDat, muc[k % #muc + 1])
+		end)
+	end
+	local xemGt = dong(13, "ℹ️ Giới thiệu / Ghi công", function()
 		trang.Visible = false
 		gt.Visible = true
 		cuonGt.CanvasPosition = Vector2.zero
@@ -1061,6 +1074,14 @@ local function capNhatCaiDat()
 	local hu = nguoiChoi:GetAttribute("CaiDat_HieuUng")
 	ui.cdHieuUng.Text = (({ Thap = "Thấp", Vua = "Vừa", Cao = "Cao" } :: { [string]: string })[if typeof(hu) == "string" then hu else ""])
 		or (if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then "Tự động · Thấp" else "Tự động · Vừa")
+	if ui.cdAm then -- 5.7 (#155): mức âm lượng
+		for ten, b in ui.cdAm :: { [string]: TextButton } do
+			local v = nguoiChoi:GetAttribute("CaiDat_" .. ten)
+			local muc = if typeof(v) == "number" then v else 100
+			b.Text = if muc <= 0 then "Tắt" else (muc .. "%")
+			b.BackgroundColor3 = if muc <= 0 then MAU.nen else Color3.fromRGB(40, 150, 90)
+		end
+	end
 	local coBang = nguoiChoi:GetAttribute("BangA1") == true
 	ui.cdBang.Text = if coBang then "✅ Đã có" else "Chưa có"
 	ui.cdBang.BackgroundColor3 = if coBang then Color3.fromRGB(40, 150, 90) else MAU.nen
