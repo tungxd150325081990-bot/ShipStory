@@ -85,6 +85,7 @@ export type HoSo = {
 		NgoCut: { [string]: boolean }, -- mã ngõ cụt đã biết (đánh dấu vĩnh viễn, #41)
 		MonDaGiao: { [string]: number }, -- mã món → số lần đã giao
 		ThongKe: { [string]: number }, -- "BiBom", "CuuDon", "BiPhat"...
+		CheckIn: { [string]: number }, -- 5.9 (CheckInService ghi): mã chỗ chụp ảnh → os.time() lần đầu
 	},
 	DongHo: {
 		TgChoi: number, -- tổng giây chơi online (đồng hồ cá nhân, chỉ chạy khi online)
@@ -138,7 +139,7 @@ local MAU_HO_SO: HoSo = {
 	CaiDat = { GaGioiHan = true, TiengVuot = true, BenTay = "Trai", GocNhin = "TuDong", TuDoiGocNgo = true, HieuUng = "TuDong", AmXe = 100, AmPho = 100, AmGiong = 100 }, -- HieuUng "TuDong": sửa 13/12 (🟠8 mới), client tự chọn Thấp (điện thoại) / Vừa
 	Xe = {},
 	XeDangDung = "",
-	SoTay = { HuyHieu = {}, DiemChamChi = 0, NhiemVu = {}, NgoCut = {}, MonDaGiao = {}, ThongKe = {} },
+	SoTay = { HuyHieu = {}, DiemChamChi = 0, NhiemVu = {}, NgoCut = {}, MonDaGiao = {}, ThongKe = {}, CheckIn = {} },
 	DongHo = { TgChoi = 0, MocTro = KY_TRO_GIAY },
 	GiaoDichRobux = {},
 	LanVaoCuoi = 0,

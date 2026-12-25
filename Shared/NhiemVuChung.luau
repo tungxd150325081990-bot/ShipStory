@@ -146,6 +146,8 @@ M.HUY_HIEU = {
 		lay = function(s: SoLieu): number return s.soDacSan end },
 	{ ma = "VanNang", ten = "Shipper vạn năng", icon = "🌟", moTa = "Mở đủ 40 trang Sổ tay (giao đủ 40 món)", nguon = "", can = 0,
 		lay = function(s: SoLieu): number return s.soTrang end },
+	{ ma = "CheckInHaNoi", ten = "Check-in Hà Nội", icon = "📸", moTa = "Chụp ảnh đủ 3 chỗ: Hồ Gươm, Hàng Mã, gầm cầu Phùng Hưng",
+		nguon = "CheckIn", can = 1, lay = nil }, -- 5.9: CheckInService trao
 } :: { HuyHieu }
 
 -- ===================== SỔ TAY: 40 TRANG = 40 MÓN =====================

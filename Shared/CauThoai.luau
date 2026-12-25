@@ -382,6 +382,16 @@ M.HANG_RONG = {
 		"Nước mía mát lạnh đây, khỏi phải xuống xe đâu em!", -- mới 5.8
 		"Kẹt xe thì cứ thong thả, uống cốc nước mía đã em!", -- mới 5.8
 	},
+	-- vừa bấm mua: người bán mang cốc tới (sửa 25/12, #158)
+	TacCoNgay = {
+		"Có ngay đây em, đứng yên chị mang tới!", -- mới 5.8
+		"Chờ chị một tí, chị mang ra tận xe cho!", -- mới 5.8
+	},
+	-- chưa kịp đưa thì xe đã đi mất (chưa trừ tiền)
+	TacHut = {
+		"Ơ, thông đường rồi à? Thôi lần sau nhé em!", -- mới 5.8
+		"Đi rồi à em? Chị giữ cốc này cho lần sau vậy!", -- mới 5.8
+	},
 	TacCamOn = {
 		"Của em đây, cầm chắc tay nhé!", -- mới 5.8
 		"Uống cho mát rồi từ từ mà đi em nhé!", -- mới 5.8

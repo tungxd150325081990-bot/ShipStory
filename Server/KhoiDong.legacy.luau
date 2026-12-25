@@ -81,6 +81,9 @@ NgayDauService.BatDau()
 -- Bật SAU NgayDauService: bọc móc OrderService.KhiBomAn (NangLuong) và XeService.KhiDungXe (DoShipperService) đã gắn sẵn.
 local NhiemVuService = require(ServerModules:WaitForChild("NhiemVuService"))
 NhiemVuService.BatDau()
+-- Bước 5.9: 3 chỗ chụp ảnh check-in (Hồ Gươm, Hàng Mã, gầm cầu Phùng Hưng) + huy hiệu "Check-in Hà Nội"
+local CheckInService = require(ServerModules:WaitForChild("CheckInService"))
+CheckInService.BatDau()
 local NhiemVuChung = require(Shared:WaitForChild("NhiemVuChung"))
 -- Bước 5.5: mô hình hàng dựng bằng Part (25 dùng chung + 4 riêng) cho 40 món + icon 3D (không có BatDau: chỉ là thư viện)
 local HinhHang = require(Shared:WaitForChild("HinhHang"))

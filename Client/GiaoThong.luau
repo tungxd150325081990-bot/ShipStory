@@ -48,6 +48,8 @@ local nguoiChoi = Players.LocalPlayer
 local GiaoThong = {}
 -- 5.8 Phần 2 (#157): vị trí người đang sang đường ở vạch (Client/NguoiDiDuong ghi mỗi khung hình) → xe NPC dừng nhường
 GiaoThong.NguoiQuaDuong = {} :: { Vector2 }
+-- sửa 25/12 (#158): người bán nước mía đang xuống lòng đường mang cốc cho khách (Client/HangRong ghi) → xe NPC dừng, xe máy né sang bên
+GiaoThong.NguoiBan = {} :: { Vector2 }
 -- 5.8 Phần 3: chỗ hàng rong đang đứng trên vỉa hè, Client/HangRong ghi, Client/NguoiDiDuong đọc để đi vòng (trong = hướng vào phía nhà)
 GiaoThong.HangRong = {} :: { { p: Vector2, r: number, trong: Vector2 } }
 
@@ -846,11 +848,13 @@ local function chayXe(dt: number)
 				end
 			end
 			-- 5.8: có người đang qua vạch ngay phía trước thì dừng nhường
-			if #GiaoThong.NguoiQuaDuong > 0 then
+			local soQua = #GiaoThong.NguoiQuaDuong
+			if soQua + #GiaoThong.NguoiBan > 0 then
 				local pX, hX = diemTai(x.doan, x.s)
 				hX *= x.h
 				local phX = Vector2.new(-hX.Y, hX.X)
-				for _, ngq in GiaoThong.NguoiQuaDuong do
+				for iq = 1, soQua + #GiaoThong.NguoiBan do
+					local ngq = if iq <= soQua then GiaoThong.NguoiQuaDuong[iq] else GiaoThong.NguoiBan[iq - soQua]
 					local rel = ngq - (pX + phX * lat)
 					local truocX = rel:Dot(hX) - x.dai / 2
 					if truocX > -1 and truocX < 30 and math.abs(rel:Dot(phX)) < x.rong / 2 + 2.2 and truocX - 2 < khe then
@@ -954,10 +958,17 @@ local function chayXe(dt: number)
 				end
 			end
 			-- xe mình đi sát thì xe máy NPC nhích sang bên
-			if toi and not x.laOto and not daLach then
+			local ne: Vector2? = toi
+			for _, nb in GiaoThong.NguoiBan do -- sửa 25/12 (#158): né cả người bán nước mía đang đi giữa dòng xe
 				local vt = p2 + phai * (x.ngang + x.lechNgang)
-				local kc = (toi - vt).Magnitude
-				local dich = if kc < 3 then (if (toi - vt):Dot(phai) > 0 then -2.2 else 2.2) else 0
+				if not ne or (nb - vt).Magnitude < (ne - vt).Magnitude then
+					ne = nb
+				end
+			end
+			if ne and not x.laOto and not daLach then
+				local vt = p2 + phai * (x.ngang + x.lechNgang)
+				local kc = (ne - vt).Magnitude
+				local dich = if kc < 3 then (if (ne - vt):Dot(phai) > 0 then -2.2 else 2.2) else 0
 				x.lechNgang += (dich - x.lechNgang) * math.min(1, dtx * 4)
 			elseif not daLach then
 				x.lechNgang += (0 - x.lechNgang) * math.min(1, dtx * 1.5)

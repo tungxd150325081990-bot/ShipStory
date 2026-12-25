@@ -19,6 +19,7 @@ local HttpService = game:GetService("HttpService")
 local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local N = require(Shared:WaitForChild("NangLuongChung") :: ModuleScript) :: any
+local TAC = (require(Shared:WaitForChild("HangRongChung") :: ModuleScript) :: any).TAC -- 5.8: số đo lúc uống nước mía trên xe
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
 local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.6 Phần 4b: chủ quán chào
@@ -899,7 +900,7 @@ end
 -- ===================== DÁNG CẦM CỐC / CỤNG LY (mọi máy cùng thấy, giống dáng bê hàng #98) =====================
 -- Sửa 11/12 (soát lại): nhớ sẵn khớp tay của từng nhân vật (bảng yếu — nhân vật bị hủy thì tự mất), không tìm đệ quy mỗi khung hình
 local khopNho: { [Model]: { [string]: Instance | false } } = setmetatable({}, { __mode = "k" }) :: any
-local function datKhop(nv: Model, ten: string, cf: CFrame)
+local function datKhop(nv: Model, ten: string, cf: CFrame, pha: number?) -- pha < 1: trộn với hoạt ảnh đang chạy
 	local bang = khopNho[nv]
 	if not bang then
 		bang = {}
@@ -912,8 +913,36 @@ local function datKhop(nv: Model, ten: string, cf: CFrame)
 		bang[ten] = khop
 	end
 	if khop then
-		(khop :: any).Transform = cf
+		(khop :: any).Transform = if pha and pha < 1 then (khop :: any).Transform:Lerp(cf, pha) else cf
 	end
+end
+-- Sửa 25/12 (#158): cốc nước mía mua trên xe. CamCoc = giờ server lúc cốc sang tay, NhanCocPhia = 1 người bán đứng bên phải / −1 bên trái.
+-- Với tay nhận → kéo về trước ngực → uống từng ngụm (HangRongChung.TAC) → hạ tay về ghi đông.
+local VOI, KEO = 0.6, 0.5 -- giây với tay trước khi nhận, giây kéo cốc về
+-- 4 dáng tay phải (vai, khuỷu, cổ tay), giải trong Studio 25/12 để cốc đứng thẳng đúng chỗ: ngay tay người bán · trước ngực · ống hút tới miệng
+type DangTay = { vai: CFrame, khuyu: CFrame, co: CFrame }
+local function dangTay(vx: number, vy: number, vz: number, k: number, cx: number, cy: number, cz: number): DangTay
+	local r = math.rad
+	return { vai = CFrame.fromOrientation(r(vx), r(vy), r(vz)), khuyu = CFrame.Angles(r(k), 0, 0), co = CFrame.fromOrientation(r(cx), r(cy), r(cz)) }
+end
+local TAY_VOI_PHAI, TAY_VOI_TRAI = dangTay(39, 35, 8, 55, 3, -1, -28), dangTay(76, 67, 0, 5, 7, 7, 9)
+local TAY_NGUC, TAY_UONG = dangTay(8, 37, -1, 60, 25, 11, -2), dangTay(-9, 78, 18, 80, 27, -1, -1)
+local function giuCocNuocMia(nv: Model, t: number)
+	local tu = t - KEO
+	local a, b, k = if nv:GetAttribute("NhanCocPhia") == -1 then TAY_VOI_TRAI else TAY_VOI_PHAI, TAY_NGUC, math.clamp(t / KEO, 0, 1)
+	if tu > 0 then -- từng ngụm: đưa lên miệng, giữ một lúc, hạ xuống ngực
+		a, b, k = TAY_NGUC, TAY_UONG, 0
+		if tu < TAC.NGUM * TAC.GIAY_NGUM then
+			k = math.clamp(math.sin((tu % TAC.GIAY_NGUM) / TAC.GIAY_NGUM * math.pi) * 1.8, 0, 1)
+		end
+	end
+	k = k * k * (3 - 2 * k)
+	-- w: từ ghi đông với ra lúc đầu, trả tay về ghi đông lúc cuối
+	local w = math.clamp((t + VOI) / 0.4, 0, 1) * math.clamp((KEO + TAC.NGUM * TAC.GIAY_NGUM + 0.4 - t) / 0.4, 0, 1)
+	datKhop(nv, "RightShoulder", a.vai:Lerp(b.vai, k), w)
+	datKhop(nv, "RightElbow", a.khuyu:Lerp(b.khuyu, k), w)
+	datKhop(nv, "RightWrist", a.co:Lerp(b.co, k), w)
+	datKhop(nv, "Right Shoulder", CFrame.Angles(0, 0, math.rad(if b == TAY_UONG then 40 + 50 * k else 40)), w)
 end
 -- Sửa 11/12 (soát lại): chỉ lặp những người đang cầm cốc (danh sách dựng lại khi CamCoc / CungLyDen / nhân vật đổi)
 local nguoiCamCoc: { Player } = {}
@@ -922,7 +951,10 @@ local function giuDangCoc()
 	local t = os.clock()
 	for _, pl in nguoiCamCoc do
 		local nv = pl.Character
-		if nv and nv.Parent and nv:GetAttribute("CamCoc") then
+		local cam = nv and nv:GetAttribute("CamCoc")
+		if nv and nv.Parent and typeof(cam) == "number" then
+			giuCocNuocMia(nv, bayGio - cam)
+		elseif nv and nv.Parent and cam then
 			local cung = nv:GetAttribute("CungLyDen")
 			local vai, khuyu, xoay = 0, 0, 0
 			if typeof(cung) == "number" and bayGio < cung then

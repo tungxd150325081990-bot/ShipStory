@@ -18,6 +18,8 @@
 --   bằng bong bóng). Mua / ăn xong chủ sạp nói 1 câu cảm ơn (CauThoai.CHU_QUAN.BanCho).
 -- 5.8 (#157): hàng rong. 8 chỗ trên vỉa hè = "an" (mã điểm 8000 + số chỗ rao, Shared/HangRongChung, chỉ bán 06:00–21:00).
 --   ("MuaTac", id) mua nước mía của người bán cạnh dòng xe tắc: phải đang ngồi trên xe đứng yên, ở gần (ServerModules/HangRongTac).
+--   Server → mọi client: ("TacMang", id, userId, { t0, tMang, phia }) người bán mang cốc tới · ("TacHuy", id, userId) khách đi mất (#158).
+--   Attribute: Player ChoNuocMia (đang chờ mang tới) · nhân vật CamCoc = giờ server lúc nhận cốc, NhanCocPhia = 1 phải / −1 trái.
 --   Server → client: ("NguoiRong", mã điểm | id, là người bán cạnh dòng tắc?, chu) người bán nói bằng bong bóng (Client/HangRong).
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
@@ -250,6 +252,13 @@ local function tinDon(): string
 end
 
 -- ===================== NGỒI QUÁN TRÀ ĐÁ =====================
+local function boCoc(nv: Model)
+	nv:SetAttribute("CamCoc", nil)
+	local coc = nv:FindFirstChild("CocTraDa")
+	if coc then
+		coc:Destroy()
+	end
+end
 local function dungDay(player: Player, s: TT)
 	local g = s.ghe
 	-- Sửa 13/12 (🟡, rất có thể là lỗi #128 "thử chỉ thấy +20"): đứng dậy giữa chừng thì cộng nốt phần chưa hồi
@@ -263,11 +272,7 @@ local function dungDay(player: Player, s: TT)
 	player:SetAttribute("NgoiQuanAn", nil)
 	local nv = player.Character
 	if nv then
-		nv:SetAttribute("CamCoc", nil)
-		local coc = nv:FindFirstChild("CocTraDa")
-		if coc then
-			coc:Destroy()
-		end
+		boCoc(nv)
 	end
 	if g then
 		local han = g:FindFirstChild("SeatWeld")
@@ -277,7 +282,8 @@ local function dungDay(player: Player, s: TT)
 	end
 end
 
-local function camCoc(nv: Model)
+-- nuocMia = giờ server lúc nhận cốc nước mía trên xe (#158); nil = cốc trà đá ở quán
+local function camCoc(nv: Model, nuocMia: number?)
 	if nv:FindFirstChild("CocTraDa") then
 		return
 	end
@@ -308,8 +314,26 @@ local function camCoc(nv: Model)
 	local han = Instance.new("WeldConstraint")
 	han.Part0, han.Part1 = tay, coc
 	han.Parent = coc
+	if nuocMia then
+		-- cốc nhựa cao hơn, có nắp + ống hút (trục X của khối trụ = chiều đứng của cốc)
+		coc.Size = Vector3.new(0.66, 0.42, 0.42)
+		coc.Color = Color3.fromRGB(206, 214, 110)
+		for _, k in { { 0.36, 0.08, 0.46, Color3.fromRGB(245, 245, 240) }, { 0.58, 0.42, 0.08, Color3.fromRGB(226, 84, 70) } } do
+			local p = coc:Clone()
+			p:ClearAllChildren()
+			p.Name = "Nap"
+			p.Size = Vector3.new(k[2] :: number, k[3] :: number, k[3] :: number)
+			p.Color = k[4] :: Color3
+			p.Transparency = 0
+			p.CFrame = coc.CFrame * CFrame.new(k[1] :: number, 0, 0)
+			local h2 = Instance.new("WeldConstraint")
+			h2.Part0, h2.Part1 = coc, p
+			h2.Parent = p
+			p.Parent = coc
+		end
+	end
 	coc.Parent = nv
-	nv:SetAttribute("CamCoc", true)
+	nv:SetAttribute("CamCoc", nuocMia or true)
 end
 
 local function ngoiQuanAn(player: Player, s: TT, ghe: Seat, i: number)
@@ -575,20 +599,72 @@ local function an(player: Player, s: TT, i: any)
 end
 
 -- 5.8 Phần 4 (#157): mua nước mía ngay trên xe khi đang kẹt. Đang chạy đơn vẫn mua được (không phải xuống xe).
+-- Sửa 25/12 (#158): bấm mua → người bán đi tới cạnh xe → đưa cốc, LÚC ĐÓ mới trừ tiền → mình uống từng ngụm, mỗi ngụm hồi 1 phần.
+-- Xe chạy đi trước khi nhận cốc: không mất tiền. Chạy đi lúc đang uống: cộng nốt phần còn lại.
+local TAC = HangRong.TAC
+local function dangDung(player: Player, cho: Vector3?): BasePart?
+	local h = hrp(player)
+	if not h or not XeService.DangLai(player) then
+		return nil
+	end
+	local v = h.AssemblyLinearVelocity
+	if Vector2.new(v.X, v.Z).Magnitude > TAC.TOC_DUNG + 1 then
+		return nil
+	end
+	if cho and Vector2.new(h.Position.X - cho.X, h.Position.Z - cho.Z).Magnitude > 3 then
+		return nil
+	end
+	return h
+end
+
+local function uongNuocMia(player: Player, s: TT, nv: Model, cho: Vector3)
+	local mon = TAC.MON
+	local con = mon.hoi
+	task.wait(0.5) -- kéo cốc về trước ngực (Client/NangLuong KEO)
+	for k = 1, TAC.NGUM do
+		task.wait(TAC.GIAY_NGUM / 2)
+		if ds[player] ~= s then
+			return
+		end
+		if not dangDung(player, cho) or player.Character ~= nv then
+			break
+		end
+		local ngum = if k == TAC.NGUM then con else math.floor(mon.hoi / TAC.NGUM)
+		con -= ngum
+		NangLuong.Cong(player, ngum)
+		task.wait(TAC.GIAY_NGUM / 2)
+	end
+	if ds[player] ~= s then
+		return
+	end
+	if con > 0 then
+		NangLuong.Cong(player, con)
+	else
+		task.wait(0.35) -- hạ tay xuống
+	end
+	if nv.Parent and typeof(nv:GetAttribute("CamCoc")) == "number" then
+		boCoc(nv)
+	end
+end
+
 local function muaTac(player: Player, s: TT, id: any)
 	if typeof(id) ~= "number" or s.khoa or os.clock() - s.muaLuc < CHO_BAM or not XeService.DangLai(player) then
 		return
+	end
+	local nv = player.Character
+	if not nv or player:GetAttribute("ChoNuocMia") or nv:GetAttribute("CamCoc") then
+		return -- đang chờ / đang uống cốc trước
 	end
 	local cho = HangRongTac.ViTri(id)
 	local h = hrp(player)
 	if not cho or not h then
 		return
 	end
-	if Vector2.new(h.Position.X - cho.X, h.Position.Z - cho.Z).Magnitude > HangRong.TAC.TAM_MUA + 3 then
+	local kc = Vector2.new(h.Position.X - cho.X, h.Position.Z - cho.Z).Magnitude
+	if kc > TAC.TAM_MUA + 3 then
 		return
 	end
-	local v = h.AssemblyLinearVelocity
-	if Vector2.new(v.X, v.Z).Magnitude > HangRong.TAC.TOC_DUNG + 1 then
+	if not dangDung(player) then
 		gui(player, "Nhac", "Dừng hẳn xe rồi hãy mua nhé")
 		return
 	end
@@ -596,18 +672,64 @@ local function muaTac(player: Player, s: TT, id: any)
 		gui(player, "Nhac", "Đang khỏe re, chưa cần uống đâu")
 		return
 	end
-	local mon = HangRong.TAC.MON
-	s.khoa = true
-	local ok = EconomyService.TruTien(player, mon.gia, "Hàng rong: " .. mon.ten)
-	s.khoa = false
-	if not ok then
+	local mon = TAC.MON
+	if (tonumber(player:GetAttribute("Tien")) or 0) < mon.gia then
 		gui(player, "Nhac", "Không đủ tiền · " .. DonVi.DinhDangTien(mon.gia))
 		return
 	end
+	local t0 = workspace:GetServerTimeNow() + 0.15 -- chờ tin tới các máy
+	local tMang = HangRong.GiayMang(kc)
+	if not HangRongTac.NhanKhach(id, t0 + 2 * tMang + TAC.DUA + 0.5) then
+		gui(player, "Nhac", "Chị đang bán dở cho người khác, chờ một chút nhé")
+		return
+	end
 	s.muaLuc = os.clock()
-	NangLuong.Cong(player, mon.hoi)
-	gui(player, "Nhac", string.format("%s Uống %s mát quá · −%s · +%d⚡", mon.icon, mon.ten, DonVi.DinhDangTien(mon.gia), mon.hoi))
-	gui(player, "NguoiRong", id, true, CauThoai.Chon(CauThoai.HANG_RONG.TacCamOn))
+	player:SetAttribute("ChoNuocMia", true)
+	local choXe = h.Position
+	local phia = if (cho - choXe):Dot(h.CFrame.RightVector) >= 0 then 1 else -1
+	R:FireAllClients("TacMang", id, player.UserId, { t0 = t0, tMang = tMang, phia = phia })
+	gui(player, "NguoiRong", id, true, CauThoai.Chon(CauThoai.HANG_RONG.TacCoNgay))
+
+	task.spawn(function()
+		local tNhan = t0 + tMang + TAC.NHAN
+		task.wait(math.max(tNhan - 0.6 - workspace:GetServerTimeNow(), 0))
+		local function hut(chu: string?)
+			player:SetAttribute("ChoNuocMia", nil)
+			nv:SetAttribute("CamCoc", nil)
+			R:FireAllClients("TacHuy", id, player.UserId)
+			if player.Parent then
+				if chu then
+					gui(player, "Nhac", chu)
+				else
+					gui(player, "NguoiRong", id, true, CauThoai.Chon(CauThoai.HANG_RONG.TacHut))
+				end
+			end
+		end
+		if ds[player] ~= s or player.Character ~= nv or not dangDung(player, choXe) then
+			hut()
+			return
+		end
+		nv:SetAttribute("NhanCocPhia", phia)
+		nv:SetAttribute("CamCoc", tNhan) -- mọi máy: với tay ra nhận
+		task.wait(math.max(tNhan - workspace:GetServerTimeNow(), 0))
+		if ds[player] ~= s or player.Character ~= nv or s.khoa or not dangDung(player, choXe) then
+			hut()
+			return
+		end
+		s.khoa = true
+		local ok = EconomyService.TruTien(player, mon.gia, "Hàng rong: " .. mon.ten)
+		s.khoa = false
+		if not ok then
+			hut("Không đủ tiền · " .. DonVi.DinhDangTien(mon.gia))
+			return
+		end
+		s.muaLuc = os.clock()
+		camCoc(nv, tNhan)
+		player:SetAttribute("ChoNuocMia", nil)
+		gui(player, "Nhac", string.format("%s Uống %s mát quá · −%s · +%d⚡", mon.icon, mon.ten, DonVi.DinhDangTien(mon.gia), mon.hoi))
+		gui(player, "NguoiRong", id, true, CauThoai.Chon(CauThoai.HANG_RONG.TacCamOn))
+		uongNuocMia(player, s, nv, choXe)
+	end)
 end
 
 -- 5.6 Phần 4b (#151): gọi món khi ngồi trong quán ăn vào được

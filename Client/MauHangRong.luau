@@ -174,5 +174,14 @@ function M.MetNuocMia(): { Khoi }
 	end
 	return ds
 end
+-- cốc nước mía cầm trên tay lúc đưa cho khách (gốc = giữa cốc, đứng thẳng)
+M.TAY_DUA = math.rad(84)
+function M.CocNuocMia(): { Khoi }
+	local ds: Ds = {}
+	tru(ds, 0, 0, 0, 0.42, 0.66, rgb(206, 214, 110))
+	tru(ds, 0, 0.36, 0, 0.46, 0.08, rgb(245, 245, 240))
+	tru(ds, 0.06, 0.58, 0, 0.08, 0.42, rgb(226, 84, 70)) -- ống hút
+	return ds
+end
 
 return M

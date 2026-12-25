@@ -107,7 +107,18 @@ M.TAC = {
 	TAM_MUA = 14, -- client hiện nút khi xe cách người bán chừng này; server cho thêm 3 studs vì trễ mạng
 	TOC_DUNG = 2, -- studs / giây: chậm hơn mới tính là xe đang đứng yên
 	MON = M.MON.NuocMia,
+	-- sửa 25/12 (#158): bấm mua → người bán đi tới cạnh xe, đưa cốc (lúc đó mới trừ tiền), mình cầm lên uống
+	TOC_MANG = 5, -- studs / giây lúc mang cốc tới
+	CACH_XE = 2.9, -- đứng cách người lái
+	DUA = 1.1, -- giây đưa cốc
+	NHAN = 0.75, -- cốc sang tay người mua sau chừng này giây kể từ lúc đưa
+	NGUM = 3, -- số ngụm, mỗi ngụm hồi 1/3 năng lượng của món
+	GIAY_NGUM = 2,
 }
+-- thời gian người bán đi từ chỗ đang đứng tới cạnh xe
+function M.GiayMang(kc: number): number
+	return math.max(kc - M.TAC.CACH_XE, 1.5) / M.TAC.TOC_MANG
+end
 function M.ViTriTac(b: BanTac, t: number): (Vector2, Vector2, boolean)
 	local p, h, di = diLai(b.duong, M.TAC.TOC, M.TAC.NGHI, t + b.id * 11)
 	return p, if di then h else b.nhin, di

@@ -4,6 +4,7 @@
 --   • chỉ ở đám Tắc / Tắc cứng (Shared/TacDuong), gần người chơi, tối đa HangRongChung.TAC.TOI_DA người trên cả bản đồ;
 --   • đi trên mép vỉa hè (dò mặt đất thật), qua lại ~12 m; hết tắc hoặc không còn ai ở gần thì đi mất.
 -- Gửi xuống client bằng Attribute workspace.HangRongTac (chỉ đổi khi danh sách đổi). Vị trí lúc này: HangRongTac.ViTri(id).
+-- NhanKhach: giữ người bán lại trong lúc mang nước tới tận xe cho 1 khách (sửa 25/12, #158).
 -- Mua bán (giá, trừ tiền, kiểm khoảng cách + tốc độ xe): ServerModules/NangLuong, lệnh "MuaTac".
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
@@ -18,7 +19,7 @@ local T = HR.TAC
 local HangRongTac = {}
 local CHU_KY = 4 -- giây / lần xét
 
-type Ban = { id: number, duong: { Vector2 }, nhin: Vector2, doan: number, s: number, h: number, giua: Vector2 }
+type Ban = { id: number, duong: { Vector2 }, nhin: Vector2, doan: number, s: number, h: number, giua: Vector2, banDen: number }
 local dsBan: { Ban } = {}
 local soId = 0
 local hong: { [string]: number } = {} -- chỗ không có vỉa hè đi được: 2 phút sau mới thử lại
@@ -105,6 +106,9 @@ local function xetLai()
 	-- hết tắc / không còn ai gần → người bán đi
 	for i = #dsBan, 1, -1 do
 		local b = dsBan[i]
+		if b.banDen > workspace:GetServerTimeNow() then
+			continue -- đang mang nước cho khách thì chưa đi
+		end
 		if TacDuong.Muc(b.doan, b.s, b.h == 1) < 2 or TacDuong.BiChan(b.doan) or gan(b.giua) > T.GAN_NGUOI + 200 then
 			table.remove(dsBan, i)
 		end
@@ -147,7 +151,11 @@ local function xetLai()
 				local duong, nhin = doMep(u.doan, u.s, u.h, cot)
 				if duong then
 					soId += 1
-					table.insert(dsBan, { id = soId, duong = duong, nhin = nhin, doan = u.doan, s = u.s, h = u.h, giua = u.p })
+					-- sửa 25/12 (#158): dùng đúng số đã làm tròn như client nhận được. Lệch 0,1 stud thôi là vòng đi lại tính từ giờ
+					-- server lệch hẳn pha: client thấy người bán ở gần mà server tưởng ở xa → bấm mua không ăn.
+					local tron = HR.MoTac(HR.GoiTac({ { id = soId, duong = duong, nhin = nhin } }))[1]
+					duong, nhin = tron.duong, tron.nhin
+					table.insert(dsBan, { id = soId, duong = duong, nhin = nhin, doan = u.doan, s = u.s, h = u.h, giua = u.p, banDen = 0 })
 				else
 					hong[u.doan .. ":" .. u.h] = os.clock() + 120
 				end
@@ -169,6 +177,17 @@ function HangRongTac.ViTri(id: number): Vector3?
 		end
 	end
 	return nil
+end
+
+-- nhận 1 khách tới giờ server `den`; false = đang bận mang nước cho người khác
+function HangRongTac.NhanKhach(id: number, den: number): boolean
+	for _, b in dsBan do
+		if b.id == id and b.banDen <= workspace:GetServerTimeNow() then
+			b.banDen = den
+			return true
+		end
+	end
+	return false
 end
 
 local daBatDau = false
