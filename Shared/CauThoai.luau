@@ -325,6 +325,12 @@ M.CHU_QUAN = {
 			"Shipper hả em? Mũ, túi giữ nhiệt, áo mưa ở đây đủ cả!", -- mới 5.6
 			"Đồ đi ship chị bán đúng giá như ngoài phố, em cứ xem.", -- mới 5.6
 		},
+		-- 25/12 (#160): dãy quán trước Nhà thờ Lớn
+		SanNhaTho = {
+			"Trà chanh, hướng dương, xôi cốm đủ cả, em ngồi ghế nào cũng được!", -- mới 5.10
+			"Ngồi đây ngắm phố cho mát em ơi, chị pha cốc trà chanh nhé?", -- mới 5.10
+			"Shipper nghỉ chân đi em, xôi cốm chị vừa gói lá sen xong.", -- mới 5.10
+		},
 	} :: { [string]: { string } },
 	-- 5.6 Phần 5b: người chơi vừa mua / ăn ở sạp chợ
 	BanCho = {
@@ -346,6 +352,11 @@ M.CHU_QUAN = {
 	MangRa = {
 		"{mon} của em đây, ăn nóng nhé!", -- mới 5.6
 		"Đây em ơi, {mon} đây. Ngon thì lần sau lại ghé!", -- mới 5.6
+	},
+	-- 25/12 (#160): mang đĩa hướng dương ra bàn. {mon} = tên món
+	MangRaHat = {
+		"{mon} của em đây, cắn từ từ, chuyện còn dài!", -- mới 5.10
+		"{mon} đây em, vỏ bỏ gọn vào đĩa giúp chị nhé!", -- mới 5.10
 	},
 	-- 5.6 Phần 4b: mang đồ uống / kem ra bàn. {mon} = tên món
 	MangRaCoc = {

@@ -72,12 +72,15 @@ end
 -- Giá ghi sẵn (≈ 60% giá ngoài đời, trong khoảng 15.000–40.000đ như #128); hồi năng lượng tính theo giá đúng công thức #128.
 -- Quán không có ghế (nhà bị nhà bên đè, không khoét được) thì vẫn "Ăn tại quán" ở cửa như cũ (AN_TAI_QUAN).
 -- coc = true: đồ uống / kem (chủ quán mang ra cốc thay vì bát).
-export type MonQuan = { icon: string, ten: string, gia: number, hoi: number, coc: boolean? }
+-- hinh (25/12, #160): "TraChanh" cầm cốc trên tay · "HuongDuong" đĩa hạt · "XoiCom" xôi trên lá sen; nil = bát / cốc như cũ.
+export type MonQuan = { icon: string, ten: string, gia: number, hoi: number, coc: boolean?, hinh: string? }
 N.GIAY_AN = 10 -- ăn dần trong 10 giây (ngồi yên trên ghế)
 N.CHO_MANG_RA = 3 -- gọi xong 3 giây chủ quán mang món ra
-local function mon(icon: string, ten: string, gia: number, coc: boolean?): MonQuan
+-- 25/12 (#160): quán ngoài sân thì chủ quán bưng khay đi bộ ra tận bàn: pha CHUAN_BI giây, đi TOC studs/giây, đặt xuống DAT giây
+N.BUNG = { CHUAN_BI = 1.2, TOC = 9, DAT = 0.45 }
+local function mon(icon: string, ten: string, gia: number, coc: boolean?, hinh: string?): MonQuan
 	gia = math.clamp(lamTron1000(gia), 15000, 40000)
-	return { icon = icon, ten = ten, gia = gia, hoi = math.clamp(math.floor(gia / 1000 * 1.4 + 10 + 0.5), 30, 60), coc = coc }
+	return { icon = icon, ten = ten, gia = gia, hoi = math.clamp(math.floor(gia / 1000 * 1.4 + 10 + 0.5), 30, 60), coc = coc, hinh = hinh }
 end
 N.THUC_DON = {
 	[1] = { mon("🍜", "Phở bò tái chín", 36000), mon("🍜", "Phở gà", 30000), mon("🍜", "Phở đặc biệt + quẩy", 40000) },
@@ -102,6 +105,14 @@ N.THUC_DON = {
 	[57] = { mon("🍢", "Bún đậu mắm tôm", 33000), mon("🥟", "Há cảo hấp", 20000) },
 	[58] = { mon("🍜", "Phở gà trộn", 30000), mon("🍜", "Phở gà nước", 30000) },
 } :: { [number]: { MonQuan } }
+-- 25/12 (#160): 4 quán bên trái sân Nhà thờ Lớn (mã 7001–7004, ghế do ServerModules/DungDiTich đặt mốc), bàn nào cũng gọi được cả 3 món
+for i = 7001, 7004 do
+	N.THUC_DON[i] = {
+		mon("🍋", "Trà chanh", 15000, true, "TraChanh"),
+		mon("🌻", "Đĩa hướng dương", 15000, nil, "HuongDuong"),
+		mon("🍃", "Gói xôi cốm lá sen", 25000, nil, "XoiCom"),
+	}
+end
 
 -- nơi mua khăn lạnh / Sấm Sét: quầy bà chủ quán trà đá + tạp hóa + siêu thị mini + cửa hàng 24h
 -- (+ 5.6 Phần 5b: các sạp tạp hoá trong chợ Đồng Xuân, khối ẩn Tag "DiemMuaCho" Kieu = "TapHoa")

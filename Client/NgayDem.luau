@@ -128,7 +128,7 @@ local function capNhatDenDuong()
 			denDuong[m] = nil
 		else
 			local goc = m.PrimaryPart
-			local gan = goc ~= nil and (goc.Position - p).Magnitude < BAN_KINH_DEN
+			local gan = goc ~= nil and (goc.Position - p).Magnitude < ((m:GetAttribute("Xa") :: number?) or BAN_KINH_DEN) -- "Xa": đèn quanh hồ, di tích thấy từ xa hơn
 			datDen(m, toi and gan)
 		end
 	end

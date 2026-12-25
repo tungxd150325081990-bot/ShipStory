@@ -563,6 +563,8 @@ local MAU_AO_QUAY = { Color3.fromRGB(230, 230, 225), Color3.fromRGB(70, 120, 190
 local thuMucQuay = Instance.new("Folder")
 thuMucQuay.Name = "ChuQuanQuay"
 local quay: { diem: number, cho: Vector3?, moc: Part?, nguoi: Model? } = { diem = 0, cho = nil, moc = nil, nguoi = nil }
+local boBung: () -> () = function() end -- 25/12 (#160): bỏ chủ quán đang bưng đồ (gán ở dưới)
+local bungAn: (Model?) -> boolean = function() return false end -- đang bưng đồ thì ẩn người đứng quầy (gán ở dưới)
 local canhGiaoHang: { [Model]: boolean } = {} -- người của Client/GiaoTanCua (đơn lấy hàng) đang đứng ngoài workspace
 
 local function khoiQuay(cha: Instance, ten: string, co: Vector3, cf: CFrame, mau: Color3): Part
@@ -598,6 +600,7 @@ local function taoNguoiQuay(goc: CFrame, diem: number): Model
 end
 
 local function boQuay()
+	boBung()
 	if quay.moc then
 		quay.moc:Destroy()
 	end
@@ -686,6 +689,12 @@ local function capNhatQuay(p: Vector3)
 				break
 			end
 		end
+	end
+	if bungAn(if dauSan then dauSan.Parent :: Model else nil) then
+		if quay.nguoi then
+			quay.nguoi.Parent = nil
+		end
+		return -- bong bóng đang đi theo người bưng đồ
 	end
 	local viTriMoc = if dauSan then Vector3.new(dauSan.Position.X, cho.Y + 5.4, dauSan.Position.Z) else cho + Vector3.new(0, 5.4, 0)
 	if (moc.Position - viTriMoc).Magnitude > 0.05 then
@@ -849,19 +858,8 @@ local function boMonTrenBan()
 		monTrenBan = nil
 	end
 end
-local function datMonLenBan(coc: boolean)
-	boMonTrenBan()
-	local hum = nguoiChoi.Character and nguoiChoi.Character:FindFirstChildOfClass("Humanoid")
-	local ghe = hum and hum.SeatPart
-	if not (ghe and ghe:IsA("Seat") and CollectionService:HasTag(ghe, "GheQuanAn")) then
-		return
-	end
-	local banCao = (ghe:GetAttribute("BanCao") :: number?) or 0.8
-	local banCach = (ghe:GetAttribute("BanCach") :: number?) or 2
-	-- mặt bàn: cao hơn mặt ghế banCao, phía trước ghế (LookVector của ghế nhìn vào bàn)
-	local goc = ghe.CFrame * CFrame.new(0, ghe.Size.Y / 2 + banCao, -(banCach - 0.6))
-	local m = Instance.new("Model")
-	m.Name = "MonTrenBan"
+-- hình 1 phần ăn trên mặt phẳng goc (bàn hoặc khay)
+local function veMon(goc: CFrame, coc: boolean, hinh: string?, m: Model)
 	local function khoi(ten: string, kt: Vector3, cf: CFrame, mau: Color3, vl: Enum.Material, tron: boolean): BasePart
 		local p = Instance.new("Part")
 		p.Name = ten
@@ -879,7 +877,17 @@ local function datMonLenBan(coc: boolean)
 		return p
 	end
 	local dung = CFrame.Angles(0, 0, math.pi / 2) -- trụ Cylinder trục X → dựng đứng
-	if coc then
+	if hinh == "HuongDuong" then
+		khoi("Dia", Vector3.new(0.12, 1.0, 1.0), goc * CFrame.new(0, 0.06, 0) * dung, Color3.fromRGB(245, 245, 240), Enum.Material.SmoothPlastic, true)
+		khoi("Hat", Vector3.new(0.22, 0.76, 0.76), goc * CFrame.new(0, 0.17, 0) * dung, Color3.fromRGB(58, 52, 50), Enum.Material.Pebble, true)
+	elseif hinh == "XoiCom" then
+		khoi("LaSen", Vector3.new(0.08, 1.15, 1.15), goc * CFrame.new(0, 0.04, 0) * dung, Color3.fromRGB(62, 116, 58), Enum.Material.SmoothPlastic, true)
+		khoi("Xoi", Vector3.new(0.34, 0.8, 0.8), goc * CFrame.new(0, 0.25, 0) * dung, Color3.fromRGB(150, 182, 84), Enum.Material.Sand, true)
+		khoi("DauXanh", Vector3.new(0.1, 0.5, 0.5), goc * CFrame.new(0, 0.46, 0) * dung, Color3.fromRGB(240, 208, 104), Enum.Material.Sand, true)
+	elseif hinh == "TraChanh" then
+		khoi("Coc", Vector3.new(0.85, 0.5, 0.5), goc * CFrame.new(0, 0.43, 0) * dung, Color3.fromRGB(235, 235, 230), Enum.Material.Glass, true).Transparency = 0.45
+		khoi("Nuoc", Vector3.new(0.66, 0.44, 0.44), goc * CFrame.new(0, 0.36, 0) * dung, Color3.fromRGB(214, 200, 96), Enum.Material.SmoothPlastic, true)
+	elseif coc then
 		khoi("Coc", Vector3.new(0.75, 0.5, 0.5), goc * CFrame.new(0, 0.375, 0) * dung, Color3.fromRGB(235, 235, 230), Enum.Material.Glass, true).Transparency = 0.3
 		khoi("Nuoc", Vector3.new(0.55, 0.44, 0.44), goc * CFrame.new(0, 0.3, 0) * dung, Color3.fromRGB(170, 110, 60), Enum.Material.SmoothPlastic, true)
 	else
@@ -887,6 +895,24 @@ local function datMonLenBan(coc: boolean)
 		khoi("DoAn", Vector3.new(0.06, 0.86, 0.86), goc * CFrame.new(0, 0.38, 0) * dung, Color3.fromRGB(215, 160, 90), Enum.Material.SmoothPlastic, true)
 		khoi("Dua", Vector3.new(0.05, 0.05, 1.3), goc * CFrame.new(0.55, 0.42, 0) * CFrame.Angles(0, math.rad(20), 0), Color3.fromRGB(150, 100, 50), Enum.Material.Wood, false)
 	end
+end
+local function datMonLenBan(coc: boolean, hinh: string?)
+	boMonTrenBan()
+	if hinh == "TraChanh" then
+		return -- 25/12 (#160): cốc nằm trên tay nhân vật (server gắn), không đặt lên bàn
+	end
+	local hum = nguoiChoi.Character and nguoiChoi.Character:FindFirstChildOfClass("Humanoid")
+	local ghe = hum and hum.SeatPart
+	if not (ghe and ghe:IsA("Seat") and CollectionService:HasTag(ghe, "GheQuanAn")) then
+		return
+	end
+	local banCao = (ghe:GetAttribute("BanCao") :: number?) or 0.8
+	local banCach = (ghe:GetAttribute("BanCach") :: number?) or 2
+	-- mặt bàn: cao hơn mặt ghế banCao, phía trước ghế (LookVector của ghế nhìn vào bàn)
+	local goc = ghe.CFrame * CFrame.new(0, ghe.Size.Y / 2 + banCao, -(banCach - 0.6))
+	local m = Instance.new("Model")
+	m.Name = "MonTrenBan"
+	veMon(goc, coc, hinh, m)
 	m.Parent = workspace
 	monTrenBan = m
 	-- ăn xong (GIAY_AN + 20 giây) thì dọn
@@ -895,6 +921,221 @@ local function datMonLenBan(coc: boolean)
 			boMonTrenBan()
 		end
 	end)
+end
+
+-- ===================== CHỦ QUÁN BƯNG ĐỒ RA TẬN BÀN (25/12, #160) =====================
+-- Quán ngoài sân (4 quán trước Nhà thờ Lớn): server gửi "BungMon" kèm đường đi; máy mình chép chủ quán đang đứng quầy thành
+-- người bưng khay đi theo đường đó, tới bàn thì cúi đặt món (lúc nhận "MangMon"), đứng một nhịp rồi đi về sau quầy.
+-- Người đứng quầy ẩn tạm trong lúc này. Đứng dậy trước khi món tới thì chủ quán quay về. Chỉ máy mình thấy, chỉ chạy mỗi khung hình khi đang bưng.
+type Bung = { m: Model, than: { BasePart }, khay: { BasePart }, lech: { CFrame }, dg: { Vector3 }, moc: { number }, dai: number, ban: Vector3,
+	luc: number, toc: number, daDat: number?, veTu: number?, veD: number, huong: number, an: Model?, kn: RBXScriptConnection? }
+local bung: Bung? = nil
+local THAN_NGUOI = { "ChanTrai", "ChanPhai", "Than", "TayTrai", "TayPhai", "Dau", "Toc" }
+
+local function anNguoi(m: Model?, an: boolean)
+	if m then
+		for _, p in m:GetChildren() do
+			if p:IsA("BasePart") then
+				p.LocalTransparencyModifier = if an then 1 else 0
+			end
+		end
+	end
+end
+
+boBung = function()
+	local b = bung
+	if not b then
+		return
+	end
+	bung = nil
+	if b.kn then
+		b.kn:Disconnect()
+	end
+	b.m:Destroy()
+	anNguoi(b.an, false)
+end
+
+-- gọi 5 lần / giây từ capNhatQuay: người của PhoBanHang có thể vừa đổi, ẩn đúng người đang đứng quầy
+bungAn = function(nguoi: Model?): boolean
+	local b = bung
+	if not b then
+		return false
+	end
+	if b.an ~= nguoi then
+		anNguoi(b.an, false)
+		b.an = nguoi
+	end
+	anNguoi(nguoi, true)
+	return true
+end
+
+-- điểm cách đầu đường d studs + hướng đi ở đó
+local function diemTrenDuong(b: Bung, d: number): (Vector3, Vector3)
+	for i = 2, #b.dg do
+		if d <= b.moc[i] or i == #b.dg then
+			local dai = b.moc[i] - b.moc[i - 1]
+			local huong = b.dg[i] - b.dg[i - 1]
+			return b.dg[i - 1]:Lerp(b.dg[i], if dai > 0.01 then math.clamp((d - b.moc[i - 1]) / dai, 0, 1) else 1), huong
+		end
+	end
+	return b.dg[1], Vector3.zAxis
+end
+
+local function buocBung(dt: number)
+	local b = bung
+	if not b then
+		return
+	end
+	local bay = gioServer()
+	local d = math.clamp((bay - b.luc) * b.toc, 0, b.dai)
+	-- quay về: đặt món xong 1,3 giây · khách đứng dậy trước khi món tới · chờ quá lâu
+	if not b.veTu and ((b.daDat and bay - b.daDat > 1.3) or (not b.daDat and nguoiChoi:GetAttribute("NgoiQuanAn") == nil)
+		or bay - b.luc > b.dai / b.toc + 4) then
+		b.veTu, b.veD = bay, d
+	end
+	if b.veTu then
+		d = b.veD - (bay - b.veTu) * b.toc
+		if d <= 0 then
+			boBung()
+			return
+		end
+	end
+	local p, h = diemTrenDuong(b, d)
+	local di = d > 0 and (d < b.dai or b.veTu ~= nil)
+	if b.veTu then
+		h = -h
+	elseif d >= b.dai then
+		h = b.ban - p -- tới nơi: quay mặt vào bàn
+	elseif d <= 0 then
+		h = b.dg[4] - b.dg[1] -- đang pha: nhìn ra sân
+	end
+	-- xoay người dần cho mềm
+	local muon = math.atan2(-h.X, -h.Z)
+	local lech = (muon - b.huong + math.pi) % (2 * math.pi) - math.pi
+	b.huong += lech * math.min(dt * 9, 1)
+	local goc = CFrame.new(p) * CFrame.Angles(0, b.huong, 0)
+	local buoc = if di then math.sin(d * 1.15) * 0.55 else 0 -- vung chân theo quãng đường
+	if di then
+		goc *= CFrame.new(0, math.abs(math.cos(d * 1.15)) * 0.1, 0)
+	end
+	-- cúi người đặt món
+	local cui = 0
+	if d >= b.dai and not b.veTu then
+		cui = math.clamp((bay - b.luc - b.dai / b.toc) / 0.4, 0, 1)
+		if b.daDat then
+			cui = math.clamp(1 - (bay - b.daDat - 0.2) / 0.5, 0, 1)
+		end
+	end
+	local tren = goc * CFrame.new(0, 2, 0) * CFrame.Angles(-0.5 * cui, 0, 0) * CFrame.new(0, -2, 0)
+	local ds = {
+		goc * CFrame.new(-0.5, 2, 0) * CFrame.Angles(buoc, 0, 0) * CFrame.new(0, -1, 0),
+		goc * CFrame.new(0.5, 2, 0) * CFrame.Angles(-buoc, 0, 0) * CFrame.new(0, -1, 0),
+		tren * CFrame.new(0, 3, 0),
+		CFrame.identity, CFrame.identity,
+		tren * CFrame.new(0, 4.65, 0),
+		tren * CFrame.new(0, 5.4, 0.05),
+	}
+	-- 2 tay đỡ khay trước ngực, cúi thì hạ khay xuống gần mặt bàn
+	local r = -0.4 * cui
+	local vai = tren * CFrame.new(0, 3.5, 0.15)
+	ds[4] = vai * CFrame.new(-1.2, 0, 0) * CFrame.Angles(0, -0.12, 0) * CFrame.Angles(math.pi / 2 + r, 0, 0) * CFrame.new(0, -0.9, 0)
+	ds[5] = vai * CFrame.new(1.2, 0, 0) * CFrame.Angles(0, 0.12, 0) * CFrame.Angles(math.pi / 2 + r, 0, 0) * CFrame.new(0, -0.9, 0)
+	local khay = CFrame.new((vai * CFrame.Angles(r, 0, 0) * CFrame.new(0, 0.4, -1.75)).Position) * goc.Rotation -- khay luôn nằm ngang
+	if b.daDat then -- đặt xong: đứng thẳng rồi hạ tay, tay trái kẹp khay không, tay phải vung khi đi
+		local k = math.clamp((bay - b.daDat - 0.7) / 0.4, 0, 1)
+		ds[4] = ds[4]:Lerp(tren * CFrame.new(-1.45, 3, 0), k)
+		ds[5] = ds[5]:Lerp(tren * CFrame.new(1.45, 3.8, 0) * CFrame.Angles(buoc, 0, 0) * CFrame.new(0, -0.8, 0), k)
+		khay = khay:Lerp(tren * CFrame.new(-2.02, 2.7, 0) * CFrame.Angles(0, 0, math.pi / 2), k)
+	end
+	local than = table.clone(b.than)
+	for i, k in b.khay do
+		table.insert(than, k)
+		table.insert(ds, khay * b.lech[i])
+	end
+	workspace:BulkMoveTo(than, ds, Enum.BulkMoveMode.FireCFrameChanged)
+	if quay.moc then
+		quay.moc.CFrame = CFrame.new((tren * CFrame.new(0, 5.4, 0)).Position)
+	end
+end
+
+local function batDauBung(a: { [string]: any })
+	boBung()
+	local mau: Model? = quay.nguoi
+	local moc = quay.moc
+	local tm = workspace:FindFirstChild("NguoiCuaHang")
+	if not moc or typeof(a.dg) ~= "table" or #a.dg < 4 then
+		return -- quán chưa tải xong: món vẫn ra bàn lúc "MangMon"
+	end
+	local dau1 = a.dg[1] :: Vector3
+	local dangDung: Model? = nil
+	if tm then
+		for _, n in tm:GetChildren() do
+			local dau = n:FindFirstChild("Dau")
+			if n:IsA("Model") and dau and dau:IsA("BasePart") and Vector2.new(dau.Position.X - dau1.X, dau.Position.Z - dau1.Z).Magnitude < 3 then
+				dangDung, mau = n, n
+				break
+			end
+		end
+	end
+	if not mau then
+		return
+	end
+	local m = mau:Clone()
+	m.Name = "ChuQuanBung"
+	local than: { BasePart } = {}
+	for _, ten in THAN_NGUOI do
+		local p = m:FindFirstChild(ten)
+		if not (p and p:IsA("BasePart")) then
+			m:Destroy()
+			return
+		end
+		p.LocalTransparencyModifier = 0
+		table.insert(than, p)
+	end
+	than[5].Size = Vector3.new(0.9, 2, 0.9) -- người đứng quầy của mình có tay phải nằm ngang
+	-- khay inox tròn + món trên khay
+	local k = Instance.new("Model")
+	k.Name = "Khay"
+	local mat = khoiQuay(k, "MatKhay", Vector3.new(0.12, 1.9, 1.9), CFrame.Angles(0, 0, math.pi / 2), Color3.fromRGB(196, 200, 204))
+	mat.Shape = Enum.PartType.Cylinder
+	mat.Material = Enum.Material.Metal
+	veMon(CFrame.new(0, 0.06, 0), a.coc == true, if typeof(a.hinh) == "string" then a.hinh else nil, k)
+	local khay: { BasePart }, lech: { CFrame } = {}, {}
+	for _, p in k:GetChildren() do
+		if p:IsA("BasePart") then
+			table.insert(khay, p)
+			table.insert(lech, p.CFrame)
+		end
+	end
+	k.Parent = m
+	local mocD, dai = { 0 }, 0
+	for i = 2, #a.dg do
+		dai += (a.dg[i] - a.dg[i - 1]).Magnitude
+		mocD[i] = dai
+	end
+	local h = a.dg[4] - a.dg[1]
+	local b: Bung = { m = m, than = than, khay = khay, lech = lech, dg = a.dg, moc = mocD, dai = dai, ban = a.ban, luc = a.luc, toc = a.toc,
+		daDat = nil, veTu = nil, veD = 0, huong = math.atan2(-h.X, -h.Z), an = nil, kn = nil }
+	bung = b
+	bungAn(dangDung)
+	if quay.nguoi then
+		quay.nguoi.Parent = nil
+	end
+	buocBung(0)
+	m.Parent = workspace
+	b.kn = RunService.Heartbeat:Connect(buocBung)
+end
+
+-- món đã sang bàn / sang tay khách: bỏ khỏi khay, giữ lại khay không
+local function xongBung()
+	local b = bung
+	if b and not b.veTu then
+		b.daDat = gioServer()
+		for i = #b.khay, 2, -1 do
+			b.khay[i]:Destroy()
+			b.khay[i], b.lech[i] = nil, nil
+		end
+	end
 end
 
 -- ===================== DÁNG CẦM CỐC / CỤNG LY (mọi máy cùng thấy, giống dáng bê hàng #98) =====================
@@ -1095,8 +1336,11 @@ function NangLuong.KhoiTao(c: NgCanh)
 			end
 		elseif loai == "ChuQuan" then
 			noiChuQuan(tostring(a))
+		elseif loai == "BungMon" and typeof(a) == "table" then
+			batDauBung(a)
 		elseif loai == "MangMon" and typeof(a) == "table" then
-			datMonLenBan(a.coc == true)
+			xongBung()
+			datMonLenBan(a.coc == true, if typeof(a.hinh) == "string" then a.hinh else nil)
 		elseif loai == "DaAn" and typeof(a) == "table" then
 			nhac(string.format("%s Ăn %s ngon quá · −%s · +%d⚡", a.icon, a.ten, DonVi.DinhDangTien(a.gia), a.hoi))
 		end

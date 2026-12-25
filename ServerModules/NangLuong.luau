@@ -12,6 +12,7 @@
 --   ("Ngoi", seat) ngồi ghế quán → Attribute NgoiQuanAn = số điểm · ("Goi", k) gọi món thứ k của Shared/NangLuongChung.THUC_DON
 --   → trừ tiền, sau CHO_MANG_RA giây chủ quán mang ra, hồi dần trong GIAY_AN giây (đứng dậy giữa chừng vẫn cộng đủ).
 --   Server → client: ("ChuQuan", chu) chủ quán nói · ("MangMon", { coc, icon, ten }) đặt bát / cốc lên bàn (chỉ máy mình).
+--   25/12 (#160), quán ngoài sân: ("BungMon", { dg, ban, luc, toc, coc, hinh }) chủ quán bưng khay đi theo đường dg từ giờ server luc; tới bàn mới MangMon.
 --   Quán có ghế thì bỏ nút "Ăn tại quán" ở quầy; DiemAnMua có thêm loai = "chao" (trước quầy mọi quán vào được).
 -- 5.6 Phần 5b (#154): sạp chợ Đồng Xuân (khối ẩn Tag "DiemMuaCho" do ServerModules/ChoDongXuan dựng, mã điểm 9000 + STT):
 --   sạp ăn vặt = "an" (món N.AN_VAT_CHO), sạp tạp hoá = "mua" (khăn lạnh / Sấm Sét), sạp nào cũng có "chao" (chủ sạp chào
@@ -758,7 +759,14 @@ local function goiMon(player: Player, s: TT, k: any)
 	end
 	s.choMon = true
 	gui(player, "ChuQuan", CauThoai.Dien(CauThoai.Chon(CauThoai.CHU_QUAN.GoiMon), { mon = mon.ten }))
-	task.delay(N.CHO_MANG_RA, function()
+	local cho = N.CHO_MANG_RA
+	local duong = QuanAnVao.DuongBung(ghe)
+	if duong then -- 25/12 (#160): chủ quán đi bộ bưng ra tận bàn, tới nơi mới tính là có món
+		cho = N.BUNG.CHUAN_BI + duong.dai / N.BUNG.TOC + N.BUNG.DAT
+		gui(player, "BungMon", { dg = duong.dg, ban = duong.ban, luc = workspace:GetServerTimeNow() + N.BUNG.CHUAN_BI,
+			toc = N.BUNG.TOC, coc = mon.coc == true, hinh = mon.hinh })
+	end
+	task.delay(cho, function()
 		if ds[player] ~= s then
 			return -- đã rời game
 		end
@@ -770,8 +778,18 @@ local function goiMon(player: Player, s: TT, k: any)
 		s.uongCon = mon.hoi
 		s.uongToc = mon.hoi / N.GIAY_AN
 		local hoiThat = math.max(0, math.floor(math.min(mon.hoi, N.TOI_DA - s.nl) + 0.5))
-		gui(player, "MangMon", { coc = mon.coc == true, icon = mon.icon, ten = mon.ten })
-		gui(player, "ChuQuan", CauThoai.Dien(CauThoai.Chon(if mon.coc then CauThoai.CHU_QUAN.MangRaCoc else CauThoai.CHU_QUAN.MangRa), { mon = mon.ten }))
+		gui(player, "MangMon", { coc = mon.coc == true, icon = mon.icon, ten = mon.ten, hinh = mon.hinh })
+		-- 25/12 (#160): trà chanh trước Nhà thờ thì cầm cốc trên tay như trà đá (đứng dậy thì bỏ cốc)
+		local nv = player.Character
+		if mon.hinh == "TraChanh" and nv then
+			camCoc(nv)
+			local coc = nv:FindFirstChild("CocTraDa")
+			if coc and coc:IsA("BasePart") then
+				coc.Color = Color3.fromRGB(214, 200, 96)
+			end
+		end
+		local cau = CauThoai.CHU_QUAN
+		gui(player, "ChuQuan", CauThoai.Dien(CauThoai.Chon(if mon.coc then cau.MangRaCoc elseif mon.hinh == "HuongDuong" then cau.MangRaHat else cau.MangRa), { mon = mon.ten }))
 		gui(player, "Nhac", string.format("%s %s · −%s · đang hồi +%d", mon.icon, mon.ten, DonVi.DinhDangTien(mon.gia), hoiThat))
 	end)
 end

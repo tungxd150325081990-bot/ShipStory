@@ -46,6 +46,12 @@ local function khoi(ten: string, kt: Vector3, cf: CFrame, mau: Color3, vl: Enum.
 end
 
 -- ===================== CỘT ĐIỆN =====================
+-- 25/12 (#160): bỏ cột điện + dây trên các phố vòng quanh Hồ Gươm cho gọn (số thứ tự trong BanDoKhu1.doan)
+local BO_QUANH_HO: { [number]: boolean } = {
+	[117] = true, [118] = true, [238] = true, [239] = true, [352] = true, [419] = true, -- Lê Thái Tổ
+	[183] = true, [184] = true, [185] = true, [186] = true, [236] = true, [237] = true, [240] = true, [387] = true, -- Đinh Tiên Hoàng
+	[38] = true, -- Hàng Khay
+}
 function TrangTri.CotDien(): string
 	assert(not RunService:IsRunning(), "Chỉ chạy công cụ ở chế độ Edit")
 	local BanDo = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BanDoKhu1") :: ModuleScript) :: any
@@ -225,6 +231,9 @@ function TrangTri.CotDien(): string
 		local loai = d[4] or 3
 		if loai >= 4 then
 			continue -- ngõ: không dựng cột (đã có đèn tường)
+		end
+		if BO_QUANH_HO[chiSo] then
+			continue
 		end
 		local rong = d[7] or 20
 		local diem: { Vector2 } = { Vector2.new(BanDo.nut[d[1]][1], BanDo.nut[d[1]][2]) }
