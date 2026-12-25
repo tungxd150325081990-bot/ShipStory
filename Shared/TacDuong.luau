@@ -131,6 +131,17 @@ function TacDuong.DiemNghen(): { DiemNghen }
 	return diemNghen
 end
 
+-- 5.8 (#157): các đám tắc hiện có (ServerModules/HangRongTac chọn chỗ cho người bán nước)
+function TacDuong.DanhSachDam(): { DamTac }
+	local ds: { DamTac } = {}
+	for _, nhom in damTheoDoan do
+		for _, d in nhom do
+			table.insert(ds, d)
+		end
+	end
+	return ds
+end
+
 -- mức tắc tại quãng s của đoạn `doan`, đi theo chiều a→b (xuoi) hay ngược lại
 function TacDuong.Muc(doan: number, s: number, xuoi: boolean, gio: number?, mua: boolean?): number
 	local d = BanDo.doan[doan]

@@ -3168,6 +3168,17 @@ nguoiChoi:GetAttributeChangedSignal("DangLaiXe"):Connect(function()
 	if nguoiChoi:GetAttribute("DangLaiXe") == true then
 		if dangLai then
 			daXacNhanLai = true
+		else
+			-- Sửa 25/12 (anh: "lại bị lỗi đây này"): server xác nhận TRỄ (quá CHO_XAC_NHAN_LAI vì máy giật) sau khi máy mình
+			-- đã thoát chế độ lái → server vẫn gắn xe vào người còn mình đi bộ (xe dính quanh chân, nút vẫn "Lấy xe").
+			-- Báo server dựng xe đứng lại ngay chỗ đang đứng cho khớp (bấm 🛵 là lên lại bình thường).
+			local nv = nguoiChoi.Character
+			local hrp = nv and nv:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local hum = nv and nv:FindFirstChildOfClass("Humanoid")
+			if hrp and hum then
+				local _, y, _ = hrp.CFrame:ToOrientation()
+				GD.remoteXe:FireServer("XuongXe", CFrame.new(hrp.Position - Vector3.new(0, hum.HipHeight + hrp.Size.Y / 2, 0)) * CFrame.Angles(0, y, 0))
+			end
 		end
 	elseif dangLai and daXacNhanLai then
 		dungLai() -- server đã cất xe (hết lái thử, bị đưa về gara…): thoát chế độ lái cho khớp với server

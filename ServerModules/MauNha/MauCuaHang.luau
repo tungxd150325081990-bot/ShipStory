@@ -5,6 +5,7 @@
 -- Gian hàng bày hàng theo LoaiHang (12 loại, phố nghề chọn ở ThayNhaKhu1), có đèn tuýp, quầy.
 -- Cửa cuốn: dải cuộn tĩnh dưới hộp (Tag "CuaCuonDem", không sửa lúc chạy để giữ SLIM); 22:00–06:00 Client/PhoBanHang
 --   tự tạo tấm cửa riêng trên máy người chơi rồi kéo xuống (trừ quán DemMo).
+-- Khối "VaCham" vô hình lấp lòng gian (25/12): không đi bộ xuyên vào hàng bày / chủ quán; camera, tia dò bỏ qua.
 -- Chỗ chủ quán / khách đứng: khối ẩn Tag "ChoNguoiCuaHang" (Attribute Vai = "Chu" / "Khach"); Client/PhoBanHang dựng người ở gần.
 -- Toạ độ như MauNhaChung: mặt tiền z = −D/2 nhìn ra −Z; trong gian hàng z tăng dần vào trong. Đơn vị studs (1 stud = 0,28 m).
 
@@ -283,6 +284,12 @@ function CH.dung(C: any, k: any, loai: string, demMo: boolean, coBat: boolean)
 	for _, ben in { -1, 1 } do
 		thanKhoi(C, k, "TruCua", CFrame.new(ben * (k.W / 2 - tru / 2), (k.y0 + yMo) / 2, k.zM + sau / 2), Vector3.new(tru, caoMo, sau), k.son, Enum.Material.Plaster)
 	end
+	-- Khối chắn vô hình lấp lòng gian hàng (25/12, anh: "sao vẫn bị đi xuyên vào thế này"): hàng bày, quầy và chủ quán
+	-- (người dựng ở Client/PhoBanHang) đều không va chạm nên trước đây đi bộ xuyên vào được. Khối nằm giữa 2 cột, từ ngay sau
+	-- mép cửa tới tường sau. CanCollide bật để chặn người; CanQuery tắt để camera và tia dò chỗ đứng bỏ qua (giống trà đá, #141).
+	local chan = C.khoi(k, "VaCham", CFrame.new(0, (k.y0 + yMo) / 2, k.zM + 0.2 + (sau - 0.2) / 2), Vector3.new(ow, caoMo, sau - 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic)
+	chan.Transparency = 1
+	chan.CanCollide = true
 	-- đèn tuýp trần
 	C.khoi(k, "DenTuyp", CFrame.new(0, yMo - 0.12, k.zM + sau * 0.55), Vector3.new(ow * 0.6, 0.15, 0.25), Color3.fromRGB(245, 250, 255), Enum.Material.Neon)
 	-- bày hàng

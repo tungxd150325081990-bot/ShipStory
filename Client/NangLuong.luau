@@ -22,6 +22,7 @@ local N = require(Shared:WaitForChild("NangLuongChung") :: ModuleScript) :: any
 local DonVi = require(Shared:WaitForChild("DonVi") :: ModuleScript) :: any
 local HanhDong = require(script.Parent:WaitForChild("HanhDong") :: ModuleScript) :: any -- #129: nút / phím E dùng chung
 local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any -- 5.6 Phần 4b: chủ quán chào
+local DongHo = require(Shared:WaitForChild("DongHoTheGioi") :: ModuleScript) :: any -- 5.8: hàng rong chỉ bán trong giờ
 local nguoiChoi = Players.LocalPlayer
 
 local NangLuong = {}
@@ -240,9 +241,13 @@ local function timHanhDong(): ViecGan?
 		return { kieu = "ghe", ghe = totG, chu = if laQuanAn then "🍜 Ngồi gọi món" else "🍵 Ngồi uống trà", kc = kcG }
 	end
 	local tot, kcT = nil, 7
+	local gio = DongHo.Gio()
 	for _, d in diemAnMua do
 		if d.loai == "chao" then
 			continue -- chỗ chủ quán chào, không phải nút
+		end
+		if d.tu and (gio < d.tu or gio >= d.den) then
+			continue -- 5.8: hàng rong ngoài giờ bán
 		end
 		local kc = (Vector3.new(d.x, d.y, d.z) - p).Magnitude
 		if kc < kcT then

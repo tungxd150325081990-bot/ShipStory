@@ -354,6 +354,40 @@ M.CHU_QUAN = {
 	},
 }
 
+-- ===================== HÀNG RONG (5.8, #157) — Client/HangRong đọc, chị – em =====================
+M.HANG_RONG = {
+	TEN = {
+		BanhMi = "🥖 Chị bán bánh mì", Xoi = "🍚 Chị bán xôi", BanhBao = "🥟 Chị bán bánh bao", BongNgo = "🍿 Chị bán bỏng ngô",
+		HoaQua = "🥭 Chị bán hoa quả", DongNat = "🚲 Chị đồng nát", Choi = "🧹 Chị bán chổi", NuocMia = "🥤 Chị bán nước mía",
+	},
+	-- đi bộ lại gần thì mời
+	Moi = {
+		BanhMi = { "Bánh mì nóng giòn đây, làm một cái cho chắc bụng em ơi!", "Shipper hả em? Bánh mì chị vừa ra lò đấy!" }, -- mới 5.8
+		Xoi = { "Xôi xéo nóng hổi đây em, chị rắc nhiều hành phi cho!", "Ăn gói xôi rồi hãy chạy tiếp em ơi." }, -- mới 5.8
+		BanhBao = { "Bánh bao nóng đây em, cầm ấm cả tay luôn!", "Một cái bánh bao nhé em? Nhân đầy lắm." }, -- mới 5.8
+		BongNgo = { "Bỏng ngô giòn tan đây em, vừa đi vừa nhấm!", "Mua gói bỏng ngô cho vui miệng em ơi!" }, -- mới 5.8
+		HoaQua = { "Hoa quả dầm mát lạnh đây em, đủ cam, xoài, ổi!", "Nắng thế này làm cốc hoa quả dầm là nhất em nhỉ!" }, -- mới 5.8
+		DongNat = { "Nhà ai có giấy vụn, chai lọ thì gọi chị nhé em!", "Đi từ sáng được đầy hai bao rồi đấy em." }, -- mới 5.8
+		Choi = { "Chổi chị tự bó đấy em, quét sạch bong!", "Nhà trọ bụi thì nhớ chị nhé, chổi chị bền lắm." }, -- mới 5.8
+	} :: { [string]: { string } },
+	-- vừa mua xong
+	CamOn = {
+		"Của em đây, ăn ngon nhé!", -- mới 5.8
+		"Chị cảm ơn em, chạy xe cẩn thận nhé!", -- mới 5.8
+		"Đây em, mai lại ghé chị nhé!", -- mới 5.8
+	},
+	-- người bán nước cạnh dòng xe tắc: mời khi xe mình đứng gần
+	TacMoi = {
+		"Tắc thế này còn lâu, làm cốc nước mía cho mát em ơi!", -- mới 5.8
+		"Nước mía mát lạnh đây, khỏi phải xuống xe đâu em!", -- mới 5.8
+		"Kẹt xe thì cứ thong thả, uống cốc nước mía đã em!", -- mới 5.8
+	},
+	TacCamOn = {
+		"Của em đây, cầm chắc tay nhé!", -- mới 5.8
+		"Uống cho mát rồi từ từ mà đi em nhé!", -- mới 5.8
+	},
+}
+
 -- ===================== CSGT — tuần tra lưu động (tôi – bạn), luôn lịch sự =====================
 -- Các câu đang chạy trong Client/CSGT và Shared/CSGTLuatChung (LOI_NHAC) GIỮ NGUYÊN chỗ cũ ở 5.1,
 -- vì luồng dừng xe đã căn giờ kỹ. Nhóm dưới đây là câu mới, chưa nối. Vui vẻ nhưng đứng đắn.

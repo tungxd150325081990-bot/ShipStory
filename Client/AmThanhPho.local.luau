@@ -208,6 +208,7 @@ end
 
 -- ===================== 📢 TIẾNG RAO =====================
 local RC = AT.RAO_CAU_HINH
+local HangRong = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HangRongChung") :: ModuleScript) :: any
 type Loa = { a: Attachment, s: Sound, cau: { number }, lanSau: number }
 local loaRao: { [number]: Loa } = {}
 
@@ -218,8 +219,8 @@ local function capNhatRao()
 	local goc = viTriCamera()
 	local bay = os.clock()
 	local g = DongHo.Gio()
-	for i, d in AT.DIEM_RAO do
-		local vt = Vector3.new(d[2], d[3] + 3, d[4])
+	for i, d in AT.DIEM_RAO do -- hình người bán: Client/HangRong (cùng số thứ tự i)
+		local vt = HangRong.ViTri(i, workspace:GetServerTimeNow()) + Vector3.new(0, 4, 0) -- 5.8 (#157): tiếng phát ra từ người bán
 		local xa = (vt - goc).Magnitude
 		local loa = loaRao[i]
 		if xa <= RC.banKinh and not loa then
@@ -243,6 +244,9 @@ local function capNhatRao()
 			loa.a:Destroy()
 			loaRao[i] = nil
 			loa = nil
+		end
+		if loa then
+			loa.a.WorldPosition = vt -- đồng nát, chổi: vừa đi vừa rao
 		end
 		if loa and bay >= loa.lanSau then
 			if g >= RC.tu and g < RC.den then

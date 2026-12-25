@@ -2,10 +2,11 @@
 -- GiaoThong (ModuleScript, StarterPlayerScripts/Client) — chỉ chạy trên máy người chơi — bước 4.2 (#125)
 -- 1) Giới hạn tốc độ xe theo mức tắc tại chỗ đang chạy (Shared/TacDuong) × hệ số lách của mẫu xe → GD.tranTac (studs/s).
 --    Server cũng kiểm tra (GiamSat): chạy nhanh hơn 1,5 lần giới hạn tắc thì mất thưởng "giao nhanh".
--- 2) Dòng xe NPC (khối thô, chỉ máy mình thấy, không va chạm; mô hình đẹp thay ở 5.8) — xem mục "DÒNG XE NPC":
+-- 2) Dòng xe NPC (chỉ máy mình thấy; hình xe ở Client/MauXeNPC, 5.8 #157) — xem mục "DÒNG XE NPC":
 --    • đường nào cũng có xe chạy theo giờ; xe tự chạy kiểu bám xe trước, sinh / cất ở chỗ khuất tầm nhìn;
---      tắc càng nặng càng nhiều xe (Tắc cứng 4–6 xe một hàng ngang); xe máy 30 / 50 / 80 chiếc theo Hiệu ứng;
---    • 3 dáng xe máy (xe số, xe ga, xe đạp), có xe chở 2 người / chở hàng; thêm ô tô con + xe buýt nhỏ trên đường rộng;
+--      tắc càng nặng càng nhiều xe (Tắc cứng 4–6 xe một hàng ngang); xe máy 23 / 50 / 80 chiếc theo Hiệu ứng;
+--    • 3 dáng xe máy (xe số, xe ga, xe đạp), có xe ôm / chở 2 người / chở hàng; thêm ô tô con, taxi + xe buýt trên đường rộng;
+--      xe ở xa (> ~40 m) cất bớt chi tiết nhỏ cho nhẹ máy;
 --    • dòng xe nhích từng đợt (đợt "đi" chạy từ đầu hàng ra sau), dừng đèn đỏ trước vạch dừng, đi tiếp sang phố sau;
 --      lúc dừng người lái chống chân, xe hơi nghiêng; lúc chạy lắc lư nhẹ;
 --    • đèn pha / đèn hậu Neon (bật từ chạng vạng hoặc khi mưa), đèn hậu sáng bừng khi phanh;
@@ -41,21 +42,22 @@ local CauThoai = require(Shared:WaitForChild("CauThoai") :: ModuleScript) :: any
 local AmThanhChung = require(Shared:WaitForChild("AmThanhChung") :: ModuleScript) :: any -- 5.7 (#155): mẩu giọng Đài
 local GiongDocDoan = require(Shared:WaitForChild("GiongDocDoan") :: ModuleScript) :: any -- 5.7: số thứ tự tên phố có giọng
 local AmThanhNhom = require(script.Parent:WaitForChild("AmThanhNhom") :: ModuleScript) :: any -- 5.7: nhóm âm lượng + giọng Đài
+local MauXeNPC = require(script.Parent:WaitForChild("MauXeNPC") :: ModuleScript) :: any -- 5.8 (#157): hình dáng xe NPC
 
 local nguoiChoi = Players.LocalPlayer
 local GiaoThong = {}
+-- 5.8 Phần 2 (#157): vị trí người đang sang đường ở vạch (Client/NguoiDiDuong ghi mỗi khung hình) → xe NPC dừng nhường
+GiaoThong.NguoiQuaDuong = {} :: { Vector2 }
+-- 5.8 Phần 3: chỗ hàng rong đang đứng trên vỉa hè, Client/HangRong ghi, Client/NguoiDiDuong đọc để đi vòng (trong = hướng vào phía nhà)
+GiaoThong.HangRong = {} :: { { p: Vector2, r: number, trong: Vector2 } }
 
 -- ===================== CẤU HÌNH (cân lại khi đo FPS ở 6.5) =====================
-local SO_NPC = { Thap = 25, Vua = 50, Cao = 80 } -- xe máy NPC -- Sửa 11/12 (soát lại): Thấp 30 → 25 cho vừa ngân sách điện thoại (~25 xe)
-local SO_OTO = { Thap = 2, Vua = 5, Cao = 8 } -- ô tô con
+local SO_NPC = { Thap = 23, Vua = 50, Cao = 80 } -- xe máy NPC -- Sửa 25/12 (5.8): Thấp 25 → 23, cộng 2 ô tô là đúng 25 xe trên điện thoại
+local SO_OTO = { Thap = 2, Vua = 5, Cao = 8 } -- ô tô con (khoảng một nửa là taxi)
 local SO_BUYT = { Thap = 0, Vua = 1, Cao = 2 } -- xe buýt nhỏ
 local BAN_KINH_NPC = 260 -- studs ≈ 73 m quanh camera (phía sau camera tính xa gấp 2,5)
 local HANG = 7.2 -- studs giữa 2 hàng xe máy (~2 m)
 local COT = 2.9 -- studs giữa 2 xe máy đứng cạnh nhau (~0,8 m)
-local MAU_XE = { Color3.fromRGB(200, 60, 50), Color3.fromRGB(40, 80, 160), Color3.fromRGB(235, 235, 230), Color3.fromRGB(35, 35, 40),
-	Color3.fromRGB(150, 150, 155), Color3.fromRGB(60, 140, 90), Color3.fromRGB(210, 170, 60) }
-local MAU_AO = { Color3.fromRGB(70, 90, 140), Color3.fromRGB(150, 60, 60), Color3.fromRGB(60, 110, 70), Color3.fromRGB(210, 190, 150),
-	Color3.fromRGB(110, 110, 120), Color3.fromRGB(200, 120, 60) }
 local AM_COI = "rbxassetid://9120383440" -- còi xe máy (Pro Sound Effects, đối tác của Roblox; dùng chung với còi xe người chơi #84)
 -- tiếng ồn dòng xe: "Traffic, Moderately Busy, Honks" và dự phòng (Pro Sound Effects, dùng miễn phí trên Roblox)
 local AM_DONG_XE = { "rbxassetid://9112887850", "rbxassetid://9112888010", "rbxassetid://9112794617" }
@@ -287,88 +289,11 @@ local function matDuong(x: number, z: number, yGoiY: number): number
 	return if kq then kq.Position.Y else yGoiY
 end
 
--- ===================== MẪU XE NPC (khối thô; mô hình đẹp thay ở 5.8) =====================
--- mỗi khối: kt (cỡ), vt (vị trí so với gốc xe = mặt đường dưới yên, đầu xe hướng −Z), vaiTro: "pha" / "hau" / "chan" / "nguoi"…
-type MauKhoi = { kt: Vector3, vt: CFrame, mau: string | Color3, hinh: Enum.PartType?, vaiTro: string? }
-local DEN = Color3.fromRGB(28, 28, 30)
-local KINH = Color3.fromRGB(55, 65, 80)
-local QUAN = Color3.fromRGB(45, 50, 60)
-local DA = { Color3.fromRGB(234, 196, 160), Color3.fromRGB(214, 170, 130), Color3.fromRGB(190, 145, 110) }
-local MAU_MU = { Color3.fromRGB(240, 240, 235), Color3.fromRGB(200, 40, 40), Color3.fromRGB(30, 30, 35), Color3.fromRGB(240, 200, 40),
-	Color3.fromRGB(40, 110, 200), Color3.fromRGB(230, 120, 170), Color3.fromRGB(90, 160, 90) }
-local MAU_OTO = { Color3.fromRGB(240, 240, 238), Color3.fromRGB(175, 178, 182), Color3.fromRGB(30, 30, 34), Color3.fromRGB(170, 30, 35),
-	Color3.fromRGB(40, 70, 130), Color3.fromRGB(110, 115, 120) }
-
--- người lái ngồi trên xe (chung cho xe máy / xe đạp); z = vị trí ngồi dọc xe
-local function nguoiNgoi(ds: { MauKhoi }, z: number, cao: number, chinh: boolean)
-	table.insert(ds, { kt = Vector3.new(1.5, 0.8, 1.8), vt = CFrame.new(0, cao + 0.35, z - 0.7), mau = "quan" }) -- đùi
-	table.insert(ds, { kt = Vector3.new(1.8, 2.0, 0.95), vt = CFrame.new(0, cao + 1.45, z), mau = "ao" .. (if chinh then "" else "2") })
-	table.insert(ds, { kt = Vector3.new(1.0, 1.0, 1.0), vt = CFrame.new(0, cao + 2.95, z), mau = "da" })
-	table.insert(ds, { kt = Vector3.new(1.2, 0.7, 1.25), vt = CFrame.new(0, cao + 3.35, z + 0.05), mau = "mu" .. (if chinh then "" else "2") })
-end
-
-local function mauXeMay(kieu: string, choNguoi: boolean, choHang: boolean): { MauKhoi }
-	local ds: { MauKhoi } = {}
-	if kieu == "Dap" then
-		table.insert(ds, { kt = Vector3.new(0.2, 2.3, 2.3), vt = CFrame.new(0, 1.15, -1.95), mau = DEN, hinh = Enum.PartType.Cylinder })
-		table.insert(ds, { kt = Vector3.new(0.2, 2.3, 2.3), vt = CFrame.new(0, 1.15, 1.9), mau = DEN, hinh = Enum.PartType.Cylinder })
-		table.insert(ds, { kt = Vector3.new(0.25, 0.25, 3.6), vt = CFrame.new(0, 2.2, 0), mau = "son" })
-		table.insert(ds, { kt = Vector3.new(0.3, 0.3, 0.15), vt = CFrame.new(0, 2.5, -2.05), mau = "pha", vaiTro = "pha" })
-		table.insert(ds, { kt = Vector3.new(0.3, 0.2, 0.1), vt = CFrame.new(0, 2.2, 2.3), mau = "hau", vaiTro = "hau" })
-		nguoiNgoi(ds, 0.5, 2.35, true)
-	else
-		local ga = kieu == "Ga"
-		local r = if ga then 1.85 else 2.05
-		table.insert(ds, { kt = Vector3.new(0.5, r, r), vt = CFrame.new(0, r / 2, -2.25), mau = DEN, hinh = Enum.PartType.Cylinder })
-		table.insert(ds, { kt = Vector3.new(0.55, r, r), vt = CFrame.new(0, r / 2, 2.15), mau = DEN, hinh = Enum.PartType.Cylinder })
-		if ga then
-			table.insert(ds, { kt = Vector3.new(1.2, 1.35, 2.7), vt = CFrame.new(0, 1.65, 1.0), mau = "son" }) -- thân bầu sau
-			table.insert(ds, { kt = Vector3.new(1.1, 1.9, 0.55), vt = CFrame.new(0, 1.95, -1.6) * CFrame.Angles(math.rad(-15), 0, 0), mau = "son" }) -- yếm
-			table.insert(ds, { kt = Vector3.new(1.05, 0.25, 1.5), vt = CFrame.new(0, 1.05, -0.5), mau = DEN }) -- sàn để chân
-		else
-			table.insert(ds, { kt = Vector3.new(0.9, 0.9, 3.6), vt = CFrame.new(0, 1.8, -0.1), mau = "son" }) -- thân mảnh
-		end
-		table.insert(ds, { kt = Vector3.new(0.6, 0.45, 0.2), vt = CFrame.new(0, 2.6, -2.35), mau = "pha", vaiTro = "pha" })
-		table.insert(ds, { kt = Vector3.new(0.65, 0.28, 0.15), vt = CFrame.new(0, 2.15, 2.3), mau = "hau", vaiTro = "hau" })
-		nguoiNgoi(ds, 0.35, 2.4, true)
-		if choNguoi then
-			nguoiNgoi(ds, 1.55, 2.45, false) -- chở 2
-		elseif choHang then
-			table.insert(ds, { kt = Vector3.new(1.7, 1.4, 1.5), vt = CFrame.new(0, 3.2, 2.15), mau = "hang" }) -- thùng / bao hàng
-		end
-	end
-	-- chân chống xuống đất khi dừng (vị trí lúc chạy / lúc dừng đặt ở `vtDung`)
-	table.insert(ds, { kt = Vector3.new(0.5, 1.9, 0.5), vt = CFrame.new(-0.7, 2.2, -0.6), mau = "quan", vaiTro = "chan" })
-	return ds
-end
-
-local function mauOto(buyt: boolean): { MauKhoi }
-	if buyt then
-		return {
-			{ kt = Vector3.new(7.0, 6.2, 28), vt = CFrame.new(0, 4.4, 0), mau = "son" },
-			{ kt = Vector3.new(7.05, 1.7, 25.5), vt = CFrame.new(0, 6.0, 0.6), mau = KINH },
-			{ kt = Vector3.new(6.6, 2.4, 0.1), vt = CFrame.new(0, 5.6, -14.02), mau = KINH },
-			{ kt = Vector3.new(7.05, 0.7, 28.05), vt = CFrame.new(0, 2.2, 0), mau = Color3.fromRGB(60, 120, 200) }, -- sọc thân (màu chung, không logo)
-			{ kt = Vector3.new(7.3, 2.6, 2.6), vt = CFrame.new(0, 1.3, -9.5), mau = DEN, hinh = Enum.PartType.Cylinder },
-			{ kt = Vector3.new(7.3, 2.6, 2.6), vt = CFrame.new(0, 1.3, 9.5), mau = DEN, hinh = Enum.PartType.Cylinder },
-			{ kt = Vector3.new(5.8, 0.5, 0.15), vt = CFrame.new(0, 2.9, -14.05), mau = "pha", vaiTro = "pha" },
-			{ kt = Vector3.new(5.8, 0.5, 0.15), vt = CFrame.new(0, 2.9, 14.05), mau = "hau", vaiTro = "hau" },
-		}
-	end
-	return {
-		{ kt = Vector3.new(5.8, 2.2, 13), vt = CFrame.new(0, 2.2, 0), mau = "son" },
-		{ kt = Vector3.new(5.3, 1.9, 6.6), vt = CFrame.new(0, 4.25, 0.6), mau = KINH },
-		{ kt = Vector3.new(6.1, 2.2, 2.2), vt = CFrame.new(0, 1.1, -4.3), mau = DEN, hinh = Enum.PartType.Cylinder },
-		{ kt = Vector3.new(6.1, 2.2, 2.2), vt = CFrame.new(0, 1.1, 4.3), mau = DEN, hinh = Enum.PartType.Cylinder },
-		{ kt = Vector3.new(5.0, 0.4, 0.15), vt = CFrame.new(0, 2.6, -6.55), mau = "pha", vaiTro = "pha" },
-		{ kt = Vector3.new(5.0, 0.4, 0.15), vt = CFrame.new(0, 2.7, 6.55), mau = "hau", vaiTro = "hau" },
-	}
-end
-
 -- ===================== XE NPC =====================
 type Xe = {
 	so: number, kieu: string, -- "So" / "Ga" / "Dap" / "Oto" / "Buyt"
 	phan: { BasePart }, lech: { CFrame },
+	nho: { boolean }, anNho: boolean, -- 5.8: chi tiết nhỏ; anNho = đang cất chi tiết nhỏ vì xe ở xa
 	pha: { BasePart }, hau: { BasePart }, chan: BasePart?, iChan: number, vtChay: CFrame, vtDung: CFrame,
 	dai: number, rong: number, toc: number, laOto: boolean,
 	doan: number, h: number, s: number, y: number, ngang: number, lechNgang: number, nhip: number,
@@ -383,16 +308,34 @@ local denBat = false -- đèn NPC đang bật kiểu ban đêm
 local MAU_HAU_TOI = Color3.fromRGB(150, 22, 22)
 local MAU_HAU_PHANH = Color3.fromRGB(255, 45, 40)
 
-local function khoiXe(m: MauKhoi, mau: Color3): Part
+local function khoiXe(m: any): Part
 	local p = Instance.new("Part")
 	p.Anchored = true
 	p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
 	p.CastShadow = false
 	p.Material = Enum.Material.SmoothPlastic
 	p.Size = m.kt
-	p.Color = mau
+	p.Color = m.mau
 	if m.hinh then
 		p.Shape = m.hinh
+	end
+	if m.chu then -- đèn nóc "TAXI", biển tuyến xe buýt: chữ ở mặt trước + mặt sau
+		for _, mat in { Enum.NormalId.Front, Enum.NormalId.Back } do
+			local g = Instance.new("SurfaceGui")
+			g.Face = mat
+			g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			g.PixelsPerStud = 40
+			g.MaxDistance = 150
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.fromScale(1, 1)
+			t.BackgroundTransparency = 1
+			t.Font = Enum.Font.GothamBold
+			t.TextScaled = true
+			t.Text = m.chu
+			t.TextColor3 = if m.vaiTro == "pha" then Color3.fromRGB(30, 30, 30) else Color3.fromRGB(255, 190, 60)
+			t.Parent = g
+			g.Parent = p
+		end
 	end
 	p.CFrame = CFrame.new(0, -500, 0)
 	p.Parent = thuMucNpc
@@ -401,19 +344,9 @@ end
 
 local function taoXe(so: number, kieu: string): Xe
 	local laOto = kieu == "Oto" or kieu == "Buyt"
-	local choNguoi = not laOto and kieu ~= "Dap" and so % 5 == 2
-	local choHang = not laOto and kieu ~= "Dap" and not choNguoi and so % 7 == 4
-	local mau = if laOto then mauOto(kieu == "Buyt") else mauXeMay(kieu, choNguoi, choHang)
-	local bangMau: { [string]: Color3 } = {
-		son = if kieu == "Buyt" then Color3.fromRGB(235, 235, 230) elseif laOto then MAU_OTO[(so % #MAU_OTO) + 1] else MAU_XE[(so % #MAU_XE) + 1],
-		ao = MAU_AO[(so * 3 % #MAU_AO) + 1], ao2 = MAU_AO[(so * 5 + 2) % #MAU_AO + 1],
-		mu = MAU_MU[(so % #MAU_MU) + 1], mu2 = MAU_MU[(so * 3 + 1) % #MAU_MU + 1],
-		da = DA[(so % #DA) + 1], quan = QUAN,
-		hang = if so % 2 == 0 then Color3.fromRGB(190, 150, 95) else Color3.fromRGB(215, 210, 195),
-		pha = Color3.fromRGB(210, 210, 200), hau = Color3.fromRGB(150, 25, 25),
-	}
+	local mau = MauXeNPC.Tao(kieu, so)
 	local x: Xe = {
-		so = so, kieu = kieu, phan = {}, lech = {}, pha = {}, hau = {}, chan = nil, iChan = 0,
+		so = so, kieu = kieu, phan = {}, lech = {}, nho = {}, anNho = false, pha = {}, hau = {}, chan = nil, iChan = 0,
 		vtChay = CFrame.new(), vtDung = CFrame.new(),
 		dai = if kieu == "Buyt" then 28 elseif laOto then 13 else 6.3,
 		rong = if kieu == "Buyt" then 7 elseif laOto then 5.8 else 1.9,
@@ -425,10 +358,10 @@ local function taoXe(so: number, kieu: string): Xe
 		mucTruoc = 0, latMuc = 0, tgLach = 0,
 	}
 	for _, m in mau do
-		local c = if typeof(m.mau) == "Color3" then m.mau :: Color3 else bangMau[m.mau :: string]
-		local p = khoiXe(m, c)
+		local p = khoiXe(m)
 		table.insert(x.phan, p)
 		table.insert(x.lech, m.vt)
+		table.insert(x.nho, m.nho == true)
 		if m.vaiTro == "pha" then
 			table.insert(x.pha, p)
 		elseif m.vaiTro == "hau" then
@@ -436,7 +369,7 @@ local function taoXe(so: number, kieu: string): Xe
 		elseif m.vaiTro == "chan" then
 			x.chan, x.iChan = p, #x.phan
 			x.vtChay = m.vt
-			x.vtDung = CFrame.new(-1.25, 0.95, -0.4) -- chống chân xuống mặt đường bên trái
+			x.vtDung = MauXeNPC.CHAN_DUNG -- chống chân xuống mặt đường bên trái
 		end
 	end
 	x.coi.SoundId = AM_COI
@@ -912,6 +845,19 @@ local function chayXe(dt: number)
 					end
 				end
 			end
+			-- 5.8: có người đang qua vạch ngay phía trước thì dừng nhường
+			if #GiaoThong.NguoiQuaDuong > 0 then
+				local pX, hX = diemTai(x.doan, x.s)
+				hX *= x.h
+				local phX = Vector2.new(-hX.Y, hX.X)
+				for _, ngq in GiaoThong.NguoiQuaDuong do
+					local rel = ngq - (pX + phX * lat)
+					local truocX = rel:Dot(hX) - x.dai / 2
+					if truocX > -1 and truocX < 30 and math.abs(rel:Dot(phX)) < x.rong / 2 + 2.2 and truocX - 2 < khe then
+						khe, vTruoc = math.max(truocX - 2, 0), 0
+					end
+				end
+			end
 			if khe < -1.5 then
 				giauXe(x) -- chồng lên xe khác (hiếm): cất đi
 				continue
@@ -1023,7 +969,19 @@ local function chayXe(dt: number)
 			local nghieng = if x.laOto then 0 elseif dung then 0.06 else math.sin(bay * 2.1 + x.nhip) * 0.02
 			local goc = CFrame.lookAt(Vector3.new(viTri.X, x.y, viTri.Y), Vector3.new(viTri.X + di.X, x.y, viTri.Y + di.Y))
 				* CFrame.Angles(0, 0, nghieng)
+			-- 5.8: xe ở xa thì cất chi tiết nhỏ xuống đất 1 lần rồi thôi dời (tới gần < ~36 m thì hiện lại)
+			local kcCam = (Vector3.new(viTri.X, x.y, viTri.Y) - camP).Magnitude
+			local anMoi = kcCam > (if x.anNho then 130 else 145)
+			local vuaCat = anMoi and not x.anNho
+			x.anNho = anMoi
 			for j, ph in x.phan do
+				if anMoi and x.nho[j] then
+					if vuaCat then
+						table.insert(danhSachPhan, ph)
+						table.insert(danhSachCF, CFrame.new(0, -500, 0))
+					end
+					continue
+				end
 				table.insert(danhSachPhan, ph)
 				if j == x.iChan then
 					table.insert(danhSachCF, goc * (if dung then x.vtDung else x.vtChay))
@@ -2432,6 +2390,13 @@ function GiaoThong.OtoChan(goc: Vector3, chieu: Vector3, dai: number, nua: numbe
 		end
 	end
 	return tot, xeTot
+end
+-- 5.8 Phần 2: cho Client/NguoiDiDuong dùng chung đèn tín hiệu + phép dò "camera có nhìn thấy không"
+function GiaoThong.DenDo(nut: number, huong: Vector2): boolean
+	return denDo(nut, huong)
+end
+function GiaoThong.ThayDuoc(p: Vector3, camCF: CFrame): boolean
+	return thayDuoc(p, camCF)
 end
 -- ô tô NPC bấm còi (bị mình đâm vào)
 function GiaoThong.CoiOto(x: any)

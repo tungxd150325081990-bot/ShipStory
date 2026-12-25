@@ -276,8 +276,9 @@ end
 -- hàng "trong" (mặt quầy ở |v| = vA, nhìn về lối giữa) và hàng "ngoài" (mặt quầy ở |v| = vA + 14).
 -- 19/12: món bày theo mẫu (hình, số món), người bán có Attribute Loai; sạp bán được (KIEU_BAN) có thêm khối ẩn
 -- "DiemMuaCho" ngay trước người bán (cách 3,2 studs như quầy quán vào được) để người chơi mua.
-local function daySap(cha: Instance, diem: Instance, u0: number, L: number, vA: number, s: number, yS: number, loai: string, ng: Random, demKhach: boolean)
-	local m = MAU_SAP[loai] or MAU_SAP.TapHoa
+local function daySap(cha: Instance, diem: Instance, u0: number, L: number, vA: number, s: number, yS: number, loaiDay: string, ng: Random, demKhach: boolean)
+	-- loaiDay "A/B": 2 mặt dãy bán 2 loại khác nhau (mặt quầy |v| = vA bán A, mặt kia bán B) — 25/12
+	local loaiMat = string.split(loaiDay, "/")
 	local sau = DAY_SAP.sau
 	local function vv(a: number, b: number): (number, number) -- |v| → v (đúng thứ tự)
 		local x, y = s * a, s * b
@@ -288,9 +289,11 @@ local function daySap(cha: Instance, diem: Instance, u0: number, L: number, vA: 
 	hop(cha, "VachSap", u0, u0 + L, yS, yS + 8, a, b, MAU_GO, Enum.Material.WoodPlanks, "do")
 	local soSap = math.max(1, math.floor(L / 8 + 0.5))
 	local w = L / soSap
-	local soMon, soTreo = m.so or 1, m.treoSo or 1
-	for _, mat in { { vA, 1 }, { vA + sau, -1 } } do -- mat[1] = |v| mặt quầy, mat[2] = hướng vào trong sạp (theo |v|)
+	for iMat, mat in { { vA, 1 }, { vA + sau, -1 } } do -- mat[1] = |v| mặt quầy, mat[2] = hướng vào trong sạp (theo |v|)
 		local vF, vao = mat[1], mat[2]
+		local loai = loaiMat[iMat] or loaiMat[1]
+		local m = MAU_SAP[loai] or MAU_SAP.TapHoa
+		local soMon, soTreo = m.so or 1, m.treoSo or 1
 		-- quầy dài suốt hàng (sạp điện thoại: tủ kính)
 		a, b = vv(vF, vF + vao * 1.6)
 		local quay = hop(cha, "QuaySap", u0 + 0.2, u0 + L - 0.2, yS, yS + 2.8, a, b,
@@ -355,10 +358,12 @@ local function daySap(cha: Instance, diem: Instance, u0: number, L: number, vA: 
 	end
 end
 
+-- 25/12 (anh: "bánh bao và chè đỗ đen cho cùng 1 sạp"): thêm 1 sạp ăn vặt (mặt trước dãy hàng 3 phía nam cột 1, "AnVat/HoaQua"),
+-- NangLuong cho sạp ăn vặt cuối cùng bán cả 2 món còn lại.
 -- loại sạp theo khu (giống chợ thật: hàng cùng loại ở gần nhau). cot 1 … 8 = cột dãy từ cửa chính vào,
 -- hang 1 … 6 = từ lối giữa ra tường, s = −1 bắc / +1 nam. Khu gần cửa chính có sạp bán được cho người chơi.
 local KHU_T1: { [number]: { [number]: { string } } } = {
-	[1] = { [-1] = { "TapHoa", "TapHoa", "DoShipper", "BanhKeo", "BanhKeo", "BanhKeo" }, [1] = { "AnVat", "AnVat", "HoaQua", "HoaQua", "BanhKeo", "BanhKeo" } },
+	[1] = { [-1] = { "TapHoa", "TapHoa", "DoShipper", "BanhKeo", "BanhKeo", "BanhKeo" }, [1] = { "AnVat", "AnVat", "AnVat/HoaQua", "HoaQua", "BanhKeo", "BanhKeo" } },
 	[2] = { [-1] = { "TraHat" }, [1] = { "DoKho" } },
 	[3] = { [-1] = { "QuanAo" }, [1] = { "QuanAo" } },
 	[4] = { [-1] = { "GiayDep" }, [1] = { "MuNon" } },
@@ -1001,9 +1006,11 @@ function Cho.Dung(): string
 				for _, h in { hTrai, hTrai + 1 } do
 					local trongGieng = h == 1 and u0 + L > g.u0 and u0 < g.u1
 					if h >= 1 and h <= SO_HANG and not trongGieng then
-						local t = (MAU_SAP[loaiSap(1, cot, h, s)] or MAU_SAP.TapHoa).ten
-						if not table.find(ten, t) then
-							table.insert(ten, t)
+						for _, lo in string.split(loaiSap(1, cot, h, s), "/") do
+							local t = (MAU_SAP[lo] or MAU_SAP.TapHoa).ten
+							if not table.find(ten, t) then
+								table.insert(ten, t)
+							end
 						end
 					end
 				end

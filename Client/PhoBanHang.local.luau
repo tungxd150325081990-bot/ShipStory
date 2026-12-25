@@ -263,7 +263,8 @@ local function choHopLe(cho: BasePart): boolean
 	if v == nil then
 		v = true
 		for _, q in workspace:GetPartBoundsInBox(cho.CFrame * CFrame.new(0, 3, 0), Vector3.new(1.6, 5, 0.8)) do
-			if q ~= cho and q.CanCollide and laKhoiNha(q) then
+			-- bỏ qua khối chắn vô hình "VaCham" lấp lòng gian hàng (MauCuaHang, 25/12): chỗ đứng chủ quán / khách nằm trong nó
+			if q ~= cho and q.CanCollide and q.Name ~= "VaCham" and laKhoiNha(q) then
 				v = false
 				break
 			end
