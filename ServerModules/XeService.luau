@@ -25,6 +25,7 @@ local ServerModules = script.Parent
 local DuLieuNguoiChoi = require(ServerModules:WaitForChild("DuLieuNguoiChoi"))
 local RemoteGuard = require(ServerModules:WaitForChild("RemoteGuard"))
 local KhungXe = require(ServerModules:WaitForChild("KhungXe"))
+local DangNgoiXe = require(ServerModules:WaitForChild("DangNgoiXe")) -- 5.4 (#161): tay cầm lái, chân lên gác chân
 local EconomyService = require(ServerModules:WaitForChild("EconomyService"))
 local ThongSoXe = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ThongSoXe"))
 local TramXang = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("TramXang"))
@@ -235,18 +236,23 @@ local function dungChanChong(player: Player, goiY: any?)
 			p:Destroy()
 		end
 	end
-	-- chân chống (khối mảnh bên trái, chạm đất)
-	local chan = Instance.new("Part")
-	chan.Name = "ChanChong"
-	chan.Size = Vector3.new(0.18, 1.4, 0.18)
-	chan.Color = Color3.fromRGB(60, 60, 64)
-	chan.Material = Enum.Material.Metal
-	chan.Anchored = true
-	chan.CanCollide, chan.CanQuery, chan.CanTouch = false, false, false
-	chan.CastShadow = false
-	chan.CFrame = CFrame.new(-0.45, 0.6, 0.6) * CFrame.Angles(0, 0, math.rad(-25))
-	chan.CFrame = mo:GetPivot() * chan.CFrame
-	chan.Parent = mo
+	-- chân chống: mô hình đẹp (5.4) có sẵn khối "ChanChong" đang ẩn lúc chạy; xe khối thô thì dựng khối mảnh bên trái, chạm đất
+	local chanSan = mo:FindFirstChild("ChanChong")
+	if chanSan and chanSan:IsA("BasePart") then
+		chanSan.Transparency = 0
+	else
+		local chan = Instance.new("Part")
+		chan.Name = "ChanChong"
+		chan.Size = Vector3.new(0.18, 1.4, 0.18)
+		chan.Color = Color3.fromRGB(60, 60, 64)
+		chan.Material = Enum.Material.Metal
+		chan.Anchored = true
+		chan.CanCollide, chan.CanQuery, chan.CanTouch = false, false, false
+		chan.CastShadow = false
+		chan.CFrame = CFrame.new(-0.45, 0.6, 0.6) * CFrame.Angles(0, 0, math.rad(-25))
+		chan.CFrame = mo:GetPivot() * chan.CFrame
+		chan.Parent = mo
+	end
 	mo.Name = "Xe_" .. player.UserId
 	mo:SetAttribute("ChuXe", player.UserId)
 	mo.ModelStreamingMode = Enum.ModelStreamingMode.PersistentPerPlayer -- chủ xe ở xa vẫn thấy xe (để "Tìm xe")
@@ -346,6 +352,10 @@ local function lenXe(player: Player)
 	coi:SetAttribute("DaiToiDa", am.dai or 0)
 	coi.Parent = den
 	mo.Parent = nv -- nằm trong nhân vật: máy người lái điều khiển, mọi người thấy
+	local okDang, loiDang = pcall(DangNgoiXe.Gan, nv, mo) -- lỗi dáng ngồi thì vẫn lên xe bình thường
+	if not okDang then
+		warn("[XeService] DangNgoiXe lỗi: " .. tostring(loiDang))
+	end
 
 	dangLai[player] = { mo = mo, maXe = if lt then "" else du.XeDangDung, mau = ts.ma, viTriCu = hrp.Position, lanCoi = 0, tocDo = 0, laiThu = lt ~= nil }
 	player:SetAttribute("XeMau", ts.ma)

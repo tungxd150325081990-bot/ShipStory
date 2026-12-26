@@ -244,6 +244,11 @@ local function apTem(mo: Model, ma: string)
 		local thung = mo:FindFirstChild("ThungHang", true)
 		than = if thung and thung:IsA("BasePart") then thung else than
 	end
+	-- 5.4: xe mô hình đẹp có "Than" là lưới cong (tem dán lên hộp bao sẽ lơ lửng) → dán lên khối ẩn "ChoTem" ốp sát hông xe
+	local choTem = mo:FindFirstChild("ChoTem", true)
+	if choTem and choTem:IsA("BasePart") then
+		than = choTem
+	end
 	if not (than and than:IsA("BasePart")) then
 		return -- mô hình riêng (ServerStorage/MauXe) không có khối "Than": chưa dán được, chờ tem hình ở 5.4
 	end

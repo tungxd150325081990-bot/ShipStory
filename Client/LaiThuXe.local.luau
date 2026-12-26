@@ -2712,7 +2712,7 @@ UserInputService.InputChanged:Connect(function(input: InputObject, daXuLy: boole
 	local keo = (input.UserInputType == Enum.UserInputType.MouseMovement and giuChuotPhai)
 		or (input.UserInputType == Enum.UserInputType.Touch and not daXuLy and input ~= chamCan)
 	if keo then
-		GD.cam.Vuot(input.Delta.X)
+		GD.cam.Vuot(input) -- #162: xoay cả ngang lẫn dọc, CameraXe tự đọc Delta
 	end
 end)
 

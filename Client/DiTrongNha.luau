@@ -50,6 +50,7 @@ local camYaw = 0
 local lechNhin = 0 -- góc nhìn quanh do người chơi vuốt
 local tgTuLucVuot = 99
 local giuChuotPhai = false
+local khoaChuot = false -- #162: đang khóa con trỏ tại chỗ (Roblox chỉ báo chuột dời bao xa khi con trỏ bị khóa)
 local tgNgoai = 0
 local dangMo: { [BasePart]: boolean } = {}
 local thamSoCam = RaycastParams.new()
@@ -309,11 +310,20 @@ local function xuLyVatChe(tam: Vector3, viTriCam: Vector3, nv: Model): Vector3
 	return ketQua
 end
 
+-- #162: giữ chuột phải thì khóa con trỏ để đọc được độ dời, thả ra / ra khỏi nhà / lên xe thì mở lại
+local function datKhoaChuot(khoa: boolean)
+	if khoa ~= khoaChuot then
+		khoaChuot = khoa
+		UserInputService.MouseBehavior = if khoa then Enum.MouseBehavior.LockCurrentPosition else Enum.MouseBehavior.Default
+	end
+end
+
 local function tatCam(traCustom: boolean)
 	if not camBat then
 		return
 	end
 	camBat = false
+	datKhoaChuot(false)
 	boMoHet()
 	traXoay()
 	local cam = workspace.CurrentCamera
@@ -366,7 +376,11 @@ local function camTheoNguoi(dt: number, dangLai: () -> boolean)
 		local lech = (gocNgang(lv) - camYaw + math.pi) % (2 * math.pi) - math.pi
 		camYaw += lech * (1 - math.exp(-XOAY_CAM * dt))
 	end
-	tgTuLucVuot += dt
+	if giuChuotPhai and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		giuChuotPhai = false -- phòng khi không nhận được sự kiện thả chuột (vd chuyển sang cửa sổ khác)
+	end
+	datKhoaChuot(giuChuotPhai)
+	tgTuLucVuot = if giuChuotPhai then 0 else tgTuLucVuot + dt -- còn giữ chuột thì giữ nguyên góc (#162)
 	if tgTuLucVuot > TG_VE_SAU then
 		lechNhin *= math.exp(-5 * dt)
 	end
@@ -380,14 +394,15 @@ end
 
 function DiTrongNha.KhoiTao(dangLai: () -> boolean)
 	-- vuốt nửa phải màn hình / giữ chuột phải kéo → nhìn quanh (thả tay 1 giây thì camera tự về sau lưng)
-	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton2 then
+	UserInputService.InputBegan:Connect(function(input: InputObject, daXuLy: boolean)
+		if not daXuLy and input.UserInputType == Enum.UserInputType.MouseButton2 then
 			giuChuotPhai = true
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton2 then
 			giuChuotPhai = false
+			datKhoaChuot(false)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject, daXuLy: boolean)
